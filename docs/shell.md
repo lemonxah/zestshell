@@ -294,6 +294,7 @@ zestshell is the polkit agent of the session. When a program needs the rights of
 | Ctrl+V | Paste |
 
 - `polkit-agent-helper-1` of polkit checks the password. zestshell does not store it
+- The check starts when Allow is pressed, so Cancel before that does not count as a failed login. Methods without a password, such as a fingerprint, also start at that moment
 - Requests that come at the same time are shown one after the other
 - Only one agent can run in a session. If another one is running, zestshell tries again every 30 seconds
 - `enabled = false` leaves this to another agent

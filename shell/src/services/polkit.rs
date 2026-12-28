@@ -25,6 +25,7 @@ const OWN_USER: &str = "/org/freedesktop/login1/user/self";
 const AGAIN: Duration = Duration::from_secs(30);
 const WRONG: &str = "That was not correct. Try again";
 const BROKEN: &str = "The password cannot be checked";
+const PASSWORD: &str = "Password";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prompt {
@@ -344,30 +345,28 @@ struct Talk {
     cookie: String,
     reply: Reply,
     checker: Option<Checker>,
+    secret: Option<Secret>,
     has_answered: bool,
     has_remarked: bool,
 }
 
 impl Talk {
-    async fn start(&mut self, places: &Checkers) {
+    fn ready(&mut self) {
+        self.checker = None;
+        self.secret = None;
         self.has_answered = false;
         self.has_remarked = false;
-        let login = &mut self.login;
-        login.prompt = None;
-        login.is_checking = false;
-        login.is_stopped = false;
-        let name = &login.users[login.user].name;
-        match Checker::start(places, name, &self.cookie).await {
-            Ok(checker) => self.checker = Some(checker),
-            Err(error) => {
-                eprintln!("zestshell: polkit: {error}");
-                self.stop();
-            }
-        }
+        self.login.prompt = Some(Prompt {
+            text: PASSWORD.into(),
+            is_shown: false,
+        });
+        self.login.is_checking = false;
+        self.login.is_stopped = false;
     }
 
     fn stop(&mut self) {
         self.checker = None;
+        self.secret = None;
         self.login.prompt = None;
         self.login.is_checking = false;
         self.login.is_stopped = true;
@@ -401,20 +400,50 @@ impl Talk {
         });
     }
 
-    async fn answer(&mut self, secret: &Secret) {
-        let Some(checker) = &mut self.checker else {
-            return;
-        };
+    async fn answer(&mut self, secret: Secret, places: &Checkers) {
         if self.login.prompt.take().is_none() {
             return;
         }
-        self.has_answered = true;
         self.has_remarked = false;
         self.login.remark = None;
         self.login.is_checking = true;
+        if self.checker.is_some() {
+            self.send(&secret).await;
+            return;
+        }
+        let name = &self.login.users[self.login.user].name;
+        match Checker::start(places, name, &self.cookie).await {
+            Ok(checker) => {
+                self.checker = Some(checker);
+                self.secret = Some(secret);
+            }
+            Err(error) => {
+                eprintln!("zestshell: polkit: {error}");
+                self.stop();
+            }
+        }
+    }
+
+    async fn send(&mut self, secret: &Secret) {
+        let Some(checker) = &mut self.checker else {
+            return;
+        };
+        self.has_answered = true;
         if checker.write(secret.text()).await.is_err() {
             self.stop();
         }
+    }
+
+    async fn ask(&mut self, prompt: Prompt) {
+        if is_a_password(&prompt)
+            && let Some(secret) = self.secret.take()
+        {
+            self.login.is_checking = true;
+            self.send(&secret).await;
+            return;
+        }
+        self.login.prompt = Some(prompt);
+        self.login.is_checking = false;
     }
 }
 
@@ -432,20 +461,20 @@ impl Desk {
         self.tell.tell(Event::Login(login.map(Box::new)));
     }
 
-    async fn next(&mut self) {
+    fn next(&mut self) {
         self.current = self.waiting.pop_front();
         if let Some(talk) = &mut self.current {
-            talk.start(&self.places).await;
+            talk.ready();
         }
         self.show();
     }
 
-    async fn end(&mut self, result: Result<(), Refused>) {
+    fn end(&mut self, result: Result<(), Refused>) {
         if let Some(talk) = self.current.take() {
             drop(talk.checker);
             let _ = talk.reply.send(result);
         }
-        self.next().await;
+        self.next();
     }
 
     fn clear(&mut self) {
@@ -474,11 +503,12 @@ impl Desk {
             cookie: asked.cookie,
             reply,
             checker: None,
+            secret: None,
             has_answered: false,
             has_remarked: false,
         });
         if self.current.is_none() {
-            self.next().await;
+            self.next();
         }
     }
 
@@ -489,7 +519,7 @@ impl Desk {
                 self.waiting.retain(|talk| talk.cookie != cookie);
                 let is_current = |talk: &Talk| talk.cookie == cookie;
                 if self.current.as_ref().is_some_and(is_current) {
-                    self.end(Err(dismissed())).await;
+                    self.end(Err(dismissed()));
                 }
             }
         }
@@ -508,24 +538,24 @@ impl Desk {
         };
         match order {
             Order::Use(_) => {}
-            Order::Answer(_, secret) => talk.answer(&secret).await,
+            Order::Answer(_, secret) => talk.answer(secret, &places).await,
             Order::User(_, at) => {
                 if at >= talk.login.users.len() || talk.login.user == at {
                     return;
                 }
                 talk.login.user = at;
                 talk.login.remark = None;
-                talk.start(&places).await;
+                talk.ready();
             }
             Order::Again(_) => {
                 if !talk.login.is_stopped {
                     return;
                 }
                 talk.login.remark = None;
-                talk.start(&places).await;
+                talk.ready();
             }
             Order::Cancel(_) => {
-                self.end(Err(dismissed())).await;
+                self.end(Err(dismissed()));
                 return;
             }
         }
@@ -544,13 +574,13 @@ impl Desk {
             return;
         };
         match said {
-            Said::Asks(prompt) => {
-                talk.login.prompt = Some(prompt);
-                talk.login.is_checking = false;
+            Said::Asks(prompt) => talk.ask(prompt).await,
+            Said::Tells(remark) => {
+                talk.login.is_checking &= talk.secret.is_none();
+                talk.remark(remark);
             }
-            Said::Tells(remark) => talk.remark(remark),
             Said::Accepts => {
-                self.end(Ok(())).await;
+                self.end(Ok(()));
                 return;
             }
             Said::Refuses if talk.has_answered => {
@@ -560,7 +590,7 @@ impl Desk {
                         is_error: true,
                     });
                 }
-                talk.start(&self.places).await;
+                talk.ready();
             }
             Said::Refuses => talk.stop(),
         }
@@ -692,6 +722,7 @@ mod tests {
     use super::*;
     use smithay_client_toolkit::reexports::calloop::channel::{Channel, channel};
     use std::io::BufRead;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use tokio::net::UnixListener;
     use tokio::time::{sleep, timeout};
@@ -699,6 +730,7 @@ mod tests {
     use zbus::interface;
 
     const PATIENCE: Duration = Duration::from_secs(10);
+    const SETTLED: Duration = Duration::from_millis(50);
     const COOKIE: &str = "1-abc-1-def";
 
     #[test]
@@ -864,9 +896,7 @@ mod tests {
     }
 
     fn answer(orders: &UnboundedSender<Order>, id: u32, text: &str) {
-        let mut secret = Secret::default();
-        secret.add(text);
-        orders.send(Order::Answer(id, secret)).unwrap();
+        orders.send(Order::Answer(id, secret(text))).unwrap();
     }
 
     async fn wait_for(authority: &Authority, count: usize) -> Vec<String> {
@@ -887,11 +917,15 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let socket = folder.path().join("helper");
         let listener = UnixListener::bind(&socket).unwrap();
+        let checks = Arc::new(AtomicUsize::new(0));
+        let started = checks.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
+                started.fetch_add(1, Ordering::SeqCst);
                 tokio::spawn(check(stream));
             }
         });
+        let checks = || checks.load(Ordering::SeqCst);
         let authority = Authority::default();
         let server = daemon.connect().name(NAME).name(LOGIN);
         let server = server.serve_at(PATH, authority.clone());
@@ -924,11 +958,15 @@ mod tests {
         );
         assert!(!login.program.is_empty());
         assert!(is_a_password(login.prompt.as_ref().unwrap()));
+        sleep(SETTLED).await;
+        assert_eq!(checks(), 0);
         answer(&orders, login.id, "apple");
         let again = next(&events, is_asked).await.unwrap();
         assert_eq!(again.id, login.id);
         assert_eq!(again.remark.unwrap().text, WRONG);
         assert!(!asked.is_finished());
+        sleep(SETTLED).await;
+        assert_eq!(checks(), 1);
         answer(&orders, login.id, "orange");
         assert_eq!(next(&events, |login| login.is_none()).await, None);
         asked.await.unwrap().unwrap();
@@ -939,6 +977,8 @@ mod tests {
         assert_eq!(next(&events, |login| login.is_none()).await, None);
         let refused = asked.await.unwrap().unwrap_err().to_string();
         assert!(refused.contains("Cancelled"), "{refused}");
+        sleep(SETTLED).await;
+        assert_eq!(checks(), 2);
 
         orders.send(Order::Use(false)).unwrap();
         assert_eq!(wait_for(&authority, 2).await[1], "unix-session left");
@@ -947,5 +987,73 @@ mod tests {
     #[tokio::test]
     async fn a_password_is_asked_for_until_it_is_right() {
         tokio::task::LocalSet::new().run_until(talk()).await;
+    }
+
+    async fn check_with_code(stream: UnixStream) -> [String; 2] {
+        let (output, mut input) = stream.into_split();
+        let mut lines = BufReader::new(output).lines();
+        let mut line = async || lines.next_line().await.unwrap().unwrap_or_default();
+        line().await;
+        assert_eq!(line().await, COOKIE);
+        let question = b"PAM_PROMPT_ECHO_OFF Verification code: \n";
+        input.write_all(question).await.unwrap();
+        let code = line().await;
+        let question = b"PAM_PROMPT_ECHO_OFF Password: \n";
+        input.write_all(question).await.unwrap();
+        let password = line().await;
+        input.write_all(b"SUCCESS\n").await.unwrap();
+        [code, password]
+    }
+
+    fn secret(text: &str) -> Secret {
+        let mut secret = Secret::default();
+        secret.add(text);
+        secret
+    }
+
+    #[tokio::test]
+    async fn a_password_is_not_the_answer_to_another_question() {
+        let folder = tempfile::tempdir().unwrap();
+        let socket = folder.path().join("helper");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let checked = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            check_with_code(stream).await
+        });
+        let (sender, _events) = channel();
+        let mut desk = Desk {
+            tell: Tell(sender),
+            places: Checkers {
+                socket,
+                programs: Vec::new(),
+            },
+            current: None,
+            waiting: VecDeque::new(),
+            count: 0,
+        };
+        let (reply, answer) = oneshot::channel();
+        let asked = Asked {
+            action: "a.b".into(),
+            message: String::new(),
+            program: String::new(),
+            cookie: COOKIE.into(),
+            users: vec![rustix::process::getuid().as_raw()],
+        };
+        desk.call(Call::Begin(asked, reply)).await;
+        let id = desk.current.as_ref().unwrap().login.id;
+        desk.obey(Order::Answer(id, secret("orange"))).await;
+        let said = desk.listen().await;
+        desk.hear(said).await;
+        let login = &desk.current.as_ref().unwrap().login;
+        assert_eq!(login.prompt.as_ref().unwrap().text, "Verification code");
+        assert!(!login.is_checking);
+        desk.obey(Order::Answer(id, secret("123"))).await;
+        for _ in 0..2 {
+            let said = timeout(PATIENCE, desk.listen()).await.unwrap();
+            desk.hear(said).await;
+        }
+        assert!(desk.current.is_none());
+        answer.await.unwrap().unwrap();
+        assert_eq!(checked.await.unwrap(), ["123", "orange"]);
     }
 }
