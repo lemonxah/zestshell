@@ -1,0 +1,19 @@
+[package]
+name = "zestwall-engine"
+description = "Backgrounds, videos and effects of zestwall and zestlogin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+serde.workspace = true
+
+[dev-dependencies]
+naga = { version = "31.0.1", features = ["glsl-out", "wgsl-in"] }
+tempfile.workspace = true

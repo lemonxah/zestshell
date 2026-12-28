@@ -1,0 +1,11 @@
+pub mod apps;
+pub mod disks;
+pub mod files;
+pub mod fonts;
+pub mod hyprland;
+pub mod memory;
+pub mod process;
+pub mod tables;
+pub mod time;
+pub mod watch;
+pub mod zestwm;

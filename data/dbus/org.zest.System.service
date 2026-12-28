@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.zest.System
+Exec=/usr/bin/zestshell-system

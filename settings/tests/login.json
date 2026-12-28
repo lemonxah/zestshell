@@ -1,0 +1,277 @@
+{
+  "protocol": 1,
+  "pages": [
+    {
+      "title": "Your look",
+      "note": "The login screen shows this when your name is chosen.",
+      "groups": [
+        {
+          "title": "Background",
+          "fields": [
+            {
+              "id": "background",
+              "label": "Background",
+              "help": "A picture, GIF or video",
+              "type": "file",
+              "endings": [
+                "png",
+                "jpg",
+                "gif",
+                "mp4"
+              ]
+            },
+            {
+              "id": "fit",
+              "label": "On several monitors",
+              "type": "choice",
+              "options": [
+                {
+                  "value": "each",
+                  "label": "The same on each monitor"
+                },
+                {
+                  "value": "spread",
+                  "label": "Spread over all monitors"
+                }
+              ],
+              "value": "each",
+              "usual": "each"
+            }
+          ]
+        },
+        {
+          "title": "Colours",
+          "note": "Used for the text and the buttons.",
+          "fields": [
+            {
+              "id": "accent",
+              "label": "Accent",
+              "type": "colour",
+              "value": "#ffb779",
+              "usual": "#8cc4ff"
+            },
+            {
+              "id": "text",
+              "label": "Text",
+              "type": "colour",
+              "value": "#e8eaee",
+              "usual": "#e8eaee"
+            }
+          ]
+        },
+        {
+          "title": "Preview",
+          "fields": [
+            {
+              "id": "preview",
+              "label": "Show the login screen",
+              "help": "Opens it in a window. The password is demo.",
+              "type": "action",
+              "button": "Preview"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Monitors",
+      "groups": [
+        {
+          "title": "Arrangement",
+          "admin": true,
+          "fields": [
+            {
+              "id": "arrangement",
+              "label": "Where the monitors are",
+              "help": "Click a monitor and move it with the buttons.",
+              "type": "monitors",
+              "monitors": [
+                {
+                  "name": "DP-1",
+                  "label": "Left One",
+                  "width": 1920,
+                  "height": 1080
+                },
+                {
+                  "name": "DP-2",
+                  "label": "Big One",
+                  "width": 2560,
+                  "height": 1440
+                },
+                {
+                  "name": "HDMI-A-1",
+                  "width": 1080,
+                  "height": 1920
+                }
+              ],
+              "value": [
+                [
+                  "DP-1",
+                  "DP-2",
+                  "HDMI-A-1"
+                ]
+              ],
+              "usual": [
+                [
+                  "DP-1",
+                  "DP-2",
+                  "HDMI-A-1"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Big One",
+          "admin": true,
+          "fields": [
+            {
+              "id": "scale",
+              "label": "Scale",
+              "type": "number",
+              "min": 1,
+              "max": 3,
+              "step": 0.25,
+              "value": 1,
+              "usual": 1
+            },
+            {
+              "id": "mode",
+              "label": "Resolution",
+              "type": "choice",
+              "unset": "Preferred",
+              "options": [
+                {
+                  "value": "2560x1440@144",
+                  "label": "2560 × 1440, 144 Hz"
+                },
+                {
+                  "value": "1920x1080@60",
+                  "label": "1920 × 1080, 60 Hz"
+                }
+              ],
+              "value": null,
+              "usual": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Keyboard and time",
+      "groups": [
+        {
+          "admin": true,
+          "fields": [
+            {
+              "id": "keyboard",
+              "label": "Keyboard layout",
+              "type": "choice",
+              "options": [
+                {
+                  "value": "us",
+                  "label": "English (US)"
+                },
+                {
+                  "value": "gb",
+                  "label": "English (UK)"
+                },
+                {
+                  "value": "de",
+                  "label": "German"
+                },
+                {
+                  "value": "fr",
+                  "label": "French"
+                },
+                {
+                  "value": "es",
+                  "label": "Spanish"
+                },
+                {
+                  "value": "it",
+                  "label": "Italian"
+                },
+                {
+                  "value": "pt",
+                  "label": "Portuguese"
+                },
+                {
+                  "value": "nl",
+                  "label": "Dutch"
+                },
+                {
+                  "value": "se",
+                  "label": "Swedish"
+                },
+                {
+                  "value": "no",
+                  "label": "Norwegian"
+                },
+                {
+                  "value": "dk",
+                  "label": "Danish"
+                },
+                {
+                  "value": "fi",
+                  "label": "Finnish"
+                },
+                {
+                  "value": "pl",
+                  "label": "Polish"
+                },
+                {
+                  "value": "cz",
+                  "label": "Czech"
+                },
+                {
+                  "value": "za",
+                  "label": "English (South Africa)"
+                }
+              ],
+              "value": "us",
+              "usual": "us"
+            },
+            {
+              "id": "date",
+              "label": "Show the date",
+              "type": "toggle",
+              "value": true,
+              "usual": true
+            },
+            {
+              "id": "greeting",
+              "label": "Greeting",
+              "type": "text",
+              "value": "",
+              "usual": ""
+            },
+            {
+              "id": "hidden",
+              "label": "Hidden users",
+              "help": "These are not listed on the login screen.",
+              "type": "several",
+              "options": [
+                {
+                  "value": "sam",
+                  "label": "Sam Example"
+                },
+                {
+                  "value": "kim",
+                  "label": "Kim"
+                }
+              ],
+              "value": [],
+              "usual": []
+            },
+            {
+              "id": "later",
+              "label": "Something new",
+              "type": "hologram"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

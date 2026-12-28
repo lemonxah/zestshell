@@ -1,0 +1,79 @@
+use crate::launcher::Mode;
+use crate::services::Order;
+use crate::services::notes::Reason;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    Launcher,
+    Papers,
+    Control,
+    Calendar,
+    Notes,
+    System,
+    Media,
+    Menu,
+    Power,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Outputs,
+    Inputs,
+    Apps,
+    Wifi,
+    Bluetooth,
+    Profiles,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Session {
+    Lock,
+    Leave,
+    Sleep,
+    Restart,
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Message {
+    Nothing,
+    Close,
+    Capture(String),
+    Toggle(Panel),
+    Launch(Mode),
+    Workspace(i64),
+    NextWorkspace(String, i64),
+    ClickToFocus,
+    Appearance,
+    KeepAwake,
+    Quiet,
+    ClockFormat,
+    TrayOpen,
+    Start(String),
+    StartApp(String),
+    Order(Order),
+    Profile,
+    OutputVolume,
+    InputVolume,
+    AppVolume(u32),
+    OutputStep(i32),
+    InputStep(i32),
+    OutputMute,
+    InputMute,
+    Expand(Section),
+    AskPassword(String),
+    Month(i32),
+    ClearNotes,
+    CloseNote(u32, Reason),
+    ActNote(u32, String),
+    OpenNote(u32),
+    SubMenu(Vec<usize>),
+    Row(usize),
+    Rows(i32),
+    Paper(usize),
+    PaperRows(i32),
+    PaperGroup(usize),
+    PaperMonitor(Option<String>),
+    RandomPaper,
+    Session(Session),
+}

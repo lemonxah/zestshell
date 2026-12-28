@@ -1,0 +1,263 @@
+use crate::palette::Palette;
+use iced::border::{self, Border};
+use iced::widget::{button, checkbox, container, scrollable, slider, text_input, toggler};
+use iced::{Background, Color, Theme};
+
+pub const RADIUS: f32 = 8.0;
+
+pub fn fade(colour: Color, alpha: f32) -> Color {
+    Color {
+        a: colour.a * alpha,
+        ..colour
+    }
+}
+
+pub fn mix(from: Color, to: Color, part: f32) -> Color {
+    let between = |from: f32, to: f32| from + (to - from) * part;
+    Color {
+        r: between(from.r, to.r),
+        g: between(from.g, to.g),
+        b: between(from.b, to.b),
+        a: between(from.a, to.a),
+    }
+}
+
+fn edge(colour: Color, width: f32) -> Border {
+    Border {
+        color: colour,
+        width,
+        radius: border::radius(RADIUS),
+    }
+}
+
+pub fn plain(colour: Color, text: Color) -> container::Style {
+    container::Style {
+        text_color: Some(text),
+        background: Some(colour.into()),
+        ..container::Style::default()
+    }
+}
+
+pub fn card(palette: &Palette) -> container::Style {
+    container::Style {
+        border: edge(fade(palette.border, 0.6), 1.0),
+        ..plain(palette.surface, palette.text)
+    }
+}
+
+pub fn banner(palette: &Palette, colour: Color) -> container::Style {
+    container::Style {
+        border: edge(fade(colour, 0.6), 1.0),
+        ..plain(mix(palette.surface, colour, 0.14), palette.text)
+    }
+}
+
+pub fn sample(palette: &Palette, colour: Color) -> container::Style {
+    container::Style {
+        border: edge(palette.border, 1.0),
+        ..plain(colour, palette.text)
+    }
+}
+
+pub fn strong(palette: &Palette, status: button::Status) -> button::Style {
+    let (background, text_color) = match status {
+        button::Status::Hovered => (mix(palette.accent, palette.text, 0.2), palette.accent_text),
+        button::Status::Pressed => (
+            mix(palette.accent, palette.background, 0.2),
+            palette.accent_text,
+        ),
+        button::Status::Active => (palette.accent, palette.accent_text),
+        button::Status::Disabled => (palette.raised, fade(palette.muted, 0.7)),
+    };
+    button::Style {
+        background: Some(background.into()),
+        text_color,
+        border: border::rounded(RADIUS),
+        ..button::Style::default()
+    }
+}
+
+pub fn soft(palette: &Palette, status: button::Status) -> button::Style {
+    let lit = match status {
+        button::Status::Hovered => 0.1,
+        button::Status::Pressed => 0.18,
+        button::Status::Active | button::Status::Disabled => 0.0,
+    };
+    let is_off = status == button::Status::Disabled;
+    button::Style {
+        background: Some(mix(palette.raised, palette.text, lit).into()),
+        text_color: fade(palette.text, if is_off { 0.35 } else { 1.0 }),
+        border: edge(fade(palette.border, 0.8), 1.0),
+        ..button::Style::default()
+    }
+}
+
+pub fn reset(palette: &Palette, status: button::Status) -> button::Style {
+    let lit = match status {
+        button::Status::Hovered => 0.14,
+        button::Status::Pressed => 0.22,
+        button::Status::Active | button::Status::Disabled => 0.0,
+    };
+    let is_off = status == button::Status::Disabled;
+    button::Style {
+        background: Some(fade(palette.accent, lit).into()),
+        text_color: fade(palette.accent, if is_off { 0.35 } else { 1.0 }),
+        border: border::rounded(RADIUS),
+        ..button::Style::default()
+    }
+}
+
+pub fn quiet(palette: &Palette, status: button::Status, marked: bool) -> button::Style {
+    let lit = match status {
+        button::Status::Hovered => 0.08,
+        button::Status::Pressed => 0.14,
+        button::Status::Active | button::Status::Disabled => 0.0,
+    };
+    let (background, text_color) = if marked {
+        (fade(palette.accent, 0.2 + lit), palette.text)
+    } else {
+        (fade(palette.text, lit), palette.muted)
+    };
+    button::Style {
+        background: Some(background.into()),
+        text_color,
+        border: border::rounded(RADIUS),
+        ..button::Style::default()
+    }
+}
+
+pub fn monitor(palette: &Palette, status: button::Status, marked: bool) -> button::Style {
+    let lit = match status {
+        button::Status::Hovered => 0.08,
+        button::Status::Pressed => 0.14,
+        button::Status::Active | button::Status::Disabled => 0.0,
+    };
+    let (base, colour, width) = if marked {
+        (
+            mix(palette.raised, palette.accent, 0.22),
+            palette.accent,
+            2.0,
+        )
+    } else {
+        (palette.raised, palette.border, 1.0)
+    };
+    button::Style {
+        background: Some(mix(base, palette.text, lit).into()),
+        text_color: palette.text,
+        border: edge(colour, width),
+        ..button::Style::default()
+    }
+}
+
+pub fn input(palette: &Palette, status: text_input::Status, wrong: bool) -> text_input::Style {
+    let colour = match status {
+        _ if wrong => palette.danger,
+        text_input::Status::Focused { .. } => palette.accent,
+        text_input::Status::Hovered => palette.muted,
+        text_input::Status::Active | text_input::Status::Disabled => palette.border,
+    };
+    text_input::Style {
+        background: palette.background.into(),
+        border: edge(colour, 1.0),
+        icon: palette.muted,
+        placeholder: fade(palette.muted, 0.7),
+        value: palette.text,
+        selection: fade(palette.accent, 0.4),
+    }
+}
+
+pub fn list(palette: &Palette, status: button::Status, is_open: bool) -> button::Style {
+    let colour = match status {
+        _ if is_open => palette.accent,
+        button::Status::Hovered | button::Status::Pressed => palette.muted,
+        button::Status::Active | button::Status::Disabled => palette.border,
+    };
+    button::Style {
+        background: Some(palette.background.into()),
+        text_color: palette.text,
+        border: edge(colour, 1.0),
+        ..button::Style::default()
+    }
+}
+
+pub fn unfolded(palette: &Palette) -> container::Style {
+    container::Style {
+        border: edge(mix(palette.border, palette.muted, 0.35), 1.0),
+        ..plain(palette.raised, palette.text)
+    }
+}
+
+pub fn quiet_line(palette: &Palette, status: button::Status, marked: bool) -> button::Style {
+    button::Style {
+        text_color: palette.text,
+        border: border::rounded(RADIUS - 2.0),
+        ..quiet(palette, status, marked)
+    }
+}
+
+pub fn check(palette: &Palette, status: checkbox::Status) -> checkbox::Style {
+    let (checkbox::Status::Active { is_checked }
+    | checkbox::Status::Hovered { is_checked }
+    | checkbox::Status::Disabled { is_checked }) = status;
+    let background = if is_checked {
+        palette.accent
+    } else {
+        palette.background
+    };
+    checkbox::Style {
+        background: background.into(),
+        icon_color: palette.accent_text,
+        border: Border {
+            radius: border::radius(4.0),
+            ..edge(
+                if is_checked {
+                    palette.accent
+                } else {
+                    palette.muted
+                },
+                1.0,
+            )
+        },
+        text_color: Some(palette.text),
+    }
+}
+
+pub fn switch(palette: Palette) -> impl Fn(&Theme, toggler::Status) -> toggler::Style {
+    move |theme, status| {
+        let (toggler::Status::Active { is_toggled }
+        | toggler::Status::Hovered { is_toggled }
+        | toggler::Status::Disabled { is_toggled }) = status;
+        let (background, foreground) = if is_toggled {
+            (palette.accent, palette.accent_text)
+        } else {
+            (palette.border, palette.text)
+        };
+        toggler::Style {
+            background: background.into(),
+            foreground: foreground.into(),
+            ..toggler::default(theme, status)
+        }
+    }
+}
+
+pub fn rail(palette: Palette) -> impl Fn(&Theme, slider::Status) -> slider::Style {
+    move |theme, status| {
+        let mut style = slider::default(theme, status);
+        style.rail.backgrounds = (palette.accent.into(), palette.border.into());
+        style.handle.background = palette.accent.into();
+        style
+    }
+}
+
+pub fn scroll(palette: Palette) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style {
+    move |theme, status| {
+        let mut style = scrollable::default(theme, status);
+        let colour = match status {
+            scrollable::Status::Active { .. } => palette.border,
+            _ => palette.muted,
+        };
+        style.vertical_rail.background = None::<Background>;
+        style.vertical_rail.scroller.background = colour.into();
+        style
+    }
+}

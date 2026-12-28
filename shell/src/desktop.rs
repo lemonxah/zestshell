@@ -1,0 +1,566 @@
+use crate::config::Workspaces;
+use crate::spaces::Rules;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use zestshell_common::hyprland::{self, text};
+use zestshell_common::{process, zestwm};
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Named {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Monitor {
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f32,
+    pub transform: u32,
+    pub active_workspace: Named,
+    pub special_workspace: Named,
+    pub focused: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Workspace {
+    pub id: i64,
+    pub name: String,
+    pub monitor: String,
+    pub windows: u32,
+    #[serde(rename = "lastwindow")]
+    pub last: String,
+    #[serde(rename = "lastwindowtitle")]
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Window {
+    pub address: String,
+    pub class: String,
+    pub title: String,
+    pub monitor: i64,
+    pub workspace: Named,
+    #[serde(rename = "focusHistoryID")]
+    pub age: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Rule {
+    workspace_string: String,
+    monitor: String,
+    persistent: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Slot {
+    pub id: i64,
+    pub name: String,
+    pub place: usize,
+    pub is_active: bool,
+    pub is_used: bool,
+    pub is_urgent: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Desktop {
+    pub is_there: bool,
+    pub monitors: Vec<Monitor>,
+    pub workspaces: Vec<Workspace>,
+    pub window: Window,
+    pub casts: u32,
+    pub click_to_focus: bool,
+    classes: BTreeMap<String, String>,
+    rules: Rules,
+    urgent: BTreeSet<i64>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+pub struct Changed {
+    pub layout: bool,
+    pub config: bool,
+    pub monitors: bool,
+}
+
+impl Monitor {
+    pub fn room(&self) -> f32 {
+        let side = if self.transform.is_multiple_of(2) {
+            self.width
+        } else {
+            self.height
+        };
+        side as f32 / self.scale.max(0.1)
+    }
+}
+
+pub fn monitors() -> io::Result<Vec<Monitor>> {
+    let mut monitors: Vec<Monitor> = hyprland::read("monitors")?;
+    monitors.sort_by_key(|monitor| (monitor.x, monitor.y));
+    Ok(monitors)
+}
+
+pub fn workspaces() -> io::Result<Vec<Workspace>> {
+    let mut workspaces: Vec<Workspace> = hyprland::read("workspaces")?;
+    workspaces.sort_by_key(|workspace| workspace.id);
+    Ok(workspaces)
+}
+
+impl Desktop {
+    pub fn rules(&self) -> &Rules {
+        &self.rules
+    }
+
+    pub fn load_rules(&mut self) {
+        let rules: Vec<Rule> = hyprland::read("workspacerules").unwrap_or_default();
+        self.rules = rules
+            .into_iter()
+            .filter(|rule| rule.persistent && !rule.monitor.is_empty())
+            .filter_map(|rule| Some((rule.workspace_string.parse().ok()?, rule.monitor)))
+            .collect();
+        #[derive(Deserialize)]
+        struct Choice {
+            int: i64,
+        }
+        self.click_to_focus = hyprland::read::<Choice>("getoption input:follow_mouse")
+            .is_ok_and(|choice| choice.int == 2 || choice.int == 0);
+    }
+
+    pub fn load(&mut self) -> io::Result<()> {
+        self.is_there = false;
+        self.monitors = monitors()?;
+        self.workspaces = workspaces()?;
+        self.window = hyprland::read("activewindow").unwrap_or_default();
+        for monitor in &self.monitors {
+            self.urgent.remove(&monitor.active_workspace.id);
+        }
+        self.load_classes();
+        self.is_there = true;
+        Ok(())
+    }
+
+    fn load_classes(&mut self) {
+        let is_shown = |address: &str| {
+            self.workspaces
+                .iter()
+                .any(|workspace| workspace.last == address)
+        };
+        let mut classes = std::mem::take(&mut self.classes);
+        classes.retain(|address, _| is_shown(address));
+        if !self.window.address.is_empty() {
+            classes.insert(self.window.address.clone(), self.window.class.clone());
+        }
+        let is_missing = self
+            .workspaces
+            .iter()
+            .any(|workspace| workspace.windows > 0 && !classes.contains_key(&workspace.last));
+        if is_missing {
+            let windows: Vec<Window> = hyprland::read("clients").unwrap_or_default();
+            let windows = windows.into_iter();
+            classes.extend(
+                windows
+                    .filter(|window| is_shown(&window.address))
+                    .map(|window| (window.address, window.class)),
+            );
+        }
+        self.classes = classes;
+    }
+
+    pub fn title(&self, monitor: &str) -> Option<(&str, &str)> {
+        let monitor = self.monitor(monitor)?;
+        let shown = if monitor.special_workspace.id == 0 {
+            &monitor.active_workspace
+        } else {
+            &monitor.special_workspace
+        };
+        let workspace = self
+            .workspaces
+            .iter()
+            .find(|workspace| workspace.id == shown.id && workspace.windows > 0)?;
+        let class = self.classes.get(&workspace.last).map_or("", String::as_str);
+        let title = if workspace.title.is_empty() {
+            class
+        } else {
+            &workspace.title
+        };
+        (!title.is_empty()).then_some((title, class))
+    }
+
+    pub fn hear(&mut self, name: &str, data: &str) -> Changed {
+        let mut changed = Changed {
+            monitors: name == "monitoraddedv2",
+            ..Changed::default()
+        };
+        match name {
+            "workspacev2" | "focusedmonv2" | "createworkspacev2" | "destroyworkspacev2"
+            | "moveworkspacev2" | "renameworkspace" | "openwindow" | "closewindow"
+            | "movewindowv2" | "monitoraddedv2" | "monitorremovedv2" | "activespecialv2"
+            | "activewindowv2" => changed.layout = true,
+            "configreloaded" => {
+                changed.layout = true;
+                changed.config = true;
+            }
+            "windowtitlev2" => {
+                if let Some((address, title)) = data.split_once(',')
+                    && let Some(workspace) = self
+                        .workspaces
+                        .iter_mut()
+                        .find(|workspace| workspace.last.trim_start_matches("0x") == address)
+                {
+                    title.clone_into(&mut workspace.title);
+                }
+            }
+            "screencast" => {
+                if data.starts_with('1') {
+                    self.casts += 1;
+                } else {
+                    self.casts = self.casts.saturating_sub(1);
+                }
+            }
+            "urgent" => {
+                let windows: Vec<Window> = hyprland::read("clients").unwrap_or_default();
+                let urgent = windows
+                    .iter()
+                    .find(|window| window.address.trim_start_matches("0x") == data);
+                self.urgent.extend(urgent.map(|window| window.workspace.id));
+                changed.layout = true;
+            }
+            _ => {}
+        }
+        changed
+    }
+
+    pub fn focused(&self) -> Option<&Monitor> {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.focused)
+            .or(self.monitors.first())
+    }
+
+    pub fn monitor(&self, name: &str) -> Option<&Monitor> {
+        self.monitors.iter().find(|monitor| monitor.name == name)
+    }
+
+    fn ids(&self, monitor: &str) -> Vec<i64> {
+        let mut ids: Vec<i64> = self
+            .workspaces
+            .iter()
+            .filter(|workspace| workspace.monitor == monitor && workspace.id > 0)
+            .map(|workspace| workspace.id)
+            .collect();
+        let taken = |id: i64| {
+            self.workspaces
+                .iter()
+                .any(|workspace| workspace.id == id && workspace.monitor != monitor)
+        };
+        let own = self.rules.iter().filter(|(_, name)| *name == monitor);
+        ids.extend(own.map(|(id, _)| *id).filter(|id| !taken(*id)));
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    pub fn slots(&self, monitor: &str, config: &Workspaces) -> Vec<Slot> {
+        let active: Vec<i64> = self
+            .monitors
+            .iter()
+            .map(|monitor| monitor.active_workspace.id)
+            .collect();
+        let own = self
+            .monitor(monitor)
+            .map_or(0, |monitor| monitor.active_workspace.id);
+        let ids = if config.all_screens {
+            let mut ids: Vec<i64> = self
+                .monitors
+                .iter()
+                .flat_map(|monitor| self.ids(&monitor.name))
+                .collect();
+            ids.sort_unstable();
+            ids
+        } else {
+            self.ids(monitor)
+        };
+        ids.into_iter()
+            .enumerate()
+            .map(|(at, id)| {
+                let known = self.workspaces.iter().find(|workspace| workspace.id == id);
+                Slot {
+                    id,
+                    name: known.map_or_else(|| id.to_string(), |known| known.name.clone()),
+                    place: at + 1,
+                    is_active: id == own || (config.all_screens && active.contains(&id)),
+                    is_used: known.is_some_and(|known| known.windows > 0),
+                    is_urgent: self.urgent.contains(&id),
+                }
+            })
+            .collect()
+    }
+
+    pub fn next(&self, monitor: &str, config: &Workspaces, step: i64) -> Option<i64> {
+        let own = Workspaces {
+            all_screens: false,
+            ..config.clone()
+        };
+        let slots = self.slots(monitor, &own);
+        let at = slots.iter().position(|slot| slot.is_active)? as i64;
+        let next = (at + step).rem_euclid(slots.len() as i64) as usize;
+        (slots[next].id != slots[at as usize].id).then(|| slots[next].id)
+    }
+
+    pub fn nth(&self, monitor: &str, config: &Workspaces, place: usize) -> Option<i64> {
+        let own = Workspaces {
+            all_screens: false,
+            ..config.clone()
+        };
+        let slots = self.slots(monitor, &own);
+        slots.get(place.checked_sub(1)?).map(|slot| slot.id)
+    }
+}
+
+fn either(new: &str, old: &str) -> Result<(), String> {
+    hyprland::dispatch(new)
+        .or_else(|error| hyprland::dispatch(old).map_err(|_| error))
+        .map_err(|error| error.to_string())
+}
+
+pub fn go_to(id: i64) -> Result<(), String> {
+    either(
+        &format!("hl.dsp.focus({{ workspace = {id} }})"),
+        &format!("workspace {id}"),
+    )
+}
+
+pub fn move_window_to(id: i64) -> Result<(), String> {
+    either(
+        &format!("hl.dsp.window.move({{ workspace = {id} }})"),
+        &format!("movetoworkspace {id}"),
+    )
+}
+
+pub fn focus_window(address: &str) -> Result<(), String> {
+    let window = format!("address:{address}");
+    either(
+        &format!("hl.dsp.focus({{ window = {} }})", text(&window)),
+        &format!("focuswindow {window}"),
+    )
+}
+
+pub fn close_window(address: &str) -> Result<(), String> {
+    let window = format!("address:{address}");
+    either(
+        &format!("hl.dsp.window.close({{ window = {} }})", text(&window)),
+        &format!("closewindow {window}"),
+    )
+}
+
+#[derive(Deserialize)]
+struct Locked {
+    locked: bool,
+}
+
+pub fn is_locked() -> bool {
+    hyprland::read::<Locked>("locked").is_ok_and(|state| state.locked)
+}
+
+pub fn start(command: &str) -> Result<(), String> {
+    if hyprland::is_there()
+        && either(
+            &format!("hl.dsp.exec_cmd({})", text(command)),
+            &format!("exec {command}"),
+        )
+        .is_ok()
+    {
+        return Ok(());
+    }
+    process::start(command)
+}
+
+pub fn leave() -> Result<(), String> {
+    either("hl.dsp.exit()", "exit")
+}
+
+fn set(new: &str, old: &str) -> Result<(), String> {
+    hyprland::eval(new)
+        .or_else(|error| {
+            hyprland::ask(&format!("/keyword {old}"))
+                .ok()
+                .filter(|answer| answer.trim() == "ok")
+                .map(|_| ())
+                .ok_or(error)
+        })
+        .map_err(|error| error.to_string())
+}
+
+pub fn set_click_to_focus(click: bool) -> Result<(), String> {
+    let value = if click { 2 } else { 1 };
+    set(
+        &format!("hl.config({{ input = {{ follow_mouse = {value} }} }})"),
+        &format!("input:follow_mouse {value}"),
+    )
+}
+
+pub fn shade_the_lock(name: &str) -> Result<(), String> {
+    if zestwm::is_there() {
+        return Ok(());
+    }
+    let quoted = text(name);
+    set(
+        &format!(
+            "hl.layer_rule({{ name = {quoted}, match = {{ namespace = {quoted} }}, above_lock = true, animation = \"fade\" }})"
+        ),
+        &format!("layerrule above_lock true, match:namespace {name}"),
+    )
+}
+
+pub fn turn_screens(on: bool) -> Result<(), String> {
+    if !on {
+        for option in ["key_press_enables_dpms", "mouse_move_enables_dpms"] {
+            set(
+                &format!("hl.config({{ misc = {{ {option} = true }} }})"),
+                &format!("misc:{option} true"),
+            )?;
+        }
+    }
+    let action = if on { "on" } else { "off" };
+    either(
+        &format!("hl.dsp.dpms({{ action = \"{action}\" }})"),
+        &format!("dpms {action}"),
+    )
+}
+
+pub fn put_window_on(address: &str, id: i64) -> Result<(), String> {
+    let window = format!("address:{address}");
+    either(
+        &format!(
+            "hl.dsp.window.move({{ workspace = {id}, window = {}, follow = false }})",
+            text(&window)
+        ),
+        &format!("movetoworkspacesilent {id},{window}"),
+    )
+}
+
+pub fn move_workspace(id: i64, monitor: &str) -> Result<(), String> {
+    either(
+        &format!(
+            "hl.dsp.workspace.move({{ workspace = \"{id}\", monitor = {} }})",
+            text(monitor)
+        ),
+        &format!("moveworkspacetomonitor {id} {monitor}"),
+    )
+}
+
+pub fn focus_monitor(name: &str) -> Result<(), String> {
+    either(
+        &format!("hl.dsp.focus({{ monitor = {} }})", text(name)),
+        &format!("focusmonitor {name}"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn desktop() -> Desktop {
+        let monitor = |name: &str, x, active, focused| Monitor {
+            name: name.into(),
+            x,
+            focused,
+            active_workspace: Named {
+                id: active,
+                name: active.to_string(),
+            },
+            ..Monitor::default()
+        };
+        let workspace = |id: i64, monitor: &str, windows| Workspace {
+            id,
+            name: id.to_string(),
+            monitor: monitor.into(),
+            windows,
+            last: format!("0x{id}"),
+            title: format!("Window {id}"),
+        };
+        Desktop {
+            is_there: true,
+            monitors: vec![monitor("DP-2", 0, 4, false), monitor("DP-3", 1920, 2, true)],
+            workspaces: vec![
+                workspace(-98, "DP-3", 1),
+                workspace(1, "DP-3", 2),
+                workspace(2, "DP-3", 0),
+                workspace(4, "DP-2", 1),
+            ],
+            rules: Rules::from([
+                (1, "DP-3".into()),
+                (2, "DP-3".into()),
+                (3, "DP-3".into()),
+                (4, "DP-2".into()),
+                (5, "DP-2".into()),
+            ]),
+            ..Desktop::default()
+        }
+    }
+
+    fn ids(slots: &[Slot]) -> Vec<i64> {
+        slots.iter().map(|slot| slot.id).collect()
+    }
+
+    #[test]
+    fn each_screen_has_its_own_workspaces() {
+        let desktop = desktop();
+        let config = Workspaces::default();
+        let slots = desktop.slots("DP-3", &config);
+        assert_eq!(ids(&slots), [1, 2, 3]);
+        assert!(slots[1].is_active && slots[0].is_used && !slots[2].is_used);
+        assert_eq!(ids(&desktop.slots("DP-2", &config)), [4, 5]);
+        assert_eq!(desktop.nth("DP-2", &config, 2), Some(5));
+        assert_eq!(desktop.nth("DP-2", &config, 3), None);
+        assert_eq!(desktop.next("DP-3", &config, 1), Some(3));
+        assert_eq!(desktop.next("DP-3", &config, 2), Some(1));
+        assert_eq!(desktop.next("DP-3", &config, 3), None);
+    }
+
+    #[test]
+    fn all_workspaces_can_be_on_every_bar() {
+        let all = Workspaces {
+            all_screens: true,
+            ..Workspaces::default()
+        };
+        assert_eq!(ids(&desktop().slots("DP-2", &all)), [1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn a_workspace_on_another_screen_is_not_shown_twice() {
+        let mut desktop = desktop();
+        desktop.workspaces[2].monitor = "DP-2".into();
+        let config = Workspaces::default();
+        assert_eq!(ids(&desktop.slots("DP-3", &config)), [1, 3]);
+        assert_eq!(ids(&desktop.slots("DP-2", &config)), [2, 4, 5]);
+    }
+
+    #[test]
+    fn events_change_the_title_and_count_casts() {
+        let mut desktop = desktop();
+        desktop.classes.insert("0x4".into(), "kitty".into());
+        assert_eq!(
+            desktop.hear("windowtitlev2", "4,one, two"),
+            Changed::default()
+        );
+        assert_eq!(desktop.title("DP-2"), Some(("one, two", "kitty")));
+        assert_eq!(desktop.title("DP-3"), None);
+        desktop.hear("windowtitlev2", "def,three");
+        assert_eq!(desktop.title("DP-2"), Some(("one, two", "kitty")));
+        desktop.hear("screencast", "1,0");
+        assert_eq!(desktop.casts, 1);
+        desktop.hear("screencast", "0,0");
+        desktop.hear("screencast", "0,0");
+        assert_eq!(desktop.casts, 0);
+        assert!(desktop.hear("workspacev2", "1,1").layout);
+    }
+}

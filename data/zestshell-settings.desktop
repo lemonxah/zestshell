@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=Settings
+Comment=Settings of zestshell and of the programs that add theirs
+Exec=zestshell-settings
+TryExec=zestshell-settings
+Icon=preferences-system
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=settings;preferences;login;
+StartupNotify=false
+StartupWMClass=zestshell-settings

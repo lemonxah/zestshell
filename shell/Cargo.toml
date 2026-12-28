@@ -1,0 +1,32 @@
+[package]
+name = "zestshell"
+description = "Bar, launcher, notifications and control centre for Hyprland"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+toml.workspace = true
+toml_edit.workspace = true
+futures-util = { version = "0.3.32", default-features = false }
+zbus = { version = "6.9.0", default-features = false, features = ["proxy", "service", "tokio"] }
+zestshell-common = { path = "../crates/common" }
+zestshell-hue = { path = "../crates/hue" }
+zestshell-settings-protocol = { path = "../crates/settings-protocol", features = ["service"] }
+zestshell-ui = { path = "../crates/ui" }
+pulseaudio = "0.3.2"
+zestwall-engine = { path = "../crates/wallpaper-engine" }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,35 @@
+#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+export APPDIR="${APPDIR:-$HERE}"
+CALLED="${ARGV0##*/}"
+unset ARGV0
+
+is_a_program() {
+    case "$1" in
+        zestshell | zestshell-settings | zestshell-system | zestwall | zsctl) return 0 ;;
+    esac
+    return 1
+}
+
+if ! is_a_program "$CALLED"; then
+    CALLED=zestshell
+    if [ "${1:-}" = --install ]; then
+        exec "$APPDIR/install.sh" "${APPIMAGE:?--install needs the AppImage file}"
+    elif is_a_program "${1:-}"; then
+        CALLED="$1"
+        shift
+    fi
+fi
+
+missing() {
+    [ -n "$(LD_PRELOAD="$1" sh -c : 2>&1)" ]
+}
+
+for dir in "$APPDIR"/usr/lib/fallback/*; do
+    missing "${dir##*/}" || continue
+    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$dir"
+done
+
+export PATH="$APPDIR/usr/bin:$PATH"
+export XDG_DATA_DIRS="$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+exec "$APPDIR/usr/bin/$CALLED" "$@"

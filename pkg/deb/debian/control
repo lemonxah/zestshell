@@ -1,0 +1,51 @@
+Source: zestshell
+Section: x11
+Priority: optional
+Maintainer: lemonxah <1177450+lemonxah@users.noreply.github.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ rustc (>= 1.97) | rustc-1.97,
+ cargo (>= 1.97) | cargo-1.97,
+ build-essential,
+ pkgconf | pkg-config,
+ libxkbcommon-dev,
+Standards-Version: 4.7.0
+Homepage: https://github.com/lemonxah/zestshell
+Rules-Requires-Root: no
+
+Package: zestshell
+Architecture: amd64
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ dbus-user-session | dbus-session-bus,
+ fontconfig,
+ libegl1,
+ libgles2,
+ libgl1-mesa-dri,
+ libwayland-client0,
+ libwayland-egl1,
+Recommends:
+ bluez,
+ bubblewrap,
+ cliphist,
+ curl,
+ ffmpeg,
+ network-manager,
+ papirus-icon-theme,
+ pavucontrol,
+ polkitd | policykit-1,
+ pulseaudio-utils,
+ upower,
+ wl-clipboard,
+ xdg-desktop-portal,
+Suggests:
+ hyprland,
+ hyprpicker,
+ power-profiles-daemon,
+ zestlogin,
+ zestterm,
+Description: Bar, launcher, notifications, wallpaper and settings for Hyprland
+ zestshell shows the bar, the launcher, the notification centre and the
+ wallpaper picker. zestwall shows the background. zestshell-settings shows the
+ settings of zestshell, of the system and of programs that add their own.

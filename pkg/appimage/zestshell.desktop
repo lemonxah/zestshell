@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=zestshell
+Comment=Bar, launcher, notifications, wallpaper and settings for Hyprland
+Exec=zestshell
+Icon=zestshell
+Terminal=false
+NoDisplay=true
+Categories=System;

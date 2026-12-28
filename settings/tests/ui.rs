@@ -1,0 +1,427 @@
+use iced::Size;
+use iced_test::{Error, Simulator};
+use serde_json::{Value as Json, json};
+use std::path::PathBuf;
+use zestshell_settings::app::{App, Message, Notice, State};
+use zestshell_settings::bus::Listed;
+use zestshell_settings::palette::Palette;
+use zestshell_settings::view::view;
+use zestshell_settings_protocol::{Description, Registration};
+
+const SIZE: Size = Size::new(1040.0, 760.0);
+
+fn description() -> Description {
+    Description::read(include_bytes!("login.json")).unwrap()
+}
+
+fn place(id: &str, name: &str) -> Registration {
+    Registration {
+        id: id.into(),
+        name: name.into(),
+        bus: format!("org.example.{id}"),
+        ..Default::default()
+    }
+}
+
+fn listed() -> Message {
+    Message::Listed(Ok(Listed {
+        places: vec![place("bar", "Bar"), place("login", "Login screen")],
+        mistakes: Vec::new(),
+    }))
+}
+
+fn send(app: &mut App, message: Message) {
+    drop(app.update(message));
+}
+
+fn open() -> App {
+    let mut app = App::new(Palette::default(), Some("login".into()));
+    send(&mut app, listed());
+    let described = Box::new(Ok(description()));
+    send(&mut app, Message::Described(1, 1, described));
+    app
+}
+
+fn interface(app: &App) -> Simulator<'_, Message> {
+    interface_of(app, SIZE)
+}
+
+fn interface_of(app: &App, size: Size) -> Simulator<'_, Message> {
+    Simulator::with_size(iced::Settings::default(), size, view(app))
+}
+
+fn click(app: &mut App, label: &str) {
+    let mut screen = interface(app);
+    if let Err(error) = screen.click(label) {
+        panic!("{label}: {error:?}");
+    }
+    let messages: Vec<_> = screen.into_messages().collect();
+    for message in messages {
+        send(app, message);
+    }
+}
+
+fn shows(app: &App, label: &str) -> bool {
+    match interface(app).find(label) {
+        Ok(_) => true,
+        Err(Error::SelectorNotFound { .. }) => false,
+        Err(error) => panic!("{error:?}"),
+    }
+}
+
+fn set(app: &mut App, id: &str, value: Json) {
+    send(app, Message::Set(id.into(), value));
+}
+
+fn changes(app: &App) -> Json {
+    json!(app.section().unwrap().open().unwrap().changes)
+}
+
+fn picture(app: &App, name: &str) {
+    let Some(folder) = std::env::var_os("PICTURES") else {
+        return;
+    };
+    let theme = app.palette.theme();
+    let snapshot = interface(app).snapshot(&theme).unwrap();
+    let file = PathBuf::from(folder).join(name);
+    assert!(snapshot.matches_image(file).unwrap());
+}
+
+#[test]
+fn the_wanted_program_is_opened_and_its_pages_are_shown() {
+    let mut app = open();
+    assert_eq!(app.chosen, 1);
+    assert!(shows(&app, "Accent"));
+    picture(&app, "look");
+    click(&mut app, "Monitors");
+    assert!(shows(&app, "Where the monitors are"));
+    assert!(!shows(&app, "Accent"));
+    picture(&app, "monitors");
+    click(&mut app, "Keyboard and time");
+    assert!(shows(&app, "This needs a newer settings app"));
+    picture(&app, "keyboard");
+}
+
+#[test]
+fn a_program_that_is_not_there_is_told() {
+    let mut app = App::new(Palette::default(), Some("clock".into()));
+    send(&mut app, listed());
+    assert_eq!(app.chosen, 0);
+    assert!(app.mistakes[0].contains("clock"));
+    send(
+        &mut app,
+        Message::Described(0, 1, Box::new(Err("no answer".into()))),
+    );
+    assert!(shows(&app, "no answer"));
+    picture(&app, "broken");
+    click(&mut app, "Try again");
+    assert!(matches!(app.section().unwrap().state, State::Loading));
+}
+
+#[test]
+fn the_shell_is_opened_when_nothing_is_wanted() {
+    for (names, chosen) in [(["login", "shell"], 1), (["login", "system"], 0)] {
+        let mut app = App::new(Palette::default(), None);
+        let listed = Listed {
+            places: names.map(|name| place(name, name)).to_vec(),
+            mistakes: Vec::new(),
+        };
+        send(&mut app, Message::Listed(Ok(listed)));
+        assert_eq!(app.chosen, chosen);
+    }
+}
+
+#[test]
+fn an_empty_list_says_how_programs_are_added() {
+    let mut app = App::new(Palette::default(), None);
+    assert!(!shows(&app, "No program has settings here"));
+    send(&mut app, Message::Listed(Ok(Listed::default())));
+    assert!(shows(&app, "No program has settings here"));
+    let mut app = App::new(Palette::default(), None);
+    send(
+        &mut app,
+        Message::Listed(Err("D-Bus cannot be reached".into())),
+    );
+    assert!(shows(&app, "D-Bus cannot be reached"));
+}
+
+#[test]
+fn a_change_is_kept_until_it_is_the_same_again() {
+    let mut app = open();
+    set(&mut app, "text", json!("#ffffff"));
+    assert_eq!(changes(&app), json!({"text": "#ffffff"}));
+    assert!(shows(&app, "1 change"));
+    set(&mut app, "text", json!("#e8eaee"));
+    assert_eq!(changes(&app), json!({}));
+    set(&mut app, "accent", json!("#8cc4ff"));
+    assert_eq!(changes(&app), json!({"accent": null}));
+    click(&mut app, "Discard");
+    assert_eq!(changes(&app), json!({}));
+    click(&mut app, "Reset");
+    assert_eq!(changes(&app), json!({"accent": null}));
+    click(&mut app, "Monitors");
+    set(&mut app, "scale", json!(1.0));
+    set(&mut app, "mode", json!("1920x1080@60"));
+    set(&mut app, "mode", Json::Null);
+    assert_eq!(changes(&app), json!({"accent": null}));
+}
+
+#[test]
+fn nothing_moves_when_a_value_is_changed_and_reset() {
+    let mut app = open();
+    let places = |app: &App| {
+        let mut screen = interface(app);
+        let labels = [
+            "On several monitors",
+            "Choose",
+            "Remove",
+            "Colours",
+            "Accent",
+            "Text",
+            "Show the login screen",
+            "Discard",
+            "Apply",
+        ];
+        labels.map(|label| {
+            let found = screen.find(label);
+            found
+                .map(|found| found.bounds())
+                .unwrap_or_else(|error| panic!("{label}: {error:?}"))
+        })
+    };
+    send(&mut app, Message::Reset("accent".into()));
+    let usual = places(&app);
+    send(&mut app, Message::Discard);
+    assert_eq!(places(&app), usual);
+    set(&mut app, "accent", json!("#123456"));
+    set(&mut app, "text", json!("#123456"));
+    set(&mut app, "background", Json::Null);
+    assert_eq!(places(&app), usual);
+    set(&mut app, "background", json!("/a.png"));
+    assert_eq!(places(&app)[3..], usual[3..]);
+    picture(&app, "reset");
+}
+
+#[test]
+fn no_kind_of_setting_changes_its_height() {
+    let mut fields = Vec::new();
+    for (id, value, other, kind) in [
+        (
+            "toggle",
+            json!(false),
+            json!(true),
+            json!({"type": "toggle"}),
+        ),
+        (
+            "number",
+            json!(0),
+            json!(1),
+            json!({"type": "number", "min": 0, "max": 1, "step": 0.5}),
+        ),
+        ("words", json!("a"), json!("b"), json!({"type": "text"})),
+        ("font", json!("a"), json!("b"), json!({"type": "font"})),
+        (
+            "sized",
+            json!("a 1"),
+            json!("b"),
+            json!({"type": "font", "sized": true}),
+        ),
+        (
+            "several",
+            json!([]),
+            json!(["1"]),
+            json!({"type": "several", "options": [{"value": "1", "label": "One"}]}),
+        ),
+        (
+            "choice",
+            json!("1"),
+            json!("2"),
+            json!({"type": "choice", "options": [{"value": "1", "label": "One"}, {"value": "2", "label": "Two"}]}),
+        ),
+    ] {
+        let mut field = kind;
+        field["id"] = json!(id);
+        field["label"] = json!(id);
+        field["value"] = value.clone();
+        field["usual"] = value;
+        fields.push((field, other));
+    }
+    let all: Vec<Json> = fields.iter().map(|(field, _)| field.clone()).collect();
+    let text = json!({"protocol": 1, "pages": [{"title": "A", "groups": [{"fields": all}]}]});
+    let description = Description::read(text.to_string().as_bytes()).unwrap();
+    let mut app = App::new(Palette::default(), Some("login".into()));
+    send(&mut app, listed());
+    send(
+        &mut app,
+        Message::Described(1, 1, Box::new(Ok(description))),
+    );
+    let heights = |app: &App, width: f32| {
+        let mut screen = interface_of(app, Size::new(width, 900.0));
+        [
+            "toggle", "number", "words", "font", "sized", "several", "choice", "Apply",
+        ]
+        .map(|label| {
+            let found = screen
+                .find(label)
+                .unwrap_or_else(|error| panic!("{label}: {error:?}"));
+            found.bounds().y
+        })
+    };
+    let widths = [SIZE.width, 760.0, 590.0, 480.0];
+    let before = widths.map(|width| heights(&app, width));
+    for (field, other) in fields {
+        let id = field["id"].as_str().unwrap();
+        set(&mut app, id, other);
+        let now = widths.map(|width| heights(&app, width));
+        assert_eq!(now, before, "{id}");
+    }
+}
+
+#[test]
+fn a_half_written_colour_cannot_be_applied() {
+    let mut app = open();
+    set(&mut app, "text", json!("#ff"));
+    assert!(shows(&app, "A colour or value is not complete"));
+    click(&mut app, "Apply");
+    assert!(!app.section().unwrap().saving);
+}
+
+#[test]
+fn moving_a_monitor_moves_nothing_else() {
+    let mut app = open();
+    click(&mut app, "Monitors");
+    let places = |app: &App| {
+        [SIZE.width, 760.0, 590.0].map(|width| {
+            let mut screen = interface_of(app, Size::new(width, 1200.0));
+            ["Left", "Right", "Up", "Down", "Resolution"].map(|label| {
+                let found = screen.find(label);
+                let found = found.unwrap_or_else(|error| panic!("{label}: {error:?}"));
+                (found.bounds().x, found.bounds().y)
+            })
+        })
+    };
+    let before = places(&app);
+    for rows in [
+        json!([["DP-1"], ["DP-2", "HDMI-A-1"]]),
+        json!([["DP-1"], ["DP-2"], ["HDMI-A-1"]]),
+        json!([["HDMI-A-1", "DP-2", "DP-1"]]),
+    ] {
+        set(&mut app, "arrangement", rows);
+        assert_eq!(places(&app), before);
+    }
+    click(&mut app, "HDMI-A-1");
+    assert!(shows(&app, "Move HDMI-A-1"));
+    assert_eq!(places(&app), before);
+}
+
+#[test]
+fn a_monitor_is_moved_with_the_buttons() {
+    let mut app = open();
+    click(&mut app, "Monitors");
+    click(&mut app, "Right");
+    let first = json!({"arrangement": [["DP-2", "DP-1", "HDMI-A-1"]]});
+    assert_eq!(changes(&app), first);
+    click(&mut app, "HDMI-A-1");
+    assert!(shows(&app, "Move HDMI-A-1"));
+    click(&mut app, "Up");
+    let second = json!({"arrangement": [["HDMI-A-1"], ["DP-2", "DP-1"]]});
+    assert_eq!(changes(&app), second);
+    assert!(shows(
+        &app,
+        "1 change. This needs the password of an administrator"
+    ));
+    picture(&app, "moved");
+}
+
+#[test]
+fn switches_and_boxes_are_changed() {
+    let mut app = open();
+    click(&mut app, "Keyboard and time");
+    click(&mut app, "Kim");
+    assert_eq!(changes(&app), json!({"hidden": ["kim"]}));
+    click(&mut app, "Sam Example");
+    assert_eq!(changes(&app), json!({"hidden": ["sam", "kim"]}));
+    set(&mut app, "date", json!(false));
+    set(&mut app, "greeting", json!("Hello"));
+    assert!(shows(
+        &app,
+        "3 changes. This needs the password of an administrator"
+    ));
+    picture(&app, "changed");
+}
+
+#[test]
+fn changes_are_saved_and_a_failure_keeps_them() {
+    let mut app = open();
+    set(&mut app, "text", json!("#ffffff"));
+    click(&mut app, "Apply");
+    assert!(app.section().unwrap().saving);
+    set(&mut app, "text", json!("#000000"));
+    assert_eq!(changes(&app), json!({"text": "#ffffff"}));
+    send(
+        &mut app,
+        Message::Applied(1, Err("the password was not right".into())),
+    );
+    assert_eq!(changes(&app), json!({"text": "#ffffff"}));
+    assert!(shows(&app, "the password was not right"));
+    picture(&app, "failed");
+    click(&mut app, "Apply");
+    send(&mut app, Message::Applied(1, Ok(())));
+    assert_eq!(changes(&app), json!({}));
+    assert_eq!(app.section().unwrap().notice, Some(Notice::Saved));
+    assert!(shows(&app, "Saved"));
+    click(&mut app, "Close");
+    assert!(!shows(&app, "Saved"));
+}
+
+#[test]
+fn a_new_description_does_not_replace_changes() {
+    let mut app = open();
+    set(&mut app, "text", json!("#ffffff"));
+    send(&mut app, Message::Changed);
+    send(
+        &mut app,
+        Message::Described(1, 1, Box::new(Err("late".into()))),
+    );
+    assert_eq!(changes(&app), json!({"text": "#ffffff"}));
+    click(&mut app, "Bar");
+    click(&mut app, "Login screen");
+    assert_eq!(changes(&app), json!({"text": "#ffffff"}));
+}
+
+#[test]
+fn an_old_answer_is_ignored() {
+    let mut app = open();
+    send(&mut app, Message::Changed);
+    send(
+        &mut app,
+        Message::Described(1, 1, Box::new(Err("old".into()))),
+    );
+    assert!(app.section().unwrap().open().is_some());
+    send(
+        &mut app,
+        Message::Described(1, 2, Box::new(Err("new".into()))),
+    );
+    assert!(shows(&app, "new"));
+}
+
+#[test]
+fn a_new_theme_changes_the_colours_and_moves_nothing() {
+    let mut app = open();
+    let light = Palette {
+        background: iced::Color::WHITE,
+        surface: iced::Color::from_rgb8(0xf0, 0xf0, 0xf0),
+        text: iced::Color::BLACK,
+        ..Palette::default()
+    };
+    set(&mut app, "accent", json!("#112233"));
+    let kept = changes(&app);
+    let place = |app: &App| interface(app).find("Accent").unwrap().bounds();
+    let before = place(&app);
+    send(&mut app, Message::Painted(light));
+    assert_eq!(app.palette, light);
+    assert_eq!(changes(&app), kept);
+    assert_eq!(place(&app), before);
+    assert_eq!(app.palette.theme().palette().text, iced::Color::BLACK);
+    picture(&app, "light");
+}
