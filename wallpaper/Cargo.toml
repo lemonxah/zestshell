@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+futures-util = { version = "0.3.32", default-features = false }
 glow = "0.18.0"
 khronos-egl = { version = "6.0.0", features = ["dynamic"] }
 rustix = { version = "1.1.7", features = ["fs"] }
@@ -21,7 +22,7 @@ tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
 toml.workspace = true
 toml_edit.workspace = true
 wayland-egl = "0.32.11"
-zbus = { version = "6.9.0", default-features = false, features = ["service", "tokio"] }
+zbus = { version = "6.9.0", default-features = false, features = ["proxy", "service", "tokio"] }
 zestshell-common = { path = "../crates/common" }
 zestshell-settings-protocol = { path = "../crates/settings-protocol", features = ["service"] }
 zestwall-engine = { path = "../crates/wallpaper-engine" }

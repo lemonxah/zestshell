@@ -3,6 +3,7 @@ mod covered;
 mod desk;
 #[allow(unsafe_code)]
 mod gl;
+mod headset;
 mod scene;
 mod settings;
 mod theme;

@@ -90,6 +90,13 @@ fn describe(
                             usual.pause_in_games,
                         )
                         .help("Videos and effects stop on all monitors."),
+                        Field::toggle(
+                            "pause-in-vr",
+                            "Pause while a VR headset is connected",
+                            config.pause_in_vr,
+                            usual.pause_in_vr,
+                        )
+                        .help("Videos and effects stop on all monitors. Works with WiVRn."),
                     ],
                 ),
             ],
@@ -150,6 +157,7 @@ fn edits(known: &Description, changes: Changes) -> Result<Edits, String> {
             "frame-rate" => edits.frame_rate = number.map(|number| number.round() as u32),
             "pause-when-covered" => edits.pause_when_covered = value.as_bool(),
             "pause-in-games" => edits.pause_in_games = value.as_bool(),
+            "pause-in-vr" => edits.pause_in_vr = value.as_bool(),
             "effects.ripples" => edits.ripples = value.as_bool(),
             "effects.gas" => edits.gas = value.as_bool(),
             "effects.particles" => edits.particles = value.as_bool(),
@@ -229,6 +237,7 @@ mod tests {
             ("monitors.DP-9".into(), Value::Null),
             ("frame-rate".into(), json!(30)),
             ("pause-in-games".into(), json!(false)),
+            ("pause-in-vr".into(), json!(false)),
         ]);
         let edits = edits(&known(), changes).unwrap();
         assert_eq!(edits.fit, Some(Fit::Spread));
@@ -236,6 +245,7 @@ mod tests {
         assert_eq!((edits.gas, edits.particles), (Some(true), Some(true)));
         assert_eq!(edits.frame_rate, Some(30));
         assert_eq!(edits.pause_in_games, Some(false));
+        assert_eq!(edits.pause_in_vr, Some(false));
         assert_eq!(edits.monitors["DP-1"], Some("/c.gif".into()));
         assert_eq!(edits.monitors["DP-9"], None);
         assert!(!edits.only_these && edits.background.is_none());

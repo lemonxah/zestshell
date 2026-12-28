@@ -22,6 +22,7 @@ colour = "#101216"
 frame-rate = 240
 pause-when-covered = true
 pause-in-games = true
+pause-in-vr = true
 
 [monitors]
 DP-1 = "~/Videos/rain.mp4"
@@ -43,6 +44,7 @@ wind = 1.0
 | `frame-rate` | The most pictures in a second, 1 to 240. Each monitor is drawn at its refresh rate, up to this. A video is not drawn faster than its own rate |
 | `pause-when-covered` | Videos and effects stop on monitors with a fullscreen window |
 | `pause-in-games` | Videos and effects stop on all monitors while a game is fullscreen, or fills a monitor without borders |
+| `pause-in-vr` | Videos and effects stop on all monitors while a VR headset is connected to WiVRn |
 | `ripples` | The pointer makes waves in the background |
 | `gas` | The pointer leaves gas that swirls and fades. A click makes a cloud |
 | `particles` | The pointer leaves glowing particles. A click makes more. With `gas`, the gas carries them |
@@ -61,6 +63,10 @@ A window is a game if one of these is true:
 - Steam, Lutris or Heroic started it, which is read from `SteamAppId`, `SteamGameId`, `LUTRIS_GAME_UUID` or `HEROIC_APP_NAME` in its environment
 
 Other games only stop the background of their own monitor, with `pause-when-covered`. Hyprland does not tell when a window changes its size, so a game without borders is looked for every 5 seconds while its window is open.
+
+## VR
+
+`zestwall` reads `HeadsetConnected` of `io.github.wivrn.Server` on the session bus. The background stops when the headset connects and goes on when it disconnects or WiVRn ends. While the WiVRn server waits for a headset, the background moves. SteamVR and Monado without WiVRn are not noticed.
 
 ## Files
 

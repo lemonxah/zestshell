@@ -14,6 +14,7 @@ pub struct Config {
     pub frame_rate: u32,
     pub pause_when_covered: bool,
     pub pause_in_games: bool,
+    pub pause_in_vr: bool,
     pub monitors: BTreeMap<String, String>,
     pub effects: Settings,
 }
@@ -27,6 +28,7 @@ impl Default for Config {
             frame_rate: film::FASTEST,
             pause_when_covered: true,
             pause_in_games: true,
+            pause_in_vr: true,
             monitors: BTreeMap::new(),
             effects: Settings::default(),
         }
@@ -87,6 +89,7 @@ pub struct Changes {
     pub frame_rate: Option<u32>,
     pub pause_when_covered: Option<bool>,
     pub pause_in_games: Option<bool>,
+    pub pause_in_vr: Option<bool>,
     pub ripples: Option<bool>,
     pub gas: Option<bool>,
     pub particles: Option<bool>,
@@ -135,6 +138,9 @@ impl Changes {
         }
         if let Some(pauses) = self.pause_in_games {
             document["pause-in-games"] = value(pauses);
+        }
+        if let Some(pauses) = self.pause_in_vr {
+            document["pause-in-vr"] = value(pauses);
         }
         for (monitor, file) in &self.monitors {
             let monitors = table(&mut document, "monitors")?;
@@ -214,6 +220,7 @@ mod tests {
             gas: Some(true),
             wind: Some(0.5),
             pause_in_games: Some(false),
+            pause_in_vr: Some(false),
             ..Changes::default()
         };
         let text = changes.write_into(text).unwrap();
@@ -221,7 +228,7 @@ mod tests {
         let config = Config::read(&text).unwrap();
         assert_eq!(config.monitors.keys().collect::<Vec<_>>(), ["DP-2", "DP-3"]);
         assert!(config.effects.gas && !config.effects.particles);
-        assert!(config.pause_when_covered && !config.pause_in_games);
+        assert!(config.pause_when_covered && !config.pause_in_games && !config.pause_in_vr);
         assert_eq!(config.effects.falling, Falling::Leaves);
         let all = Changes {
             background: Some(Some("/d.png".into())),

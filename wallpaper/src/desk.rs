@@ -1,6 +1,7 @@
 use crate::config::Config;
 use crate::covered::{Covered, Seen};
 use crate::gl::{self, Canvas, Renderer, Shown};
+use crate::headset;
 use crate::scene::{Monitor, Picture, Plan, Sheet};
 use crate::theme;
 use crate::tiles::shared;
@@ -66,6 +67,7 @@ impl<I: Proxy> Dispatch2<I, Desk> for Plain {
 
 enum Told {
     Film(u64),
+    Headset(bool),
     Ready,
 }
 
@@ -165,8 +167,11 @@ pub struct Desk {
     settling: bool,
     timer: bool,
     covered: BTreeSet<String>,
+    in_game: bool,
+    in_vr: bool,
     resting: bool,
     follows_windows: bool,
+    follows_headset: bool,
     checks_game: bool,
     announces: bool,
     leaving: bool,
@@ -217,8 +222,11 @@ pub fn run(file: PathBuf, lock: File, takes_over: bool) -> Result<(), String> {
         settling: false,
         timer: false,
         covered: BTreeSet::new(),
+        in_game: false,
+        in_vr: false,
         resting: false,
         follows_windows: false,
+        follows_headset: false,
         checks_game: false,
         announces: takes_over,
         leaving: false,
@@ -361,6 +369,10 @@ impl Desk {
         } else if live && (self.config.pause_when_covered || self.config.pause_in_games) {
             self.follow_windows();
         }
+        if live && self.config.pause_in_vr {
+            self.follow_headset();
+        }
+        self.rest(self.covered.clone());
         memory::trim();
     }
 
@@ -570,7 +582,26 @@ impl Desk {
         } else {
             BTreeSet::new()
         };
-        let resting = self.config.pause_in_games && seen.has_fullscreen_game;
+        self.in_game = self.config.pause_in_games && seen.has_fullscreen_game;
+        self.rest(covered);
+    }
+
+    fn follow_headset(&mut self) {
+        if self.follows_headset {
+            return;
+        }
+        let tell = self.tell.clone();
+        let started = headset::start(move |is_connected| {
+            let _ = tell.send(Told::Headset(is_connected));
+        });
+        match started {
+            Ok(()) => self.follows_headset = true,
+            Err(error) => eprintln!("zestwall: VR headsets are not noticed: {error}"),
+        }
+    }
+
+    fn rest(&mut self, covered: BTreeSet<String>) {
+        let resting = self.in_game || (self.config.pause_in_vr && self.in_vr);
         if covered == self.covered && resting == self.resting {
             return;
         }
@@ -613,6 +644,10 @@ impl Desk {
                 }
                 let _ = self.connection.flush();
                 self.signal.stop();
+            }
+            Told::Headset(is_connected) => {
+                self.in_vr = *is_connected;
+                self.rest(self.covered.clone());
             }
             Told::Film(id) => {
                 let now = Instant::now();
