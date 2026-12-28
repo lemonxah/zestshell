@@ -27,6 +27,7 @@ zestshell-settings-protocol = { path = "../crates/settings-protocol", features =
 zestshell-ui = { path = "../crates/ui" }
 pulseaudio = "0.3.2"
 zestwall-engine = { path = "../crates/wallpaper-engine" }
+zeroize = "1.9.2"
 
 [dev-dependencies]
 tempfile.workspace = true

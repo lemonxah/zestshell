@@ -39,9 +39,9 @@ Recommends:     upower
 Recommends:     wl-clipboard
 Recommends:     xdg-desktop-portal
 Suggests:       hyprland
-Suggests:       hyprpicker
 Suggests:       zestlogin
 Suggests:       zestterm
+Suggests:       zestwm
 
 %description
 zestshell shows the bar, the launcher, the notification centre and the

@@ -76,4 +76,6 @@ pub enum Message {
     PaperMonitor(Option<String>),
     RandomPaper,
     Session(Session),
+    Decide(bool),
+    Account(usize),
 }

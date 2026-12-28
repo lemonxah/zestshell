@@ -5,6 +5,7 @@ pub mod fonts;
 pub mod hyprland;
 pub mod memory;
 pub mod process;
+pub mod shell;
 pub mod tables;
 pub mod time;
 pub mod watch;

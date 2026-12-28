@@ -3,6 +3,7 @@ pub mod commands;
 pub mod media;
 pub mod network;
 pub mod notes;
+pub mod polkit;
 pub mod power;
 pub mod settings;
 pub mod sleep;
@@ -34,6 +35,7 @@ pub enum Event {
     Note(Box<notes::Note>),
     NoteClosed(u32),
     Command(String, commands::Output),
+    Login(Option<Box<polkit::Login>>),
     Lock,
     Problem(String),
 }
@@ -47,6 +49,7 @@ pub enum Order {
     Media(String, media::Order),
     Tray(tray::Order),
     Note(notes::Order),
+    Login(polkit::Order),
     Commands(Box<Config>),
 }
 
@@ -114,6 +117,7 @@ async fn serve(tell: Tell, mut orders: UnboundedReceiver<Order>, config: Config)
     let (bluetooth, bluetooths) = unbounded_channel();
     let (profile, profiles) = unbounded_channel();
     let (sleep, sleeps) = unbounded_channel();
+    let (login, logins) = unbounded_channel();
     tokio::task::spawn_local(sound::run(tell.clone(), sounds));
     if let Some(session) = bus("session", Connection::session().await).await {
         tokio::task::spawn_local(notes::run(tell.clone(), session.clone(), note_orders));
@@ -129,11 +133,13 @@ async fn serve(tell: Tell, mut orders: UnboundedReceiver<Order>, config: Config)
         tokio::task::spawn_local(power::profiles(tell.clone(), system.clone(), profiles));
         tokio::task::spawn_local(network::run(tell.clone(), system.clone(), networks));
         tokio::task::spawn_local(bluetooth::run(tell.clone(), system.clone(), bluetooths));
-        tokio::task::spawn_local(sleep::run(tell.clone(), system, sleeps));
+        tokio::task::spawn_local(sleep::run(tell.clone(), system.clone(), sleeps));
+        tokio::task::spawn_local(polkit::run(tell.clone(), system, logins));
     }
     let mut commands = commands::Commands::new(tell.clone());
     commands.start(&config);
     let _ = sleep.send(config.lock.before_sleep);
+    let _ = login.send(polkit::Order::Use(config.polkit.enabled));
     while let Some(order) = orders.recv().await {
         let sent = match order {
             Order::Sound(order) => sound.send(order).is_ok(),
@@ -143,9 +149,11 @@ async fn serve(tell: Tell, mut orders: UnboundedReceiver<Order>, config: Config)
             Order::Media(player, order) => media.send((player, order)).is_ok(),
             Order::Tray(order) => tray.send(order).is_ok(),
             Order::Note(order) => notes.send(order).is_ok(),
+            Order::Login(order) => login.send(order).is_ok(),
             Order::Commands(config) => {
                 commands.start(&config);
                 let _ = sleep.send(config.lock.before_sleep);
+                let _ = login.send(polkit::Order::Use(config.polkit.enabled));
                 true
             }
         };

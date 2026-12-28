@@ -670,6 +670,13 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             config.osd.enabled,
                             usual.osd.enabled,
                         ),
+                        toggle(
+                            "polkit.enabled",
+                            "Ask for administrator passwords",
+                            "Turn this off to use another polkit agent.",
+                            config.polkit.enabled,
+                            usual.polkit.enabled,
+                        ),
                     ],
                     ..Group::default()
                 }],
@@ -773,7 +780,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         text(
                             "programs.colour-picker",
                             "Pick a colour",
-                            "",
+                            "The button is hidden without a command.",
                             &optional(&config.programs.colour_picker),
                             &optional(&usual.programs.colour_picker),
                         ),

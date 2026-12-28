@@ -25,7 +25,7 @@ D-Bus starts `zestshell-system` with the environment of the session. When zestwm
 
 The pages and the values come from zestwm through `org.zest.Wm`. A change is given to zestwm, which checks it, uses it at once and keeps it in `~/.config/zestwm/config.toml`.
 
-The page Displays has the arrangement of the monitors, the main screen, and for each monitor whether it is in use, its resolution, scale and rotation. The arrangement and the main screen are kept at once. The other settings are undone after 20 seconds if they are not kept, and are written to the file when they are kept. zestwm offers this page when it runs on the screens itself. In a window there is no page Displays.
+The page Displays has the arrangement of the monitors, the main screen, and for each monitor whether it is in use, its resolution, scale and rotation. The arrangement and the main screen are kept at once. The other settings are undone after 20 seconds if they are not kept, and are written to the file when they are kept. zestshell asks for this in the middle of the screen. If zestshell does not run, the page has the buttons Keep and Undo. zestwm offers this page when it runs on the screens itself. In a window there is no page Displays.
 
 ## Hyprland
 
@@ -39,7 +39,7 @@ The file has only the settings that were changed in the settings app. For a moni
 
 ## Displays
 
-A change of the displays is undone after 20 seconds unless it is kept with the button in the settings app. The last monitor cannot be turned off. HDR and colour settings from the configuration of Hyprland are kept.
+A change of the displays is undone after 20 seconds unless it is kept. zestshell asks for this in the middle of the screen. If zestshell does not run, the page has the buttons Keep and Undo. The last monitor cannot be turned off. HDR and colour settings from the configuration of Hyprland are kept.
 
 ## zestterm
 
@@ -59,4 +59,4 @@ Keys, single colours, the shell and the text console can only be set in the file
 ## Limits
 
 - Joining Wi-Fi networks and connecting Bluetooth devices is in the control centre of `zestshell`
-- Settings of the whole computer, such as the time zone, need a polkit agent
+- Settings of the whole computer, such as the time zone, need a polkit agent. `zestshell` is one, see [Administrator passwords](shell.md#administrator-passwords)

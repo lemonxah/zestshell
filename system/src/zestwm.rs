@@ -7,7 +7,7 @@ use zestshell_settings_protocol::{Changes, Description, Page};
 
 const NAME: &str = "org.zest.Wm";
 pub const ID: &str = "zestwm.";
-const DISPLAYS: &str = "zestwm.displays.";
+pub const DISPLAYS: &str = "zestwm.displays.";
 
 fn wait<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
     tokio::runtime::Builder::new_current_thread()

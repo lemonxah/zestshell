@@ -7,6 +7,7 @@ use std::time::Duration;
 
 const PATIENCE: Duration = Duration::from_secs(2);
 const FULLSCREEN: i32 = 2;
+pub const TIME_TO_FADE: Duration = Duration::from_millis(200);
 
 fn connect(runtime: &Path, display: &str) -> io::Result<UnixStream> {
     let name = Path::new(display).file_name().unwrap_or_default();

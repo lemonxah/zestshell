@@ -2,6 +2,7 @@ mod calc;
 mod config;
 mod control;
 mod desktop;
+mod dialog;
 mod icons;
 mod launcher;
 mod look;
@@ -9,6 +10,7 @@ mod message;
 mod notes;
 mod papers;
 mod remote;
+mod secret;
 mod services;
 mod spaces;
 mod state;
@@ -59,6 +61,9 @@ Commands that work on their own:
   theme dark|light|toggle|refresh         Change the colours
   dmenu [options]                         Choose a line of the input, with options of rofi:
                                           -p -mesg -format i|s -selected-row -sep -no-custom
+  confirm [options] <question>            Ask in the middle of the screen. Prints yes or no and
+                                          ends with 0 for yes:
+                                          --text --yes --no --seconds
   thumbnails                              Make the pictures for the wallpaper picker
   check                                   Check the configuration file
 ";
@@ -89,6 +94,18 @@ fn choose(words: &[String]) -> Result<(), String> {
     let (question, _) = remote::question(words, &input)?;
     let answer = remote::send(&remote::Request::Ask(question))?;
     say(&format!("{answer}\n"))
+}
+
+fn confirm(words: &[String]) -> Result<(), String> {
+    let request = remote::Request::Confirm(remote::confirmation(words)?);
+    match remote::send(&request) {
+        Ok(_) => say("yes\n"),
+        Err(error) if error.is_empty() => {
+            say("no\n")?;
+            Err(error)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn run() -> Result<(), String> {
@@ -126,6 +143,7 @@ fn run() -> Result<(), String> {
             say(&format!("{} is valid\n", file.display()))
         }
         ["dmenu", ..] => choose(&words[1..]),
+        ["confirm", ..] => confirm(&words[1..]),
         ["caps-lock"] => caps_lock(),
         [order, names @ ..] if control::Order::named(order).is_some() => {
             let order = control::Order::named(order).ok_or_else(String::new)?;

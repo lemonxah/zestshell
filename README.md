@@ -56,7 +56,7 @@ end)
 - Hyprland, for workspaces, window titles, monitors and the generated settings. `zestshell` was tested with 0.57
 - A session bus, which systemd starts
 - A graphics driver with OpenGL ES 3.1, for `zestwall`. The other programs are drawn by the processor
-- A polkit agent in the session, such as hyprpolkitagent, for settings of the whole computer
+- polkit, for settings of the whole computer. `zestshell` asks for the password
 
 These programs are used when they are there:
 

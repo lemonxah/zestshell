@@ -66,7 +66,7 @@ struct Shared {
     count: u64,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Displays {
     shared: Arc<Mutex<Shared>>,
     pub tell: Option<Tell>,
@@ -437,9 +437,12 @@ impl Displays {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn is_tried(&self) -> bool {
+        self.pending().pending.is_some()
+    }
+
     pub fn page(&self) -> Option<Page> {
-        let is_pending = self.pending().pending.is_some();
-        page(&read(), is_pending)
+        page(&read(), self.is_tried())
     }
 
     pub fn apply(&self, changes: &Changes) -> Result<(), String> {

@@ -232,12 +232,14 @@ settings = "zestshell-settings"
 sound = "pavucontrol"
 screenshot = "~/.config/hypr/scripts/screenshot.sh region clipboard"
 recorder = "gpu-screen-recorder-gtk"
-colour-picker = "hyprpicker -a"
+colour-picker = "zwmctl dispatch pick-colour"
 ```
 
 `lock` is the program that locks the screen, see [Idle and lock](#idle-and-lock).
 
-`screenshot` and `recorder` have a button in the control centre when they are set. They and `colour-picker` start after the control centre has faded out. The time is that of the animation `fadeLayersOut` of Hyprland. Without `log-out`, `hyprshutdown` is used if it is installed, and otherwise Hyprland is told to exit.
+`screenshot`, `recorder` and `colour-picker` have a button in the control centre when they are set. In zestwm, `colour-picker` is set to the picker of zestwm by default. In Hyprland it has no default. The three programs start after the control centre has faded out. The time is that of the animation `fadeLayersOut` in Hyprland and 200 ms in zestwm.
+
+Without `log-out`, zestwm is told to exit. In Hyprland, `hyprshutdown` is used if it is installed, and otherwise Hyprland is told to exit.
 
 ## Idle and lock
 
@@ -266,11 +268,45 @@ The power menu and `zsctl lock` lock the screen at once:
 hl.bind("SUPER + L", hl.dsp.exec_cmd("zsctl lock"))
 ```
 
+`loginctl lock-session` and programs that ask systemd-logind to lock the session do the same. `loginctl unlock-session` does nothing: only the lock screen opens the session.
+
 The screen is locked by `lock` in `[programs]`. `zestlogin lock` is the [lock screen of zestlogin](https://github.com/lemonxah/zestlogin#lock-the-screen), which looks like its login screen. Another program can be set, such as `hyprlock`.
 
 "Keep awake" in the control centre and programs that use the Wayland protocol idle-inhibit, such as most video players, hold back all three times. They do not hold back the lock before sleep. Input of game controllers does not count as use.
 
 In the settings app these settings are on the page Idle of "Login & Lock". Without zestlogin they have the section "Lock".
+
+## Administrator passwords
+
+```toml
+[polkit]
+enabled = true
+```
+
+zestshell is the polkit agent of the session. When a program needs the rights of an administrator, a dialog in the middle of the screen asks for the password. It shows the reason, the program that asks and the name of the action.
+
+| Key | |
+| --- | --- |
+| Enter | Allow, or try again |
+| Escape | Cancel |
+| Tab | The next account, when there is more than one |
+| Ctrl+U | Clear the password |
+| Ctrl+V | Paste |
+
+- `polkit-agent-helper-1` of polkit checks the password. zestshell does not store it
+- Requests that come at the same time are shown one after the other
+- Only one agent can run in a session. If another one is running, zestshell tries again every 30 seconds
+- `enabled = false` leaves this to another agent
+
+## Questions
+
+```
+zestshell confirm --text "It cannot be undone." --yes Delete --no Cancel --seconds 20 "Delete the file?"
+```
+
+The question is shown in the middle of the screen. `zestshell confirm` prints `yes` and ends with status 0, or prints `no` and ends with status 1. With `--seconds`, no answer in this time is a no. If the program that asks ends, the question goes away.
+
+The settings app uses it after a change of the display settings that could leave a screen dark: without an answer, the change is undone.
 
 ## zsctl
 
@@ -291,7 +327,6 @@ Only the programs of the current Wayland display are changed. They are started b
 
 - The computer does not go to sleep after a time without use. Use hypridle for that
 - Programs that ask to stay awake only over D-Bus (`org.freedesktop.ScreenSaver`) do not hold back the times of `[screens]` and `[lock]`
-- There is no polkit agent. Use hyprpolkitagent
 - The lock screen is in zestlogin and not in this repository
 - There is no control for the brightness of the screen
 - The bar is at the top. Other edges are not supported

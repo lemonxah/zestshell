@@ -1,10 +1,11 @@
+use crate::dialog::Confirmation;
 use crate::launcher::Question;
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::time::Duration;
-use zestshell_common::files;
+use zestshell_common::shell;
 
 const PATIENCE: Duration = Duration::from_millis(500);
 const LONGEST: u64 = 16 << 20;
@@ -13,11 +14,11 @@ const LONGEST: u64 = 16 << 20;
 pub enum Request {
     Words(Vec<String>),
     Ask(Question),
+    Confirm(Confirmation),
 }
 
 pub fn path() -> PathBuf {
-    let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
-    files::runtime().join(format!("zestshell-{}.sock", display.replace('/', "_")))
+    shell::socket()
 }
 
 pub fn listen() -> Result<UnixListener, String> {
@@ -75,6 +76,38 @@ pub fn quit() -> bool {
         stream.read(&mut [0])
     };
     UnixStream::connect(path()).and_then(ask).is_ok()
+}
+
+pub fn confirmation(words: &[String]) -> Result<Confirmation, String> {
+    let mut wanted = Confirmation::default();
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        let mut value = || {
+            words
+                .next()
+                .cloned()
+                .ok_or_else(|| format!("{word} needs a value"))
+        };
+        match word.as_str() {
+            "--text" => wanted.text = value()?,
+            "--yes" => wanted.yes = value()?,
+            "--no" => wanted.no = value()?,
+            "--seconds" => {
+                wanted.seconds = value()?
+                    .parse()
+                    .ok()
+                    .filter(|seconds| (1..=3600).contains(seconds))
+                    .ok_or("--seconds needs a number from 1 to 3600")?;
+            }
+            option if option.starts_with('-') => return Err(format!("{option} is not known")),
+            question if wanted.question.is_empty() => wanted.question = question.to_owned(),
+            _ => return Err("there is more than one question. Put it in quotes".into()),
+        }
+    }
+    if wanted.question.is_empty() {
+        return Err("confirm needs a question".into());
+    }
+    Ok(wanted)
 }
 
 pub fn question(words: &[String], input: &str) -> Result<(Question, bool), String> {
@@ -154,6 +187,26 @@ mod tests {
         for wrong in [&["-p"][..], &["-format", "q"], &["-other"]] {
             let words: Vec<String> = wrong.iter().map(|word| (*word).to_owned()).collect();
             assert!(super::question(&words, "").is_err());
+        }
+    }
+
+    #[test]
+    fn a_question_with_two_answers_is_read() {
+        let read = |words: &[&str]| {
+            let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+            confirmation(&words)
+        };
+        let known = read(&["--yes", "Keep", "Keep this?", "--seconds", "20"]).unwrap();
+        assert_eq!((known.question.as_str(), known.seconds), ("Keep this?", 20));
+        assert_eq!((known.yes.as_str(), known.no.as_str()), ("Keep", "No"));
+        for wrong in [
+            &[][..],
+            &["--yes"],
+            &["a", "b"],
+            &["a", "--seconds", "0"],
+            &["a", "--other"],
+        ] {
+            assert!(read(wrong).is_err(), "{wrong:?}");
         }
     }
 

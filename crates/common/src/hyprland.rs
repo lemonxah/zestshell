@@ -77,6 +77,9 @@ fn fade(animations: &[Animation]) -> Duration {
 }
 
 pub fn time_to_fade() -> Duration {
+    if zestwm::is_there() {
+        return zestwm::TIME_TO_FADE;
+    }
     let Ok((animations, _)) = read::<(Vec<Animation>, serde_json::Value)>("animations") else {
         return Duration::ZERO;
     };

@@ -1,6 +1,7 @@
 mod bar;
 mod calendar;
 mod control;
+mod dialog;
 mod launcher;
 mod media;
 mod menu;
@@ -11,6 +12,7 @@ mod system;
 
 pub use power::SESSIONS;
 
+use crate::dialog::Dialog;
 use crate::launcher::Sign;
 use crate::look::Look;
 use crate::message::{Message, Panel};
@@ -36,6 +38,7 @@ pub enum Place {
     Catcher(String),
     Shade(String),
     Popup(Panel, String, Option<i32>, u32),
+    Dialog(Dialog, String),
     Toasts(String),
     Osd(String),
     Tip(String, i32),
@@ -52,6 +55,7 @@ impl Place {
             | Self::Catcher(name)
             | Self::Shade(name)
             | Self::Popup(_, name, _, _)
+            | Self::Dialog(_, name)
             | Self::Toasts(name)
             | Self::Osd(name)
             | Self::Tip(name, _) => name,
@@ -65,6 +69,7 @@ pub fn build(state: &State, place: &Place) -> View {
         Place::Catcher(_) => space(),
         Place::Shade(_) => space().fill(SHADE),
         Place::Popup(panel, ..) => popup(state, *panel),
+        Place::Dialog(wanted, _) => dialog::dialog(state, *wanted),
         Place::Toasts(_) => notes::toasts(state),
         Place::Osd(_) => osd(state),
         Place::Tip(..) => tip(state),

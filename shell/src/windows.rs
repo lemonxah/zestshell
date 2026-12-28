@@ -59,7 +59,7 @@ use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -374,7 +374,7 @@ impl Shell {
         let mut lines = hyprland::Lines::default();
         let source = Generic::new(stream, Interest::READ, Trigger::Level);
         let added = self.handle.insert_source(source, move |_, stream, shell| {
-            let mut stream: &std::os::unix::net::UnixStream = stream;
+            let mut stream: &UnixStream = stream;
             match lines.read(&mut stream) {
                 Ok(events) => {
                     shell.hear_hyprland(&events);
@@ -455,7 +455,9 @@ impl Shell {
             self.is_stale = true;
         }
         self.state.now = seconds;
-        self.is_stale |= self.state.osd.is_some() || !self.state.notes.toasts.is_empty();
+        self.is_stale |= self.state.osd.is_some()
+            || self.state.confirm.is_some()
+            || !self.state.notes.toasts.is_empty();
         self.timer = None;
         self.schedule();
     }
@@ -489,6 +491,9 @@ impl Shell {
         if let Some((gone, _)) = &self.state.capture {
             next = next.min(*gone);
         }
+        if let Some(confirm) = &self.state.confirm {
+            next = next.min(confirm.next(now).unwrap_or(next));
+        }
         if self
             .timer
             .as_ref()
@@ -516,6 +521,15 @@ impl Shell {
                     self.is_stale = true;
                     continue;
                 }
+                Ok(Request::Confirm(about)) => {
+                    let watched = stream.try_clone();
+                    let id = self.state.confirm(about, stream);
+                    if let Ok(watched) = watched {
+                        self.watch_asker(watched, id);
+                    }
+                    self.after_message();
+                    continue;
+                }
                 Ok(Request::Words(words)) => self.obey(&words),
                 Err(error) => Err(error.to_string()),
             };
@@ -524,6 +538,18 @@ impl Shell {
                 Err(error) => format!("e{error}"),
             };
             let _ = stream.write_all(answer.as_bytes());
+        }
+    }
+
+    fn watch_asker(&mut self, asker: UnixStream, id: u32) {
+        let source = Generic::new(asker, Interest::READ, Trigger::Level);
+        let watched = self.handle.insert_source(source, move |_, _, shell| {
+            shell.state.forget_confirm(id);
+            shell.is_stale = true;
+            Ok(PostAction::Remove)
+        });
+        if let Err(error) = watched {
+            eprintln!("zestshell: a question: {error}");
         }
     }
 
@@ -760,6 +786,14 @@ impl Shell {
                 monitor.map(|monitor| Place::Popup(popup.panel, monitor, popup.x, popup.id)),
             );
         }
+        if let Some(dialog) = state.dialog() {
+            let present = self.windows.iter().find_map(|window| match &window.place {
+                Place::Dialog(_, name) => Some(name.clone()),
+                _ => None,
+            });
+            let monitor = present.filter(is_there).or_else(|| main.clone());
+            wanted.extend(monitor.map(|monitor| Place::Dialog(dialog, monitor)));
+        }
         if !state.notes.toasts.is_empty() {
             let present = self.windows.iter().find_map(|window| match &window.place {
                 Place::Toasts(name) => Some(name.clone()),
@@ -798,7 +832,10 @@ impl Shell {
                 at += 1;
             } else {
                 let window = self.windows.remove(at);
-                closed |= matches!(window.place, Place::Popup(..) | Place::Toasts(_));
+                closed |= matches!(
+                    window.place,
+                    Place::Popup(..) | Place::Dialog(..) | Place::Toasts(_)
+                );
                 let was_bar = matches!(window.place, Place::Bar(_));
                 window.destroy();
                 if was_bar {
@@ -832,6 +869,7 @@ impl Shell {
             Place::Catcher(_) => (Layer::Overlay, "zestshell-catcher"),
             Place::Shade(_) => (Layer::Overlay, SHADE),
             Place::Popup(..) => (Layer::Overlay, "zestshell-popup"),
+            Place::Dialog(..) => (Layer::Overlay, "zestshell-dialog"),
             Place::Toasts(_) => (Layer::Overlay, "zestshell-notifications"),
             Place::Osd(_) => (Layer::Overlay, "zestshell-osd"),
             Place::Tip(..) => (Layer::Overlay, "zestshell-tip"),
@@ -886,6 +924,10 @@ impl Shell {
                     KeyboardInteractivity::OnDemand
                 });
             }
+            Place::Dialog(..) => {
+                layer.set_anchor(Anchor::empty());
+                layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+            }
             Place::Toasts(_) => layer.set_anchor(Anchor::TOP | Anchor::RIGHT),
             Place::Osd(_) => layer.set_anchor(Anchor::BOTTOM),
             Place::Tip(..) => layer.set_anchor(Anchor::TOP | Anchor::LEFT),
@@ -938,7 +980,7 @@ impl Shell {
             Place::Toasts(_) => layer.set_margin(EDGE, window.aside, 0, 0),
             Place::Osd(_) => layer.set_margin(0, 0, OSD_ABOVE, 0),
             Place::Tip(_, x) => layer.set_margin(EDGE - 2, 0, 0, left(*x)),
-            Place::Bar(_) | Place::Catcher(_) | Place::Shade(_) => {}
+            Place::Bar(_) | Place::Catcher(_) | Place::Shade(_) | Place::Dialog(..) => {}
         }
         layer.set_size(size.0, size.1);
         layer.commit();
@@ -1340,6 +1382,10 @@ impl KeyboardHandler for Shell {
             shift: modifiers.shift,
             alt: modifiers.alt || modifiers.logo,
         };
+        if self.state.caps_lock != modifiers.caps_lock {
+            self.state.caps_lock = modifiers.caps_lock;
+            self.is_stale |= self.state.login.is_some();
+        }
     }
 }
 

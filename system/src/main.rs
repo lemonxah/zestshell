@@ -9,12 +9,13 @@ mod network;
 mod power;
 mod sound;
 mod terminal;
+mod trial;
 mod zestwm;
 
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::Duration;
-use zestshell_common::{hyprland, process, zestwm as session};
+use zestshell_common::{hyprland, process, shell, zestwm as session};
 use zestshell_settings_protocol::service::{Provider, Tell, serve_until_idle};
 use zestshell_settings_protocol::{Changes, Description, PROTOCOL, Page};
 
@@ -56,6 +57,7 @@ fn percent(value: &serde_json::Value) -> i64 {
 
 struct System {
     displays: displays::Displays,
+    trial: trial::Trial,
 }
 
 impl System {
@@ -98,11 +100,31 @@ impl System {
             pages: self.pages(own),
         }
     }
+
+    fn ask_about_displays(&self, changes: &Changes) {
+        let has = |start: &str| changes.keys().any(|id| id.starts_with(start));
+        if has(zestwm::DISPLAYS) {
+            let known = zestwm::describe();
+            if known.is_ok_and(|known| trial::is_open(&known, zestwm::ID)) {
+                self.trial.ask(zestwm::run);
+            } else {
+                self.trial.close();
+            }
+        } else if has(displays::ID) && self.displays.is_tried() {
+            let displays = self.displays.clone();
+            let run = move |id: &str| displays.run(id.trim_start_matches(displays::ID));
+            self.trial.ask(run);
+        }
+    }
 }
 
 impl Provider for System {
     fn describe(&mut self) -> Description {
-        self.known()
+        let mut known = self.known();
+        if shell::is_running() {
+            trial::without_choices(&mut known.pages);
+        }
+        known
     }
 
     fn apply(&mut self, changes: Changes) -> Result<(), String> {
@@ -113,6 +135,7 @@ impl Provider for System {
         }
         desktop::apply(&changes)?;
         zestwm::apply(&changes)?;
+        self.ask_about_displays(&changes);
         for (id, value) in &changes {
             let text = value.as_str().unwrap_or_default();
             let (part, name) = id.split_once('.').unwrap_or((id, ""));
@@ -131,6 +154,9 @@ impl Provider for System {
     }
 
     fn run(&mut self, id: &str) -> Result<(), String> {
+        if trial::is_choice(id) {
+            self.trial.close();
+        }
         let (part, name) = id.split_once('.').unwrap_or((id, ""));
         match part {
             "displays" => self.displays.run(name),
@@ -146,6 +172,7 @@ impl Provider for System {
         if session::is_there() {
             zestwm::tell_changes(tell.clone());
         }
+        self.trial.tell = Some(tell.clone());
         self.displays.tell = Some(tell);
     }
 }
@@ -162,6 +189,7 @@ fn serve(name: &str, provider: impl Provider) -> Result<(), String> {
 fn run() -> Result<(), String> {
     let mut system = System {
         displays: displays::Displays::default(),
+        trial: trial::Trial::default(),
     };
     let say = |text: &str| {
         std::io::stdout()

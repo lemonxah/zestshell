@@ -1,16 +1,19 @@
 use crate::config::Config;
 use crate::desktop::{self, Desktop};
+use crate::dialog::{Confirm, Confirmation, Dialog};
 use crate::icons::{self, Icons};
 use crate::launcher::{Action, Launcher, Mode, Question};
 use crate::look::Look;
 use crate::message::{Message, Panel, Section, Session};
 use crate::notes::Notes;
 use crate::papers::{self, Papers};
+use crate::secret::Secret;
 use crate::services::bluetooth::Bluetooth;
 use crate::services::commands::Output;
 use crate::services::media::Player;
 use crate::services::network::{self, Network};
 use crate::services::notes as note_service;
+use crate::services::polkit;
 use crate::services::power::{Battery, Profiles};
 use crate::services::sound::{self, Sound};
 use crate::services::tray::{self, Item};
@@ -28,8 +31,9 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::UnboundedSender;
+use zeroize::Zeroizing;
 use zestshell_common::apps::{self, App};
-use zestshell_common::{files, hyprland, process, time};
+use zestshell_common::{files, hyprland, process, time, zestwm};
 use zestshell_hue::Mode as Appearance;
 use zestshell_ui::{Icon, Picture};
 
@@ -111,10 +115,16 @@ pub struct State {
     pub pinned: BTreeMap<String, App>,
     pub scale: f32,
     pub shapes_changed: bool,
+    pub confirm: Option<Confirm>,
+    pub login: Option<polkit::Login>,
+    pub secret: Secret,
+    pub caps_lock: bool,
+    pub user: u32,
     orders: UnboundedSender<Order>,
     asker: Option<UnixStream>,
     heard_sound: bool,
     popups: u32,
+    confirms: u32,
     pub capture: Option<(Instant, String)>,
 }
 
@@ -165,10 +175,16 @@ impl State {
             pinned: BTreeMap::new(),
             scale: 1.0,
             shapes_changed: false,
+            confirm: None,
+            login: None,
+            secret: Secret::default(),
+            caps_lock: false,
+            user: rustix::process::getuid().as_raw(),
             orders,
             asker: None,
             heard_sound: false,
             popups: 0,
+            confirms: 0,
             capture: None,
             clock_samples: config.clock.samples(),
             config,
@@ -289,8 +305,70 @@ impl State {
         }
     }
 
+    pub fn dialog(&self) -> Option<Dialog> {
+        let confirm = self.confirm.as_ref().map(|_| Dialog::Confirm);
+        confirm.or(self.login.as_ref().map(|_| Dialog::Login))
+    }
+
+    pub fn confirm(&mut self, about: Confirmation, asker: UnixStream) -> u32 {
+        self.close();
+        self.tip = None;
+        self.confirms = self.confirms.wrapping_add(1);
+        let new = Confirm::new(self.confirms, about, asker, Instant::now());
+        if let Some(old) = self.confirm.replace(new) {
+            old.answer(false);
+        }
+        self.confirms
+    }
+
+    pub fn forget_confirm(&mut self, id: u32) {
+        self.confirm.take_if(|confirm| confirm.id == id);
+    }
+
+    fn use_login(&mut self, login: Option<polkit::Login>) {
+        let id = |login: &Option<polkit::Login>| login.as_ref().map(|login| login.id);
+        if id(&login) != id(&self.login) {
+            self.secret = Secret::default();
+            if login.is_some() {
+                self.close();
+                self.tip = None;
+            }
+        }
+        self.login = login;
+    }
+
+    fn decide(&mut self, is_yes: bool) {
+        if let Some(confirm) = self.confirm.take() {
+            confirm.answer(is_yes);
+            return;
+        }
+        let Some(login) = &mut self.login else {
+            return;
+        };
+        let id = login.id;
+        let order = if !is_yes {
+            self.secret = Secret::default();
+            polkit::Order::Cancel(id)
+        } else if login.is_stopped {
+            polkit::Order::Again(id)
+        } else {
+            let is_ready = |prompt: &mut polkit::Prompt| {
+                !self.secret.is_empty() || !polkit::is_a_password(prompt)
+            };
+            if login.prompt.take_if(is_ready).is_none() {
+                return;
+            }
+            login.is_checking = true;
+            polkit::Order::Answer(id, self.secret.take())
+        };
+        self.order(Order::Login(order));
+    }
+
     pub fn open(&mut self, panel: Panel, monitor: Option<String>, x: Option<i32>) {
         self.close();
+        if self.dialog().is_some() {
+            return;
+        }
         let Some(monitor) =
             monitor.or_else(|| self.desktop.focused().map(|monitor| monitor.name.clone()))
         else {
@@ -339,7 +417,12 @@ impl State {
 
     pub fn ask(&mut self, question: Question, asker: UnixStream) {
         self.open_launcher(Launcher::ask(question), None);
-        self.asker = Some(asker);
+        let mut asker = asker;
+        if self.popup.is_some() {
+            self.asker = Some(asker);
+        } else {
+            let _ = asker.write_all(b"n");
+        }
     }
 
     fn open_launcher(&mut self, launcher: Launcher, monitor: Option<String>) {
@@ -414,6 +497,7 @@ impl State {
             Event::Command(name, output) => {
                 self.outputs.insert(name, output);
             }
+            Event::Login(login) => self.use_login(login.map(|login| *login)),
             Event::Lock => self.end(Session::Lock),
             Event::Problem(text) => self.problem(text),
         }
@@ -644,6 +728,14 @@ impl State {
             }
             Message::RandomPaper => work::start(&["wallpaper", "random"]),
             Message::Session(session) => self.end(session),
+            Message::Decide(is_yes) => self.decide(is_yes),
+            Message::Account(at) => {
+                if let Some(login) = &self.login {
+                    let order = polkit::Order::User(login.id, at);
+                    self.secret = Secret::default();
+                    self.order(Order::Login(order));
+                }
+            }
         }
     }
 
@@ -732,6 +824,9 @@ impl State {
         if self.osd.as_ref().is_some_and(|osd| osd.until <= now) {
             self.osd = None;
         }
+        if let Some(confirm) = self.confirm.take_if(|confirm| confirm.is_over(now)) {
+            confirm.answer(false);
+        }
     }
 
     fn run(&mut self, command: &str) {
@@ -745,7 +840,8 @@ impl State {
         let command = match session {
             Session::Lock => self.config.programs.lock.clone(),
             Session::Leave => {
-                let usual = || files::has_program("hyprshutdown").then(|| "hyprshutdown".into());
+                let has_one = || !zestwm::is_there() && files::has_program("hyprshutdown");
+                let usual = || has_one().then(|| "hyprshutdown".into());
                 let Some(command) = self.config.programs.log_out.clone().or_else(usual) else {
                     if let Err(error) = desktop::leave() {
                         self.problem(error);
@@ -821,7 +917,49 @@ impl State {
         }
     }
 
+    fn key_dialog(&mut self, key: Keysym, text: Option<&str>, held: Held) {
+        match key {
+            Keysym::Escape => return self.decide(false),
+            Keysym::Return | Keysym::KP_Enter => {
+                let is_yes = self.confirm.as_ref().is_none_or(|confirm| confirm.is_yes);
+                return self.decide(is_yes);
+            }
+            _ => {}
+        }
+        if let Some(confirm) = &mut self.confirm {
+            match key {
+                Keysym::Left => confirm.is_yes = false,
+                Keysym::Right => confirm.is_yes = true,
+                Keysym::Tab | Keysym::ISO_Left_Tab => confirm.is_yes = !confirm.is_yes,
+                _ => {}
+            }
+            return;
+        }
+        let Some(login) = self.login.as_ref().filter(|login| !login.is_checking) else {
+            return;
+        };
+        let secret = &mut self.secret;
+        match key {
+            Keysym::Tab if login.users.len() > 1 => {
+                let next = (login.user + 1) % login.users.len();
+                self.handle(Message::Account(next), None, None);
+            }
+            Keysym::BackSpace if held.ctrl => *secret = Secret::default(),
+            Keysym::u | Keysym::w if held.ctrl => *secret = Secret::default(),
+            Keysym::v if held.ctrl => {
+                let copied = process::output("wl-paste", &["-n", "-t", "text"]);
+                secret.add(&Zeroizing::new(copied.unwrap_or_default()));
+            }
+            Keysym::BackSpace => secret.remove_last(),
+            _ if held.ctrl || held.alt => {}
+            _ => secret.add(text.unwrap_or_default()),
+        }
+    }
+
     pub fn key(&mut self, key: Keysym, text: Option<&str>, held: Held) {
+        if self.dialog().is_some() {
+            return self.key_dialog(key, text, held);
+        }
         let Some(popup) = &self.popup else {
             return;
         };
@@ -988,6 +1126,87 @@ mod tests {
         assert_eq!(state.capture_due(before), None);
         assert_eq!(state.capture_due(gone), Some("shot".into()));
         assert_eq!(state.capture_due(gone), None);
+    }
+
+    #[test]
+    fn a_question_is_answered_once_and_keeps_popups_away() {
+        use std::io::Read;
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let monitor = || Some("DP-1".to_owned());
+        state.open(Panel::Control, monitor(), None);
+        let ask = |state: &mut State| {
+            let (asker, answer) = UnixStream::pair().unwrap();
+            (state.confirm(Confirmation::default(), asker), answer)
+        };
+        let read = |mut answer: UnixStream| {
+            let mut text = String::new();
+            answer.read_to_string(&mut text).unwrap();
+            text
+        };
+        let (_, first) = ask(&mut state);
+        assert!(state.popup.is_none());
+        state.open(Panel::Control, monitor(), None);
+        assert!(state.popup.is_none());
+        let (id, second) = ask(&mut state);
+        assert_eq!(read(first), "n");
+        state.forget_confirm(id - 1);
+        assert_eq!(state.dialog(), Some(Dialog::Confirm));
+        state.key(Keysym::Left, None, Held::default());
+        state.key(Keysym::Tab, None, Held::default());
+        state.key(Keysym::Return, None, Held::default());
+        assert_eq!(read(second), "y");
+        assert_eq!(state.dialog(), None);
+        let (id, third) = ask(&mut state);
+        state.forget_confirm(id);
+        assert_eq!((state.dialog(), read(third).as_str()), (None, ""));
+        let (_, last) = ask(&mut state);
+        state.key(Keysym::Escape, None, Held::default());
+        assert_eq!(read(last), "n");
+    }
+
+    #[test]
+    fn a_password_is_sent_when_it_is_asked_for() {
+        let (orders, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let users = vec![polkit::User::default(); 2];
+        let mut login = polkit::Login {
+            id: 7,
+            users,
+            ..polkit::Login::default()
+        };
+        let hear = |state: &mut State, login: &polkit::Login| {
+            state.hear(Event::Login(Some(Box::new(login.clone()))));
+        };
+        let enter = |state: &mut State| state.key(Keysym::Return, None, Held::default());
+        hear(&mut state, &login);
+        state.key(Keysym::a, Some("a"), Held::default());
+        enter(&mut state);
+        assert!(heard.try_recv().is_err());
+        login.prompt = Some(polkit::Prompt {
+            text: "Password".into(),
+            is_shown: false,
+        });
+        hear(&mut state, &login);
+        state.key(Keysym::b, Some("b"), Held::default());
+        enter(&mut state);
+        enter(&mut state);
+        let mut secret = Secret::default();
+        secret.add("ab");
+        let answer = Order::Login(polkit::Order::Answer(7, secret));
+        assert_eq!(heard.try_recv().unwrap(), answer);
+        assert!(heard.try_recv().is_err());
+        hear(&mut state, &login);
+        enter(&mut state);
+        assert!(heard.try_recv().is_err());
+        state.key(Keysym::Tab, None, Held::default());
+        let other = Order::Login(polkit::Order::User(7, 1));
+        assert_eq!(heard.try_recv().unwrap(), other);
+        state.key(Keysym::Escape, None, Held::default());
+        let cancel = Order::Login(polkit::Order::Cancel(7));
+        assert_eq!(heard.try_recv().unwrap(), cancel);
+        state.hear(Event::Login(None));
+        assert_eq!(state.dialog(), None);
     }
 
     #[test]

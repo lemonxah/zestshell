@@ -2,8 +2,10 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use zestshell_common::time::Day;
-use zestshell_common::{files, fonts};
+use zestshell_common::{files, fonts, zestwm};
 use zestshell_hue::Scheme;
+
+const PICKER: &str = "zwmctl dispatch pick-colour";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
@@ -20,6 +22,7 @@ pub struct Config {
     pub apps: Apps,
     pub notifications: Notifications,
     pub osd: Osd,
+    pub polkit: Polkit,
     pub lock: Lock,
     pub screens: Screens,
     pub wallpapers: Wallpapers,
@@ -43,6 +46,7 @@ impl Default for Config {
             apps: Apps::default(),
             notifications: Notifications::default(),
             osd: Osd::default(),
+            polkit: Polkit::default(),
             lock: Lock::default(),
             screens: Screens::default(),
             wallpapers: Wallpapers::default(),
@@ -240,6 +244,18 @@ impl Default for Osd {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Polkit {
+    pub enabled: bool,
+}
+
+impl Default for Polkit {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
 pub const LONGEST: u32 = 120;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -352,7 +368,7 @@ impl Default for Programs {
             sound: "pavucontrol".into(),
             screenshot: None,
             recorder: None,
-            colour_picker: Some("hyprpicker -a".into()),
+            colour_picker: zestwm::is_there().then(|| PICKER.into()),
         }
     }
 }
