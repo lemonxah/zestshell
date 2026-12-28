@@ -202,11 +202,15 @@ impl State {
         state.use_icons();
         state.load_pinned();
         state.load_desktop(Keep::Screens);
-        if kept.click_to_focus && !state.desktop.click_to_focus {
-            report(desktop::set_click_to_focus(true));
-            state.desktop.click_to_focus = true;
-        }
+        state.restore_click_to_focus(kept.click_to_focus);
         state
+    }
+
+    pub fn restore_click_to_focus(&mut self, click: bool) {
+        if click && !self.desktop.click_to_focus && !zestwm::is_there() {
+            report(desktop::set_click_to_focus(true));
+            self.desktop.click_to_focus = true;
+        }
     }
 
     pub fn use_icons(&mut self) {
@@ -595,7 +599,9 @@ impl State {
                 match desktop::set_click_to_focus(click) {
                     Ok(()) => {
                         self.desktop.click_to_focus = click;
-                        self.keep();
+                        if !zestwm::is_there() {
+                            self.keep();
+                        }
                     }
                     Err(error) => self.problem(error),
                 }

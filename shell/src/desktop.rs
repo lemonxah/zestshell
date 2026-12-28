@@ -400,6 +400,9 @@ fn set(new: &str, old: &str) -> Result<(), String> {
 }
 
 pub fn set_click_to_focus(click: bool) -> Result<(), String> {
+    if zestwm::is_there() {
+        return zestwm::set_click_to_focus(click).map_err(|error| error.to_string());
+    }
     let value = if click { 2 } else { 1 };
     set(
         &format!("hl.config({{ input = {{ follow_mouse = {value} }} }})"),

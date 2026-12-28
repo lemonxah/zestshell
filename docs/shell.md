@@ -77,6 +77,8 @@ DP-2 = ["apps", "tray"]
 
 `battery`, `profile`, `connections` and `media` are not shown when there is nothing to show. `privacy` and the arrow of `tray` are dimmed instead. While the tray is closed, a dot on the arrow means that an icon needs attention.
 
+In zestwm, `focus` changes `focus-follows-mouse` in `~/.config/zestwm/config.toml`, which is also on the page Windows of the settings app. In Hyprland it changes `input:follow_mouse`, and zestshell remembers it.
+
 Numbers, the clock and the badge of `notifications` keep the same width, so a new value does not move the other parts. `media` and `tray` grow and shrink, which moves the parts to the left of them in `right`.
 
 ### Workspaces

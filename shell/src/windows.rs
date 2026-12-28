@@ -419,9 +419,7 @@ impl Shell {
         if config {
             let click = self.state.desktop.click_to_focus;
             self.state.load_desktop(Keep::Numbers);
-            if click && !self.state.desktop.click_to_focus {
-                self.state.desktop.click_to_focus = desktop::set_click_to_focus(true).is_ok();
-            }
+            self.state.restore_click_to_focus(click);
         } else if layout {
             if let Err(error) = self.state.desktop.load() {
                 eprintln!("zestshell: Hyprland: {error}");

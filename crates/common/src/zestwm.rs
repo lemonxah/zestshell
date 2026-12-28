@@ -7,6 +7,7 @@ use std::time::Duration;
 
 const PATIENCE: Duration = Duration::from_secs(2);
 const FULLSCREEN: i32 = 2;
+const FOCUS_FOLLOWS_MOUSE: &str = "windows.focus-follows-mouse";
 pub const TIME_TO_FADE: Duration = Duration::from_millis(200);
 
 fn connect(runtime: &Path, display: &str) -> io::Result<UnixStream> {
@@ -135,6 +136,18 @@ fn rules(monitors: &Value) -> Value {
         .collect()
 }
 
+fn follow_mouse(option: &Value) -> Value {
+    json!({"int": if option["value"] == false { 2 } else { 1 }})
+}
+
+pub fn set_click_to_focus(click: bool) -> io::Result<()> {
+    let mode = if click { "click" } else { "pointer" };
+    let follows = (!click).to_string();
+    asked(&["dispatch", "focus-mode", mode])
+        .or_else(|_| asked(&["keyword", FOCUS_FOLLOWS_MOUSE, &follows]))
+        .map(|_| ())
+}
+
 pub fn read(what: &str) -> io::Result<Value> {
     match what {
         "monitors" => {
@@ -156,7 +169,9 @@ pub fn read(what: &str) -> io::Result<Value> {
             Ok(focused.map_or_else(|| json!({}), |one| window(one, &monitors)))
         }
         "locked" => asked(&["locked"]),
-        "getoption input:follow_mouse" => Ok(json!({"int": 1})),
+        "getoption input:follow_mouse" => {
+            Ok(follow_mouse(&asked(&["getoption", FOCUS_FOLLOWS_MOUSE])?))
+        }
         _ => Err(unknown(what)),
     }
 }
@@ -304,6 +319,13 @@ mod tests {
         assert_eq!(workspace(&empty, &windows)["lastwindow"], "");
         assert_eq!(monitor((0, &monitors[0]))["transform"], 1);
         assert_eq!(rules(&monitors).as_array().map(Vec::len), Some(3));
+    }
+
+    #[test]
+    fn the_focus_mode_is_told_like_hyprland_does() {
+        let told = |value: Value| follow_mouse(&json!({"id": FOCUS_FOLLOWS_MOUSE, "value": value}));
+        assert_eq!(told(json!(true)), json!({"int": 1}));
+        assert_eq!(told(json!(false)), json!({"int": 2}));
     }
 
     #[test]
