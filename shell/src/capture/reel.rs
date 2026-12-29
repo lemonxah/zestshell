@@ -1,22 +1,20 @@
-use super::copy::{Copy, Memory, VERSION};
+use super::copy::{Copier, Copies, Copy, Memory, News, Picture, Subject};
 use super::record::{self, Encoder, Film, Job, Running};
 use super::select::Area;
+use super::still::Shape;
 use super::{NO_PROTOCOL, file};
 use crate::config::{self, Config};
 use crate::remote;
 use rustix::event::{PollFd, PollFlags, Timespec};
-use smithay_client_toolkit::dispatch2::Dispatch2;
+use smithay_client_toolkit::foreign_toplevel_list::{
+    ForeignToplevelList, ForeignToplevelListHandler,
+};
 use smithay_client_toolkit::output::{OutputHandler, OutputInfo, OutputState};
 use smithay_client_toolkit::reexports::client::backend::WaylandError;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::wl_output::{Transform, WlOutput};
 use smithay_client_toolkit::reexports::client::{Connection, EventQueue, QueueHandle};
-use smithay_client_toolkit::reexports::protocols_wlr::screencopy::v1::client::zwlr_screencopy_frame_v1::{
-    self, ZwlrScreencopyFrameV1,
-};
-use smithay_client_toolkit::reexports::protocols_wlr::screencopy::v1::client::zwlr_screencopy_manager_v1::{
-    self, ZwlrScreencopyManagerV1,
-};
+use smithay_client_toolkit::reexports::protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1;
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
@@ -40,12 +38,29 @@ const LONGEST_END: Duration = Duration::from_secs(20);
 struct Reel {
     registry: RegistryState,
     outputs: OutputState,
+    windows: ForeignToplevelList,
     shm: Shm,
     copy: Option<Copy>,
     told: Option<Result<(), String>>,
     watched: Option<(WlOutput, Layout)>,
     ending: Option<&'static str>,
+    words: Words,
 }
+
+#[derive(Debug, Clone, Copy)]
+struct Words {
+    gone: &'static str,
+    resized: &'static str,
+}
+
+const MONITOR: Words = Words {
+    gone: "the monitor is gone",
+    resized: "the size of the monitor changed",
+};
+const WINDOW: Words = Words {
+    gone: "the window is gone",
+    resized: "the size of the window changed",
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Layout {
@@ -54,38 +69,51 @@ struct Layout {
     turn: Transform,
 }
 
-struct Frame;
-struct Manager;
+impl Copies for Reel {
+    fn copy(&mut self, number: u32) -> Option<(&mut Copy, &Shm)> {
+        let copy = self.copy.as_mut().filter(|copy| copy.is(number))?;
+        Some((copy, &self.shm))
+    }
 
-impl Dispatch2<ZwlrScreencopyManagerV1, Reel> for Manager {
-    fn event(
-        &self,
-        _: &mut Reel,
-        _: &ZwlrScreencopyManagerV1,
-        _: zwlr_screencopy_manager_v1::Event,
-        _: &Connection,
-        _: &QueueHandle<Reel>,
-    ) {
+    fn copied(&mut self, _: u32, news: News) {
+        self.told = Some(match news {
+            News::Ready => Ok(()),
+            News::Failed(error) => Err(error),
+            News::Gone => {
+                self.ending = Some(self.words.gone);
+                Err(self.words.gone.into())
+            }
+        });
     }
 }
 
-impl Dispatch2<ZwlrScreencopyFrameV1, Reel> for Frame {
-    fn event(
-        &self,
-        reel: &mut Reel,
-        frame: &ZwlrScreencopyFrameV1,
-        event: zwlr_screencopy_frame_v1::Event,
+impl ForeignToplevelListHandler for Reel {
+    fn foreign_toplevel_list_state(&mut self) -> &mut ForeignToplevelList {
+        &mut self.windows
+    }
+
+    fn new_toplevel(
+        &mut self,
         _: &Connection,
-        _: &QueueHandle<Reel>,
+        _: &QueueHandle<Self>,
+        _: ExtForeignToplevelHandleV1,
     ) {
-        let Some(copy) = reel.copy.as_mut().filter(|copy| copy.is_of(frame)) else {
-            return;
-        };
-        match copy.hear(event, &reel.shm) {
-            Ok(false) => {}
-            Ok(true) => reel.told = Some(Ok(())),
-            Err(error) => reel.told = Some(Err(error)),
-        }
+    }
+
+    fn update_toplevel(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: ExtForeignToplevelHandleV1,
+    ) {
+    }
+
+    fn toplevel_closed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: ExtForeignToplevelHandleV1,
+    ) {
     }
 }
 
@@ -102,14 +130,14 @@ impl OutputHandler for Reel {
             && *watched == output
             && now != Some(*before)
         {
-            self.ending = Some("the size of the monitor changed");
+            self.ending = Some(MONITOR.resized);
         }
     }
 
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
         let mut watched = self.watched.iter();
         if watched.any(|(watched, _)| *watched == output) {
-            self.ending = Some("the monitor is gone");
+            self.ending = Some(MONITOR.gone);
         }
     }
 }
@@ -143,29 +171,26 @@ struct Camera {
     connection: Connection,
     queue: EventQueue<Reel>,
     reel: Reel,
-    manager: ZwlrScreencopyManagerV1,
-    output: WlOutput,
-    region: Option<Area>,
+    copier: Copier,
+    subject: Subject,
+    is_asked: bool,
 }
 
 impl Camera {
     fn ask(&mut self, memory: Option<Memory>, waits_for_change: bool) {
-        let (handle, output) = (self.queue.handle(), &self.output);
-        let frame = match self.region {
-            Some(area) => self.manager.capture_output_region(
-                1,
-                output,
-                area.x,
-                area.y,
-                area.width,
-                area.height,
-                &handle,
-                Frame,
-            ),
-            None => self.manager.capture_output(1, output, &handle, Frame),
-        };
+        let queue = self.queue.handle();
         self.reel.told = None;
-        self.reel.copy = Some(Copy::new(frame, memory, waits_for_change));
+        self.is_asked = true;
+        if waits_for_change
+            && let Some(copy) = self.reel.copy.as_mut().filter(|copy| copy.goes_on())
+        {
+            if let Err(error) = copy.again(memory, &self.reel.shm, &queue) {
+                self.reel.told = Some(Err(error));
+            }
+            return;
+        }
+        let copier = &self.copier;
+        self.reel.copy = copier.start(&self.subject, true, memory, waits_for_change, &queue);
     }
 
     fn wait(&mut self, time: Duration) -> Result<(), String> {
@@ -196,16 +221,14 @@ impl Camera {
         Ok(())
     }
 
-    fn taken(&mut self) -> Option<Result<(Memory, bool), String>> {
+    fn taken(&mut self) -> Option<Result<Picture, String>> {
         let told = self.reel.told.take()?;
-        let copy = self.reel.copy.take()?;
-        Some(told.and_then(|()| {
-            copy.finish()
-                .ok_or_else(|| "there is no picture".to_owned())
-        }))
+        self.is_asked = false;
+        let picture = self.reel.copy.as_mut().and_then(Copy::finish);
+        Some(told.and_then(|()| picture.ok_or_else(|| "there is no picture".to_owned())))
     }
 
-    fn first(&mut self, memory: Option<Memory>) -> Result<(Memory, bool), String> {
+    fn first(&mut self, memory: Option<Memory>) -> Result<Picture, String> {
         self.ask(memory, false);
         let end = Instant::now() + PATIENCE;
         while Instant::now() < end {
@@ -236,44 +259,74 @@ fn layout(info: &OutputInfo) -> Option<Layout> {
     })
 }
 
-fn open(job: &Job) -> Result<(Camera, Area, Transform), String> {
+fn open(job: &Job) -> Result<(Camera, Option<Area>), String> {
     let text = |error: &dyn std::fmt::Display| error.to_string();
     let connection = Connection::connect_to_env().map_err(|error| text(&error))?;
     let (globals, mut queue) =
         registry_queue_init::<Reel>(&connection).map_err(|error| text(&error))?;
     let handle = queue.handle();
-    let manager = globals
-        .bind(&handle, 1..=VERSION, Manager)
-        .map_err(|_| NO_PROTOCOL)?;
+    let copier = Copier::new(&globals, &handle).ok_or(NO_PROTOCOL)?;
     let mut reel = Reel {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &handle),
+        windows: ForeignToplevelList::new(&globals, &handle),
         shm: Shm::bind(&globals, &handle).map_err(|error| text(&error))?,
         copy: None,
         told: None,
         watched: None,
         ending: None,
+        words: MONITOR,
     };
     for _ in 0..2 {
         queue.roundtrip(&mut reel).map_err(|error| text(&error))?;
     }
+    let (subject, crop) = match window(job, &reel, &copier) {
+        Some(window) => {
+            reel.words = WINDOW;
+            (Subject::Window(window), None)
+        }
+        None => monitor(job, &mut reel, &copier)?,
+    };
+    let camera = Camera {
+        connection,
+        queue,
+        reel,
+        copier,
+        subject,
+        is_asked: false,
+    };
+    Ok((camera, crop))
+}
+
+fn window(job: &Job, reel: &Reel, copier: &Copier) -> Option<ExtForeignToplevelHandleV1> {
+    let wanted = job.window.as_ref().filter(|_| copier.takes_windows())?;
+    let mut windows = reel.windows.toplevels().iter();
+    let is_it = |window: &&ExtForeignToplevelHandleV1| {
+        let info = reel.windows.info(window);
+        info.is_some_and(|info| info.identifier == *wanted)
+    };
+    windows.find(is_it).cloned()
+}
+
+fn monitor(job: &Job, reel: &mut Reel, copier: &Copier) -> Result<(Subject, Option<Area>), String> {
     let found = reel.outputs.outputs().find_map(|output| {
         let info = reel.outputs.info(&output)?;
         (info.name.as_deref() == Some(job.monitor.as_str())).then_some((output, info))
     });
     let (output, info) = found.ok_or_else(|| format!("there is no monitor {}", job.monitor))?;
     let layout = layout(&info).ok_or("the size of the monitor is not known")?;
-    let part = record::part(job.area, layout.room, layout.logical);
+    let part = if copier.takes_regions() {
+        record::part(job.area, layout.room, layout.logical)
+    } else {
+        record::part_of_whole(job.area, layout.room)
+    };
     reel.watched = Some((output.clone(), layout));
-    let camera = Camera {
-        connection,
-        queue,
-        reel,
-        manager,
+    let subject = Subject::Monitor {
         output,
+        turn: layout.turn,
         region: part.region,
     };
-    Ok((camera, part.crop, layout.turn))
+    Ok((subject, Some(part.crop)))
 }
 
 fn watch_signals() -> Result<Arc<AtomicBool>, String> {
@@ -308,14 +361,56 @@ fn watch_signals() -> Result<Arc<AtomicBool>, String> {
     Ok(ends)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Cut {
+    shape: Shape,
+    area: Area,
+}
+
+impl Cut {
+    fn of(picture: &Picture, crop: Area) -> (Self, Shape, Area) {
+        let shape = picture.memory.shape;
+        if picture.turn != Transform::Normal || picture.is_flipped {
+            let area = Area::new(0, 0, shape.width as i32, shape.height as i32);
+            return (Self { shape, area }, shape, crop);
+        }
+        let sent = Shape {
+            width: crop.width as u32,
+            height: crop.height as u32,
+            ..shape
+        };
+        let whole = Area::new(0, 0, crop.width, crop.height);
+        (Self { shape, area: crop }, sent, whole)
+    }
+
+    fn lines<'a>(&self, bytes: &'a [u8]) -> impl Iterator<Item = &'a [u8]> {
+        let depth = self.shape.depth();
+        let start = self.area.x as usize * depth;
+        let end = start + self.area.width as usize * depth;
+        bytes
+            .chunks_exact(self.shape.stride as usize)
+            .skip(self.area.y as usize)
+            .take(self.area.height as usize)
+            .map(move |line| &line[start..end])
+    }
+
+    fn is_whole(&self) -> bool {
+        let line = self.shape.width as usize * self.shape.depth();
+        let whole = Area::new(0, 0, self.shape.width as i32, self.shape.height as i32);
+        self.area == whole && line == self.shape.stride as usize
+    }
+}
+
 struct Writer {
     child: Child,
     input: Option<ChildStdin>,
     problems: Option<JoinHandle<String>>,
+    cut: Cut,
+    packed: Vec<u8>,
 }
 
 impl Writer {
-    fn start(film: &Film<'_>, path: &Path) -> Result<Self, String> {
+    fn start(film: &Film<'_>, cut: Cut, path: &Path) -> Result<Self, String> {
         let arguments = film
             .arguments(path)
             .ok_or("the picture format is unknown")?;
@@ -338,21 +433,22 @@ impl Writer {
             child,
             input,
             problems,
+            cut,
+            packed: Vec::new(),
         })
     }
 
     fn write(&mut self, memory: &mut Memory) -> std::io::Result<()> {
-        let shape = memory.shape;
         let input = self.input.as_mut().ok_or(std::io::ErrorKind::BrokenPipe)?;
-        let (line, stride) = (shape.width as usize * shape.depth(), shape.stride as usize);
         let bytes = memory.bytes();
-        if line == stride {
+        if self.cut.is_whole() {
             return input.write_all(bytes);
         }
-        for part in bytes.chunks_exact(stride) {
-            input.write_all(&part[..line])?;
+        self.packed.clear();
+        for line in self.cut.lines(bytes) {
+            self.packed.extend_from_slice(line);
         }
-        Ok(())
+        input.write_all(&self.packed)
     }
 
     fn grow(&self) {
@@ -414,7 +510,7 @@ fn follow(
             }
             written += 1;
         }
-        if camera.reel.copy.is_none() {
+        if !camera.is_asked {
             camera.ask(spare.take(), true);
         }
         let next = when(written, rate);
@@ -424,9 +520,9 @@ fn follow(
                 return Err(reason.into());
             }
             match camera.taken() {
-                Some(Ok((memory, _))) => {
+                Some(Ok(Picture { memory, .. })) => {
                     if memory.shape != shown.shape {
-                        return Err("the size of the monitor changed".into());
+                        return Err(camera.reel.words.resized.into());
                     }
                     spare = Some(std::mem::replace(&mut shown, memory));
                     fails_since = None;
@@ -455,19 +551,21 @@ fn title(path: &Path) -> String {
 pub fn run(job: &Job) -> Result<(), String> {
     let ends = watch_signals()?;
     let config = Config::load(&config::file()).unwrap_or_default().captures;
-    let (mut camera, crop, turn) = open(job)?;
-    let (memory, is_flipped) = camera.first(None)?;
-    let shape = memory.shape;
-    let crop = record::fitted(crop, shape.upright(turn));
+    let (mut camera, crop) = open(job)?;
+    let picture = camera.first(None)?;
+    let (width, height) = picture.memory.shape.upright(picture.turn);
+    let whole = Area::new(0, 0, width as i32, height as i32);
+    let crop = record::fitted(crop.unwrap_or(whole), (width, height));
     let size = (crop.width, crop.height);
     let encoders = Encoder::all(record::cards());
     let encoder = record::choose(encoders, |encoder| {
         record::works(encoder, size, config.frames)
     })?;
+    let (cut, shape, crop) = Cut::of(&picture, crop);
     let film = Film {
         shape,
-        turn,
-        is_flipped,
+        turn: picture.turn,
+        is_flipped: picture.is_flipped,
         crop,
         rate: config.frames,
         sound: job.sound,
@@ -475,7 +573,7 @@ pub fn run(job: &Job) -> Result<(), String> {
     };
     let folder = files::expand(&config.videos);
     let (_, path) = file::create(&folder, &file::name("Recording", &Time::now()), "mp4")?;
-    let done = film_to(&path, &film, &mut camera, memory, &ends);
+    let done = film_to(&path, &film, cut, &mut camera, picture.memory, &ends);
     record::forget(std::process::id() as i32);
     if done.is_err() && path.metadata().is_ok_and(|about| about.len() == 0) {
         let _ = std::fs::remove_file(&path);
@@ -486,6 +584,7 @@ pub fn run(job: &Job) -> Result<(), String> {
 fn film_to(
     path: &Path,
     film: &Film<'_>,
+    cut: Cut,
     camera: &mut Camera,
     memory: Memory,
     ends: &AtomicBool,
@@ -496,8 +595,11 @@ fn film_to(
         file: path.to_owned(),
     };
     running.write()?;
-    let mut writer = Writer::start(film, path)?;
-    let (mut memory, _) = camera.first(Some(memory))?;
+    let mut memory = camera.first(Some(memory))?.memory;
+    if memory.shape != cut.shape {
+        return Err(camera.reel.words.resized.into());
+    }
+    let mut writer = Writer::start(film, cut, path)?;
     if writer.write(&mut memory).is_err() {
         return Err(writer.end().err().unwrap_or_else(|| "ffmpeg ended".into()));
     }
@@ -528,6 +630,30 @@ fn film_to(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smithay_client_toolkit::reexports::client::protocol::wl_shm::Format;
+
+    #[test]
+    fn only_the_chosen_part_is_sent() {
+        let shape = Shape {
+            format: Format::Xrgb8888,
+            width: 4,
+            height: 3,
+            stride: 20,
+        };
+        let bytes: Vec<u8> = (0..60).collect();
+        let cut = |area| Cut { shape, area };
+        let part = cut(Area::new(1, 1, 2, 2));
+        let lines: Vec<&[u8]> = part.lines(&bytes).collect();
+        assert_eq!(lines, [&bytes[24..32], &bytes[44..52]]);
+        assert!(!part.is_whole());
+        let whole = Area::new(0, 0, 4, 3);
+        assert!(!cut(whole).is_whole());
+        let shape = Shape {
+            stride: 16,
+            ..shape
+        };
+        assert!(Cut { shape, area: whole }.is_whole());
+    }
 
     #[test]
     fn the_frames_follow_the_clock() {

@@ -10,6 +10,7 @@ pub mod palette;
 mod popup;
 pub mod reader;
 mod reveal;
+mod room;
 pub mod search;
 pub mod signs;
 pub mod spots;

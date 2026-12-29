@@ -32,8 +32,9 @@ pub struct Charge {
     pub id: String,
     pub name: String,
     pub kind: Kind,
-    pub part: f32,
+    pub part: Option<f32>,
     pub is_charging: bool,
+    pub open: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -152,8 +153,9 @@ async fn read_charge(bus: &Connection, path: &str) -> zbus::Result<Option<Charge
             name
         },
         kind,
-        part: (part / 100.0).clamp(0.0, 1.0) as f32,
+        part: Some((part / 100.0).clamp(0.0, 1.0) as f32),
         is_charging: state == CHARGING,
+        open: None,
     }))
 }
 

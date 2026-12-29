@@ -63,6 +63,8 @@ Commands for the shell that is running:
   quiet                                   Do not disturb on or off
   night                                   Night light on or off
   brightness up|down                      Of the focused monitor
+  join [name]                             Connect to a Wi-Fi network. Without a name, to one
+                                          that is hidden
   timer <time> [title]                    Start a timer: 10m, 1h30, 90s or 14:30
   timer stop                              Stop the timer that ends first
   keep-awake                              Keep the screen on or not

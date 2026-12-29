@@ -25,8 +25,8 @@ pub enum Section {
     Bluetooth,
     Profiles,
     Lights,
-    Devices,
     Vpn,
+    Wired,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +44,7 @@ pub enum Message {
     Close,
     Capture(String),
     Toggle(Panel),
-    Control(Section),
+    Control(Option<Section>),
     ShowTimers,
     AddTimer(i64),
     StopTimer(u32),

@@ -95,6 +95,12 @@ fn options(field: &Field) -> Vec<Words> {
         Kind::Several { options } | Kind::List { options, .. } => (options.as_slice(), None),
         Kind::Font { unset, .. } => (&[][..], unset.as_deref()),
         Kind::Action { button, .. } => (&[][..], Some(button.as_str())),
+        Kind::Buttons { buttons } => {
+            return buttons
+                .iter()
+                .map(|button| Words::new(&button.label))
+                .collect();
+        }
         Kind::Monitors { monitors } => {
             let names = monitors.iter().flat_map(|monitor| {
                 let label = monitor.label.as_deref();

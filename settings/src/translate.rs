@@ -32,12 +32,29 @@ fn with_name(text: &str) -> Option<String> {
     })
 }
 
-fn text(text: &mut String) {
-    let known = lang::known(text).map(str::to_owned);
-    let known = known.or_else(|| with_name(text));
-    if let Some(known) = known.or_else(|| with_number(text)) {
-        *text = known;
+fn in_parts(text: &str) -> Option<String> {
+    for between in ["\n", " · "] {
+        if text.contains(between) {
+            let parts: Vec<String> = text.split(between).map(translated).collect();
+            return Some(parts.join(between));
+        }
     }
+    let (name, value) = text.split_once(": ")?;
+    let name = lang::known(name)?;
+    Some(format!("{name}: {}", translated(value)))
+}
+
+fn translated(text: &str) -> String {
+    let known = lang::known(text).map(str::to_owned);
+    known
+        .or_else(|| in_parts(text))
+        .or_else(|| with_name(text))
+        .or_else(|| with_number(text))
+        .unwrap_or_else(|| text.to_owned())
+}
+
+fn text(text: &mut String) {
+    *text = translated(text);
 }
 
 fn maybe(words: &mut Option<String>) {
@@ -55,7 +72,9 @@ fn options(options: &mut [Choice]) {
 }
 
 fn field(field: &mut Field) {
-    text(&mut field.label);
+    if !field.named {
+        text(&mut field.label);
+    }
     maybe(&mut field.help);
     match &mut field.kind {
         Kind::Font { unset, .. } => maybe(unset),
@@ -73,12 +92,20 @@ fn field(field: &mut Field) {
             maybe(add);
         }
         Kind::Action { button, .. } => text(button),
+        Kind::Buttons { buttons } => {
+            for button in buttons {
+                text(&mut button.label);
+                maybe(&mut button.other);
+            }
+        }
         _ => {}
     }
 }
 
 fn group(group: &mut Group) {
-    maybe(&mut group.title);
+    if !group.named {
+        maybe(&mut group.title);
+    }
     maybe(&mut group.note);
     group.fields.iter_mut().for_each(field);
 }
@@ -106,6 +133,16 @@ mod tests {
     #[test]
     fn a_description_is_translated_and_its_values_stay() {
         lang::choose(Some("de_DE.UTF-8"));
+        for (words, wanted) in [
+            ("Devices · AA:BB:CC", "Geräte · AA:BB:CC"),
+            (
+                "Devices: Paired devices\n12: 5",
+                "Geräte: Gekoppelte Geräte\n12: 5",
+            ),
+            ("Nothing known: Devices", "Nothing known: Devices"),
+        ] {
+            assert_eq!(translated(words), wanted);
+        }
         let help = "0 turns it off.";
         let options = vec![
             Choice::new("top", "Top"),
@@ -121,7 +158,9 @@ mod tests {
         let toggle = Field::toggle("go", "Go to workspace 12", true, true).help(help);
         let keys = Field::text("keys", "Keys", "", "").help("Suggested: Super+m");
         let group = Group::new("Size", vec![choice, toggle, keys]);
-        let page = Page::new("Wallpaper and colours", vec![group]);
+        let device = Field::toggle("mouse", "Mouse", true, true).named();
+        let device = Group::new("Keyboard", vec![device.help("Connected")]).named();
+        let page = Page::new("Wallpaper and colours", vec![group, device]);
         let mut whole = Description {
             pages: vec![page],
             ..Description::default()
@@ -129,6 +168,10 @@ mod tests {
         description(&mut whole);
         lang::choose(Some("en"));
         assert_eq!(whole.pages[0].title, "Hintergrund und Farben");
+        let device = &whole.pages[0].groups[1];
+        assert_eq!(device.title.as_deref(), Some("Keyboard"));
+        assert_eq!(device.fields[0].label, "Mouse");
+        assert_eq!(device.fields[0].help.as_deref(), Some("Verbunden"));
         let fields = &whole.pages[0].groups[0].fields;
         assert_eq!(fields[0].label, "Ort");
         assert_eq!(fields[0].value, json!("top"));

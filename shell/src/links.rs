@@ -67,6 +67,12 @@ impl Form {
         }
     }
 
+    pub fn with(mut self, security: Security) -> Self {
+        self.join.security = security;
+        self.at = self.spots().first().copied().unwrap_or(Spot::Name);
+        self
+    }
+
     pub fn spots(&self) -> Vec<Spot> {
         let join = &self.join;
         let mut spots = Vec::new();

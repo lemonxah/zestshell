@@ -693,6 +693,8 @@ pub struct Command {
     pub right_click: Option<String>,
     #[serde(default)]
     pub longest: Option<String>,
+    #[serde(default)]
+    pub battery: Option<String>,
 }
 
 impl Clock {
@@ -781,6 +783,11 @@ impl Config {
 
     pub fn has_part(&self, name: &str) -> bool {
         self.bar.parts().any(|part| part == name)
+    }
+
+    pub fn uses_command(&self, name: &str) -> bool {
+        let tells_battery = |command: &Command| command.battery.is_some();
+        self.has_part(name) || self.commands.get(name).is_some_and(tells_battery)
     }
 }
 

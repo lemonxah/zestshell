@@ -6,7 +6,9 @@ use zestshell_settings::app::{App, Message, Notice, State};
 use zestshell_settings::bus::Listed;
 use zestshell_settings::palette::Palette;
 use zestshell_settings::view::view;
-use zestshell_settings_protocol::{Description, Registration};
+use zestshell_settings_protocol::{
+    Button, Description, Field, Group, PROTOCOL, Page, Registration,
+};
 
 const SIZE: Size = Size::new(1040.0, 760.0);
 
@@ -100,6 +102,28 @@ fn the_wanted_program_is_opened_and_its_pages_are_shown() {
     click(&mut app, "Keyboard and time");
     assert!(shows(&app, "This needs a newer settings app"));
     picture(&app, "keyboard");
+}
+
+#[test]
+fn the_wanted_setting_opens_its_page() {
+    let opened = |goal: &str| {
+        let app = App::new(Palette::default(), Some("login".into()));
+        let mut app = app.at(Some(goal.into()));
+        send(&mut app, listed());
+        for turn in [1, 1] {
+            let described = Box::new(Ok(description()));
+            send(&mut app, Message::Described(1, turn, described));
+        }
+        app
+    };
+    let last = description().pages.len() - 1;
+    let id = description().pages[last].groups[0].fields[0].id.clone();
+    let app = opened(&id);
+    assert_eq!(app.section().unwrap().page, last);
+    assert_eq!(app.mistakes, Vec::<String>::new());
+    let app = opened("nothing");
+    assert_eq!(app.section().unwrap().page, 0);
+    assert_eq!(app.mistakes.len(), 1);
 }
 
 #[test]
@@ -274,6 +298,36 @@ fn no_kind_of_setting_changes_its_height() {
         set(&mut app, id, other);
         let now = widths.map(|width| heights(&app, width));
         assert_eq!(now, before, "{id}");
+    }
+}
+
+#[test]
+fn buttons_keep_their_place_when_their_labels_change() {
+    let shown = |first: [&str; 2], second: [&str; 2]| {
+        let button = |id: &str, [label, other]: [&str; 2]| Button::new(id, label).or(other);
+        let buttons = vec![button("a", first), button("b", second)];
+        let field = Field::buttons("row", "Home network", buttons).help("Saved");
+        let groups = vec![Group::new("Networks", vec![field])];
+        let known = Description {
+            protocol: PROTOCOL,
+            pages: vec![Page::new("Network", groups)],
+            ..Description::default()
+        };
+        assert_eq!(known.mistakes(), Vec::<String>::new());
+        let mut app = App::new(Palette::default(), Some("login".into()));
+        send(&mut app, listed());
+        send(&mut app, Message::Described(1, 1, Box::new(Ok(known))));
+        [first[0], second[0], "Home network"].map(|label| {
+            let bounds = interface(&app).find(label).unwrap().bounds();
+            (bounds.center_x().round(), bounds.y, bounds.height)
+        })
+    };
+    let (on, off) = (["Connect", "Disconnect"], ["Disconnect", "Connect"]);
+    let (open, close) = (["Details", "Close"], ["Close", "Details"]);
+    let usual = shown(on, open);
+    assert!(usual[0].0 < usual[1].0);
+    for (first, second) in [(off, open), (on, close), (off, close)] {
+        assert_eq!(shown(first, second), usual);
     }
 }
 

@@ -34,7 +34,7 @@ Name=org.zest.Login
 Exec=/usr/lib/zestlogin/settings
 ```
 
-It can end when it was not called for a time. zestlogin does this after 30 seconds.
+It can end when it was not called for a time. zestlogin does this after 30 seconds. With `serve_until_idle` of the crate it stays while a program that called it is on the bus, so that `Changed` reaches a settings app that is open.
 
 After such a file is installed, D-Bus may need to be told:
 
@@ -98,6 +98,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `admin` | The changes of this group need the password of an administrator. The program asks for it, the settings app only says so |
 | `id` | Name of the setting. Used once in the description |
 | `label`, `help` | Name and explanation. `help` is optional |
+| `named` | Optional, for a field or a group. `true` when its `label` or `title` is a name, such as the one of a device. The settings app does not translate it |
 | `value` | The value that is set now |
 | `usual` | The value without a setting |
 
@@ -118,6 +119,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `file` | Full path | Optional `endings` such as `["png", "jpg"]`. Optional `picture`, the path of a picture that shows the present file |
 | `monitors` | Rows of monitor names, `[["DP-2", "DP-3"], ["DP-1"]]` | `monitors`, a list of `{"name", "label", "width", "height"}`. `label` is optional |
 | `action` | None | `button`, the label of the button. It calls `Run` with the `id` |
+| `buttons` | None | `buttons`, a list of `{"id", "label", "other", "disabled"}`. A button calls `Run` with its own `id`. `other` is optional: the label that the button has at another time, such as "Disconnect" for "Connect". The button keeps room for both, so that it does not change its width. `disabled` is optional |
 
 A field with an unknown type is shown without a control. New types can be added without a new protocol number.
 

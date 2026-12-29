@@ -245,6 +245,7 @@ pub struct App {
     fonts: Arc<Fonts>,
     worn: Option<String>,
     wanted: Option<String>,
+    goal: Option<String>,
     turns: u8,
 }
 
@@ -590,8 +591,17 @@ impl App {
         }
     }
 
-    pub fn start(palette: Palette, wanted: Option<String>) -> (Self, Task<Message>) {
-        let app = Self::new(palette, wanted);
+    pub fn at(mut self, goal: Option<String>) -> Self {
+        self.goal = goal;
+        self
+    }
+
+    pub fn start(
+        palette: Palette,
+        wanted: Option<String>,
+        goal: Option<String>,
+    ) -> (Self, Task<Message>) {
+        let app = Self::new(palette, wanted).at(goal);
         (
             app,
             Task::perform(
@@ -701,6 +711,31 @@ impl App {
             reveal(page_id(), field_id(&hit.id)),
             Task::perform(pause(LIT), move |()| Message::Dim(turn)),
         ])
+    }
+
+    fn reach(&mut self) -> Task<Message> {
+        let Some(goal) = self.goal.take() else {
+            return Task::none();
+        };
+        let inside = format!("{goal}.");
+        let section = self.sections.get_mut(&self.chosen);
+        let found = section.and_then(|section| {
+            let fields = section.open()?.description.fields();
+            let ids: Vec<&str> = fields.map(|(_, field)| field.id.as_str()).collect();
+            let exact = ids.iter().find(|id| **id == goal);
+            let id = exact.or_else(|| ids.iter().find(|id| id.starts_with(&inside)))?;
+            let (id, is_exact) = ((*id).to_owned(), exact.is_some());
+            section.show(&id);
+            Some((id, is_exact))
+        });
+        match found {
+            Some((id, true)) => reveal(page_id(), field_id(&id)),
+            Some(_) => Task::none(),
+            None => {
+                self.mistakes.push(tr!("{} has no settings here", goal));
+                Task::none()
+            }
+        }
     }
 
     fn choose(&mut self, at: usize) -> Task<Message> {
@@ -946,7 +981,9 @@ impl App {
                 if at != self.chosen {
                     return Task::none();
                 }
+                let reach = self.reach();
                 return Task::batch([
+                    reach,
                     self.load_fonts(at),
                     self.load_icons(at),
                     self.thumbnails(at),

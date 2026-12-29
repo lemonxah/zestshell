@@ -53,8 +53,8 @@ pub fn section_name(section: Section) -> &'static str {
         Section::Bluetooth => tr!("Bluetooth devices"),
         Section::Profiles => tr!("Power profiles"),
         Section::Lights => tr!("Brightness of all monitors"),
-        Section::Devices => tr!("Batteries of devices"),
-        Section::Vpn => tr!("Network"),
+        Section::Vpn => "VPN",
+        Section::Wired => tr!("Network"),
     }
 }
 

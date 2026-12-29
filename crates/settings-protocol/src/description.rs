@@ -29,6 +29,8 @@ pub struct Page {
 pub struct Group {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     #[serde(default)]
@@ -41,6 +43,8 @@ pub struct Group {
 pub struct Field {
     pub id: String,
     pub label: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
     #[serde(default)]
@@ -99,6 +103,9 @@ pub enum Kind {
         #[serde(default)]
         disabled: bool,
     },
+    Buttons {
+        buttons: Vec<Button>,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -109,6 +116,16 @@ pub struct Choice {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<PathBuf>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Button {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<String>,
+    #[serde(default)]
+    pub disabled: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -162,7 +179,7 @@ impl Field {
                     placed == known
                 })
             }
-            Kind::Action { .. } | Kind::Unknown => false,
+            Kind::Action { .. } | Kind::Buttons { .. } | Kind::Unknown => false,
         }
     }
 
@@ -178,7 +195,7 @@ impl Field {
     fn mistake(&self) -> Option<String> {
         let id = &self.id;
         match &self.kind {
-            Kind::Action { .. } | Kind::Unknown => return None,
+            Kind::Action { .. } | Kind::Buttons { .. } | Kind::Unknown => return None,
             Kind::Number { min, max, step, .. } if min >= max || *step <= 0.0 => {
                 return Some(format!("{id} has a wrong range"));
             }
@@ -294,12 +311,13 @@ mod tests {
                 {"name": "DP-1", "width": 1920, "height": 1080}, {"name": "DP-2", "width": 1920, "height": 1080}]},
             {"id": "j", "label": "J", "type": "action", "button": "Go"},
             {"id": "k", "label": "K", "type": "hologram", "value": 5, "depth": 2},
+            {"id": "o", "label": "O", "type": "buttons", "buttons": [{"id": "p", "label": "Go"}, {"id": "q", "label": "Stop", "disabled": true}]},
             {"id": "l", "label": "L", "type": "font", "value": "Inter"},
             {"id": "n", "label": "N", "type": "list", "value": ["1"], "add": "Add", "options": [{"value": "1", "label": "One", "picture": "/a.svg"}]},
             {"id": "m", "label": "M", "type": "font", "value": "Fira Code 11", "fixed": true, "sized": true},
         ]))
         .unwrap();
-        assert_eq!(description.fields().count(), 14);
+        assert_eq!(description.fields().count(), 15);
         assert_eq!(description.field("k").unwrap().kind, Kind::Unknown);
         let again = serde_json::to_vec(&description).unwrap();
         assert_eq!(Description::read(&again).unwrap(), description);

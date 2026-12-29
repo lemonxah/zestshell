@@ -33,6 +33,7 @@ uninstall-files:
     rm -f {{ root }}/share/applications/zestshell-settings.desktop
     cd {{ root }}/share/zestshell/settings && rm -f lock.toml shell.toml system.toml wallpaper.toml zestterm.toml
     cd {{ root }}/share/dbus-1/services && rm -f org.zest.System.service org.zest.Term.service org.zest.Wallpaper.service
+    rm -f {{ root }}/lib/udev/rules.d/70-zestshell.rules
     rm -rf {{ root }}/share/doc/zestshell
 
 [doc("Build the Arch package from the files in this folder into target/package")]

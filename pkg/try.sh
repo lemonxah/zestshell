@@ -40,6 +40,7 @@ inside() {
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends "${deb[0]}" >/dev/null 2>&1
         services /usr/share /usr/bin
+        [ -s /usr/lib/udev/rules.d/70-zestshell.rules ]
         starts env
         tried=1
     fi
@@ -48,6 +49,7 @@ inside() {
         KIND=rpm
         dnf install -y -q --setopt=install_weak_deps=False "${rpm[0]}" >/dev/null
         services /usr/share /usr/bin
+        [ -s /usr/lib/udev/rules.d/70-zestshell.rules ]
         starts env
         tried=1
     fi

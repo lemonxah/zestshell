@@ -49,8 +49,8 @@ const SECTIONS: [Section; 9] = [
     Section::Bluetooth,
     Section::Profiles,
     Section::Lights,
-    Section::Devices,
     Section::Vpn,
+    Section::Wired,
 ];
 
 const ACTIONS: [Action; 7] = [
@@ -162,7 +162,7 @@ fn fill_devices(state: &mut State) {
     state.battery = Some(Battery::default());
     state.devices = vec![Charge {
         name: "Mouse".into(),
-        part: 0.5,
+        part: Some(0.5),
         ..Charge::default()
     }];
     state.profiles.active = "balanced".into();
@@ -470,10 +470,12 @@ fn every_control_of_a_connection_dialog_has_a_name() {
     let mut reader = Reader::new();
     let mut state = full("");
     for name in [None, Some("Office".to_owned())] {
-        let title = name
-            .as_ref()
-            .map_or("Hidden network", |_| "Log in to Office");
         for security in [Security::Open, Security::Personal, Security::Enterprise] {
+            let title = match (&name, security) {
+                (None, _) => "Hidden network",
+                (Some(_), Security::Enterprise) => "Log in to Office",
+                (Some(_), _) => "Connect to Office",
+            };
             for method in [Method::Peap, Method::Ttls, Method::Tls] {
                 for is_waiting in [false, true] {
                     let mut form = Form::new(name.clone());
@@ -590,6 +592,29 @@ fn notes_and_the_volume_are_announced() {
 }
 
 #[test]
+fn every_battery_is_in_the_quick_settings() {
+    let mut state = full("");
+    state.devices = ["Headset 7", "Mouse 5"]
+        .map(|name| Charge {
+            name: name.into(),
+            part: Some(0.5),
+            ..Charge::default()
+        })
+        .into();
+    state.section = None;
+    let nodes = Reader::new().popup(&state, Panel::Control);
+    let shown: Vec<String> = nodes
+        .iter()
+        .filter_map(Known::value)
+        .map(Into::into)
+        .collect();
+    assert!(
+        shown.iter().any(|name| name == "Headset 7") && shown.iter().any(|name| name == "Mouse 5"),
+        "{shown:?}"
+    );
+}
+
+#[test]
 fn no_kind_of_panel_is_left_out() {
     let known = |panel: Panel| match panel {
         Panel::Launcher
@@ -611,8 +636,8 @@ fn no_kind_of_panel_is_left_out() {
         | Section::Bluetooth
         | Section::Profiles
         | Section::Lights
-        | Section::Devices
-        | Section::Vpn => SECTIONS.contains(&section),
+        | Section::Vpn
+        | Section::Wired => SECTIONS.contains(&section),
     };
     assert!(SECTIONS.into_iter().all(known));
 }

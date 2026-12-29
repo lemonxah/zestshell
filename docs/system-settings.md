@@ -1,19 +1,51 @@
 # System settings
 
-`zestshell-system` gives the settings app the settings of the computer. D-Bus starts it when the settings app opens and it ends after 40 seconds without use. `zestshell-system describe` prints everything it knows as JSON.
+`zestshell-system` gives the settings app the settings of the computer. D-Bus starts it when the settings app opens and it ends 40 seconds after the settings app was closed, or a little later. `zestshell-system describe` prints everything it knows as JSON.
 
 | Page | Settings | Done by |
 | --- | --- | --- |
 | Displays | Places, resolution, scale, rotation, variable refresh rate, in use | Hyprland |
 | Sound | Outputs, inputs, volume | `pactl` |
-| Network | Wi-Fi | `nmcli` |
-| Bluetooth | On or off, visible, devices | `bluetoothctl` |
+| Wi-Fi | On or off, networks in range, saved networks and their settings | NetworkManager |
+| Network | Network cards, connections for a cable, VPN and their settings | NetworkManager |
+| Bluetooth | On or off, name, visible, search, devices and their settings | BlueZ |
 | Power | Profile | power-profiles-daemon |
 | Keyboard, Mouse, Windows | Layout, speed, focus, gaps, borders, effects | Hyprland |
 | Displays, Shortcuts, Windows, Keyboard, Mouse, Startup, Apps, Colour picker | Everything zestwm offers | zestwm |
 | Appearance | Light or dark, themes, icons, pointer, fonts | `gsettings` |
 | Default apps | Browser, mail and others | `xdg-mime` |
 | Date and time | Time zone, time from the internet | `timedatectl` |
+
+## Wi-Fi and network
+
+`zestshell-system` talks to NetworkManager over D-Bus. The page Wi-Fi is there when the computer has a Wi-Fi card.
+
+The page Network has a section for each network card with its state, addresses, gateway, DNS servers, speed, MAC address and driver, and the saved connections that fit it. Connections of a card that is not there or not ready are below "Other connections", and those of the types `vpn` and `wireguard` below "VPN".
+
+"Settings" shows the settings of a connection:
+
+| Setting | |
+| --- | --- |
+| Name, Connect by itself | |
+| Limited data | Programs can ask NetworkManager for this and load less |
+| Hidden, Band | Wi-Fi only |
+| MAC address | The usual one, the one of the card, a random one each time, or one that stays the same for this connection |
+| MTU | Empty is automatic |
+| Wake this computer over the network | Cable only. With a magic packet |
+| IPv4, IPv6 | How the computer gets its addresses, own addresses with their length such as `192.168.1.20/24`, gateway, DNS servers, whether only these DNS servers are used, whether only the addresses of this network go through it |
+| Forget | Deletes the connection with its password. It is not asked again |
+
+Several addresses or servers are separated by commas or spaces. A change is saved in NetworkManager. If it changes the link, a connection that is on uses it at once. When the card cannot do this, it connects again. A VPN uses the change the next time it connects.
+
+A change of a connection that belongs to all users needs the password of an administrator, depending on the rules of polkit.
+
+A new network with a password or a login is added in the dialog of `zestshell`, which has to run for it. An open network is connected at once, and is not saved when this fails. VPN connections are added with `nm-connection-editor` when it is installed, or with `nmcli`.
+
+## Bluetooth
+
+`zestshell-system` talks to BlueZ over D-Bus. "Search" looks for devices for 90 seconds, or until "Stop". "Pair" pairs a device, trusts it and connects it. A device that needs a code asks for it in the dialog of `zestshell`.
+
+"Settings" of a paired device has its name on this computer, whether it is trusted, blocked and may wake the computer, its address and services, and "Forget". With several Bluetooth adapters, each has its own section.
 
 ## Window manager
 
@@ -85,7 +117,9 @@ The tree is made only while a reader is active, see [Keyboard and screen readers
 
 ## Limits
 
-- Joining Wi-Fi networks and connecting Bluetooth devices is in the quick settings of `zestshell`
+- The password or login of a saved Wi-Fi network cannot be changed. Forget the network and enter it again
+- The settings of a VPN itself, such as its server and keys, are not shown. `nm-connection-editor` and `nmcli` can change them
+- Static routes, bridges, bonds and VLANs are not shown. Static routes stay as they are when other settings change
 - Settings of the whole computer, such as the time zone, need a polkit agent. `zestshell` is one, see [Administrator passwords](shell.md#administrator-passwords)
 - A screen reader is not told that a list is open. The library that is used for AT-SPI does not pass this on
 - A screen reader can read a text field but not write to it. Text is typed with the keyboard

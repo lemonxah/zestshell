@@ -2,10 +2,11 @@ use crate::app::{App, LINE, LIST, List, Message, Open, Section, field_id, list_i
 use crate::desk::{self, Towards};
 use crate::fonts;
 use crate::outline::{
-    self, has_reset, is_long, of_field, of_item, of_picker, of_shift, stop, ticked,
+    self, has_reset, is_long, of_button, of_field, of_item, of_picker, of_shift, stop, ticked,
 };
 use crate::palette::{Palette, colour};
 use crate::popup::Popup;
+use crate::room::room_for;
 use crate::signs::{self, sign};
 use crate::style;
 use crate::thumbnail::ICON;
@@ -52,6 +53,20 @@ pub fn soft<'a>(
     palette: Palette,
 ) -> Element<'a, Message> {
     button(text(label).size(14))
+        .padding([6, 14])
+        .style(move |_, status| style::soft(&palette, status))
+        .on_press_maybe(message)
+        .into()
+}
+
+fn with_room<'a>(
+    label: &'a str,
+    other: &'a str,
+    message: Option<Message>,
+    palette: Palette,
+) -> Element<'a, Message> {
+    let label = room_for(text(label).size(14), text(other).size(14));
+    button(label)
         .padding([6, 14])
         .style(move |_, status| style::soft(&palette, status))
         .on_press_maybe(message)
@@ -382,6 +397,15 @@ fn control<'a>(
         Kind::Action { button, disabled } => {
             let run = (!disabled).then(|| Message::Run(id.clone()));
             stop(own("control"), soft(button, run, palette))
+        }
+        Kind::Buttons { buttons } => {
+            let buttons = buttons.iter().map(|button| {
+                let run = (!button.disabled).then(|| Message::Run(button.id.clone()));
+                let other = button.other.as_deref().unwrap_or_default();
+                let shown = with_room(&button.label, other, run, palette);
+                stop(of_button(id, button), shown)
+            });
+            Row::with_children(buttons).spacing(8).into()
         }
         Kind::Monitors { .. } | Kind::List { .. } => space().into(),
         Kind::Unknown => small(tr!("This needs a newer settings app"), &palette).into(),

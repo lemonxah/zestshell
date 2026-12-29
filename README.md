@@ -64,14 +64,14 @@ These programs are used when they are there:
 | --- | --- |
 | `ffmpeg` and `bwrap` | No videos as wallpaper. Without `ffmpeg` no recordings |
 | `pactl` | The volume cannot be changed |
-| NetworkManager, BlueZ | No networks, VPN and Bluetooth in the quick settings |
-| `nmcli`, `bluetoothctl` | No Wi-Fi and Bluetooth in the settings app |
+| NetworkManager, BlueZ | No networks, VPN and Bluetooth in the quick settings and the settings app |
+| `nm-connection-editor` | No button in the settings app that adds a VPN |
 | `cliphist` and `wl-clipboard` | No clipboard history. Without `wl-clipboard` screenshots are not copied |
 | Papirus icons | Folders do not get the colour of the wallpaper |
 | adw-gtk-theme | GTK 3 programs use Adwaita |
 | `curl` | No covers of songs and no calendars that are on the internet |
 | `pw-play` | No sound when a timer ends |
-| UPower | No batteries |
+| UPower | No batteries, except that of an Audeze Maxwell |
 | The kernel module `i2c-dev` | External monitors get a darker picture instead of less light |
 | xdg-desktop-portal | No file chooser in the settings app |
 
@@ -88,6 +88,7 @@ sudo systemctl reload apparmor
 ```
 zestshell-settings                    Open the settings
 zestshell-settings shell              Open the settings of one program
+zestshell-settings system bluetooth   Open the page with this setting
 zestshell-settings --list             List the programs with settings
 zestshell-settings --check shell      Read the settings of a program and report mistakes
 ```
@@ -98,7 +99,7 @@ The app has no settings of its own. Each program describes its settings and appl
 | --- | --- |
 | Shell | Language, fonts for all programs, animations, place and parts of the bar, workspaces, clock and calendars, notifications, colours, night light, idle and sleep, batteries, screenshots, launcher, programs |
 | Wallpaper | Backgrounds, effects |
-| System | Monitors, sound, network, Bluetooth, power, time, windows, keyboard, pointer, default programs |
+| System | Monitors, sound, Wi-Fi, network, Bluetooth, power, time, windows, keyboard, pointer, default programs |
 | [zestterm](https://github.com/lemonxah/zestterm) | Font, theme, window, cursor, status line, sessions, clipboard. Shown when zestterm is installed. See [docs/system-settings.md](docs/system-settings.md#zestterm) |
 | [zestlogin](https://github.com/lemonxah/zestlogin) | Login and lock screen: background, effects, colours, picture, monitors, keyboard, users |
 

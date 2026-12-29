@@ -1,6 +1,9 @@
-use super::bar::{battery_icon, battery_words, profile_icon, profile_name, wifi_icon};
+use super::bar::{
+    battery_icon, battery_words, charge_words, profile_icon, profile_name, wifi_icon,
+};
 use super::words::{choice, section_name, switch};
 use super::{BODY, SMALL, View, button, device_icon, quiet, volume_icon};
+use crate::config::Programs;
 use crate::message::{Message, Panel, Section};
 use crate::services::light::Light;
 use crate::services::sound::{self, Device};
@@ -23,6 +26,7 @@ fn tile(
     message: Message,
     more: Option<Section>,
 ) -> Tile {
+    let opens = matches!(message, Message::Expand(_));
     let look = &state.look;
     let (ink, soft) = if is_on {
         (look.on_accent, look.on_accent.fade(0.75))
@@ -44,10 +48,13 @@ fn tile(
         } else {
             Icon::ChevronRight
         };
-        parts.push(
-            zestshell_ui::centred(icon(sign, 15.0, ink))
-                .width(Length::Px(26.0))
-                .height(Length::Px(30.0))
+        let arrow = zestshell_ui::centred(icon(sign, 15.0, ink))
+            .width(Length::Px(26.0))
+            .height(Length::Px(30.0));
+        parts.push(if opens {
+            arrow
+        } else {
+            arrow
                 .radius(9.0)
                 .hover(if is_on {
                     look.on_accent.fade(0.15)
@@ -56,10 +63,15 @@ fn tile(
                 })
                 .on(Message::Expand(section))
                 .name(section_name(section))
-                .opened(state.section == Some(section)),
-        );
+                .opened(state.section == Some(section))
+        });
     }
-    let tile = switch(row(parts), &message, is_on)
+    let tile = if opens {
+        row(parts).opened(more.is_some_and(|section| state.section == Some(section)))
+    } else {
+        switch(row(parts), &message, is_on)
+    };
+    let tile = tile
         .gap(10.0)
         .edges(0.0, 8.0, 0.0, 13.0)
         .height(Length::Px(52.0))
@@ -100,6 +112,7 @@ fn below(state: &State, section: Section) -> View {
         Section::Wifi => wifi(state),
         Section::Bluetooth => bluetooth(state),
         Section::Vpn => vpns(state),
+        Section::Wired => cables(state),
         Section::Profiles => profiles(state),
         _ => space(),
     };
@@ -128,6 +141,38 @@ fn entry(state: &State, sign: Icon, title: &str, detail: String, is_on: bool) ->
     .wide()
     .radius(10.0)
     .hover(look.raised)
+}
+
+fn power(state: &State, title: &str, is_on: bool, message: Message) -> View {
+    let look = &state.look;
+    let ink = if is_on { look.accent } else { look.text };
+    let words = if is_on { tr!("On") } else { tr!("Off") };
+    let line = row([
+        icon(Icon::Power, 15.0, ink),
+        text(title, BODY, look.text).weight(600).wide(),
+        text(words, SMALL, ink)
+            .room_for([tr!("On"), tr!("Off")])
+            .align(zestshell_ui::Align::End),
+    ]);
+    switch(line, &message, is_on)
+        .gap(10.0)
+        .pad(0.0, 10.0)
+        .height(Length::Px(36.0))
+        .wide()
+        .radius(10.0)
+        .hover(look.raised)
+        .on(message)
+        .name(title)
+}
+
+fn more(state: &State, title: &str, page: &str) -> View {
+    let settings = &state.config.programs.settings;
+    let command = if *settings == Programs::default().settings {
+        format!("{settings} system {page}")
+    } else {
+        settings.clone()
+    };
+    entry(state, Icon::Settings, title, String::new(), false).on(Message::Start(command))
 }
 
 fn level(
@@ -251,31 +296,39 @@ fn batteries(state: &State) -> View {
     let look = &state.look;
     let config = &state.config.batteries;
     let rows = state.devices.iter().map(|device| {
-        let percent = (device.part * 100.0).round();
-        let ink = if percent <= config.critical as f32 {
-            look.danger
-        } else if percent <= config.low as f32 {
-            look.warning
-        } else {
-            look.accent
+        let percent = device.part.map(|part| (part * 100.0).round());
+        let ink = match percent {
+            Some(percent) if percent <= config.critical as f32 => look.danger,
+            Some(percent) if percent <= config.low as f32 => look.warning,
+            _ => look.accent,
         };
-        let detail = if device.is_charging {
-            tr!("{}%, charging", percent)
-        } else {
-            format!("{percent}%")
+        let detail = match percent {
+            Some(percent) if device.is_charging => tr!("{}%, charging", percent),
+            Some(percent) => format!("{percent}%"),
+            None => tr!("Charging").into(),
         };
-        row([
+        let part = device.part.unwrap_or_default();
+        let row = row([
             icon(device_icon(device.kind), 15.0, look.text),
             text(&device.name, BODY, look.text).weight(500).wide(),
             quiet(detail, look)
                 .room_for(["100%, charging"])
                 .align(zestshell_ui::Align::End),
-            zestshell_ui::Node::ring(device.part, 16.0, 2.5, ink, look.track()),
+            zestshell_ui::Node::ring(part, 16.0, 2.5, ink, look.track()),
         ])
         .gap(10.0)
         .pad(0.0, 10.0)
         .height(Length::Px(36.0))
-        .wide()
+        .wide();
+        match &device.open {
+            Some(command) => row
+                .radius(10.0)
+                .hover(look.raised)
+                .on(Message::Start(command.clone()))
+                .key(&device.id)
+                .name(charge_words(device)),
+            None => row,
+        }
     });
     list("batteries", rows.collect(), LONGEST_LIST)
 }
@@ -374,7 +427,9 @@ fn wifi(state: &State) -> View {
         }
     });
     let rows: Vec<View> = rows.collect();
-    let mut parts = Vec::new();
+    let is_on = state.network.wifi_is_on;
+    let turn = Message::Order(Order::Network(network::Order::Wifi(!is_on)));
+    let mut parts = vec![power(state, tr!("Wi-Fi"), is_on, turn)];
     if let Some((name, password)) = &state.password {
         let dots = "•".repeat(password.chars().count());
         parts.push(
@@ -423,22 +478,49 @@ fn wifi(state: &State) -> View {
             false,
         )
     });
+    parts.push(more(state, tr!("Wi-Fi settings"), "wifi"));
     column(parts).gap(4.0).wide()
+}
+
+fn link_words(link: Link) -> &'static str {
+    match link {
+        Link::On => tr!("Connected"),
+        Link::Connecting => tr!("Connecting"),
+        Link::Off => "",
+    }
+}
+
+fn cables(state: &State) -> View {
+    let rows = state.network.cables.iter().map(|cable| {
+        let is_off = cable.link == Link::Off;
+        let order = network::Order::Cable(cable.path.clone(), is_off);
+        let detail = link_words(cable.link).into();
+        entry(state, Icon::EthernetPort, &cable.name, detail, !is_off)
+            .on(Message::Order(Order::Network(order)))
+            .key(&cable.path)
+    });
+    column([
+        list("cables", rows.collect(), LONGEST_LIST),
+        more(state, tr!("Network settings"), "network"),
+    ])
+    .gap(4.0)
+    .wide()
 }
 
 fn vpns(state: &State) -> View {
     let rows = state.network.vpns.iter().map(|vpn| {
-        let detail = match vpn.link {
-            Link::On => tr!("Connected"),
-            Link::Connecting => tr!("Connecting"),
-            Link::Off => "",
-        };
+        let detail = link_words(vpn.link);
         let is_off = vpn.link == Link::Off;
         let order = network::Order::Vpn(vpn.path.clone(), is_off);
         entry(state, Icon::Shield, &vpn.name, detail.into(), !is_off)
             .on(Message::Order(Order::Network(order)))
     });
-    list("vpns", rows.collect(), LONGEST_LIST)
+    column([
+        list("vpns", rows.collect(), LONGEST_LIST),
+        more(state, tr!("Network settings"), "network"),
+    ])
+    .gap(4.0)
+    .wide()
 }
 
 fn vpn_tile(state: &State) -> Option<Tile> {
@@ -450,15 +532,16 @@ fn vpn_tile(state: &State) -> Option<Tile> {
     } else {
         network::Order::Vpn(next.path.clone(), true)
     };
-    Some(tile(
+    let (tile, more) = tile(
         state,
         Icon::Shield,
         "VPN",
         vpn::words(vpns),
         is_on,
-        Message::Order(Order::Network(order)),
+        Message::Expand(Section::Vpn),
         Some(Section::Vpn),
-    ))
+    );
+    Some((tile.on_right(Message::Order(Order::Network(order))), more))
 }
 
 fn bluetooth(state: &State) -> View {
@@ -505,7 +588,10 @@ fn bluetooth(state: &State) -> View {
     } else {
         tr!("Search for devices")
     };
+    let is_on = bluetooth.is_on;
+    let turn = Message::Order(Order::Bluetooth(bluetooth::Order::Power(!is_on)));
     column([
+        power(state, "Bluetooth", is_on, turn),
         if rows.is_empty() {
             quiet(tr!("No devices are known"), look)
         } else {
@@ -514,6 +600,7 @@ fn bluetooth(state: &State) -> View {
         entry(state, Icon::Search, search, String::new(), false).on(Message::Order(
             Order::Bluetooth(bluetooth::Order::Search(!bluetooth.is_searching)),
         )),
+        more(state, tr!("Bluetooth settings"), "bluetooth"),
     ])
     .gap(4.0)
     .wide()
@@ -596,25 +683,28 @@ pub fn control(state: &State, monitor: &str) -> Vec<View> {
             None => tr!("Not connected").into(),
         };
         let toggle = network::Order::Wifi(!network.wifi_is_on);
-        tiles.push(tile(
+        let (tile, more) = tile(
             state,
             Icon::Wifi,
             tr!("Wi-Fi"),
             detail,
             network.wifi_is_on,
-            Message::Order(Order::Network(toggle)),
+            Message::Expand(Section::Wifi),
             Some(Section::Wifi),
-        ));
+        );
+        let turn = Message::Order(Order::Network(toggle));
+        tiles.push((tile.on_right(turn), more));
     }
-    if let Some(wired) = &network.wired {
+    if network.wired.is_some() || !network.cables.is_empty() {
+        let words = || tr!("Not connected").to_owned();
         tiles.push(tile(
             state,
             Icon::EthernetPort,
             tr!("Network"),
-            wired.clone(),
-            true,
-            Message::Nothing,
-            None,
+            network.wired.clone().unwrap_or_else(words),
+            network.wired.is_some(),
+            Message::Expand(Section::Wired),
+            Some(Section::Wired),
         ));
     }
     tiles.extend(vpn_tile(state));
@@ -629,15 +719,18 @@ pub fn control(state: &State, monitor: &str) -> Vec<View> {
                 .map_or_else(String::new, |device| device.name.clone()),
             count => tr!("{} devices", count),
         };
-        tiles.push(tile(
+        let (tile, more) = tile(
             state,
             Icon::Bluetooth,
             "Bluetooth",
             detail,
             blue.is_on,
-            Message::Order(Order::Bluetooth(bluetooth::Order::Power(!blue.is_on))),
+            Message::Expand(Section::Bluetooth),
             Some(Section::Bluetooth),
-        ));
+        );
+        let turn = bluetooth::Order::Power(!blue.is_on);
+        let turn = Message::Order(Order::Bluetooth(turn));
+        tiles.push((tile.on_right(turn), more));
     }
     let on_off = |is_on: bool| if is_on { tr!("On") } else { tr!("Off") }.to_owned();
     tiles.push(tile(
@@ -775,17 +868,8 @@ pub fn control(state: &State, monitor: &str) -> Vec<View> {
             parts.push(apps(state));
         }
     }
-    let lowest = state
-        .devices
-        .iter()
-        .min_by(|one, other| one.part.total_cmp(&other.part));
-    if let Some(lowest) = lowest {
-        let percent = (lowest.part * 100.0).round();
-        let words = tr!("{} has {}% left", lowest.name, percent);
-        parts.push(opener(state, words, Section::Devices));
-        if state.section == Some(Section::Devices) {
-            parts.push(batteries(state));
-        }
+    if !state.devices.is_empty() {
+        parts.push(batteries(state));
     }
     parts
 }
@@ -798,7 +882,7 @@ mod tests {
     use crate::services::bluetooth::Device as Phones;
     use crate::services::network::Point;
     use crate::services::vpn::Vpn;
-    use zestshell_ui::{Board, Canvas, Colour, Fonts, Rect, Size};
+    use zestshell_ui::{Board, Button, Canvas, Colour, Fonts, Rect, Size, Told};
 
     fn state() -> State {
         let (orders, _) = tokio::sync::mpsc::unbounded_channel();
@@ -829,7 +913,7 @@ mod tests {
         state
     }
 
-    fn place(state: &State, message: &Message) -> Option<Rect> {
+    fn drawn(state: &State) -> Board<Message> {
         let mut board = Board::default();
         board.show(
             column(control(state, "A"))
@@ -845,7 +929,22 @@ mod tests {
             &mut Fonts::new("sans-serif"),
             Colour::NONE,
         );
-        board.place_of(message)
+        board
+    }
+
+    fn place(state: &State, message: &Message) -> Option<Rect> {
+        drawn(state).place_of(message)
+    }
+
+    fn right_click(state: &State, on: &Message) -> Option<Message> {
+        let mut board = drawn(state);
+        let place = board.place_of(on)?;
+        board.point(place.x + 12.0, place.y + place.height / 2.0);
+        board.press(Button::Right);
+        match board.release(Button::Right).pop()? {
+            Told::Do(message) => Some(message),
+            _ => None,
+        }
     }
 
     fn network(order: network::Order) -> Message {
@@ -857,7 +956,7 @@ mod tests {
         let mut state = state();
         state.section = Some(Section::Vpn);
         let others = [
-            network(network::Order::Wifi(false)),
+            Message::Expand(Section::Wifi),
             Message::Expand(Section::Vpn),
             Message::Expand(Section::Bluetooth),
             Message::Quiet,
@@ -874,10 +973,65 @@ mod tests {
             assert_eq!(places(&state), before);
             assert_eq!(place(&state, &work(false)), row);
             let off = network(network::Order::VpnsOff);
-            assert!(place(&state, &off).is_some());
+            let tile = Message::Expand(Section::Vpn);
+            assert_eq!(right_click(&state, &tile), Some(off));
         }
         state.network.vpns.clear();
         assert_eq!(place(&state, &Message::Expand(Section::Vpn)), None);
+    }
+
+    #[test]
+    fn the_tiles_of_connections_open_their_list_and_turn_nothing_off() {
+        let mut state = state();
+        state.network.cables = vec![Vpn {
+            path: "/cable".into(),
+            name: "Cable".into(),
+            ..Vpn::default()
+        }];
+        let blue = |order| Message::Order(Order::Bluetooth(order));
+        let turns = [
+            (Section::Wifi, network(network::Order::Wifi(false)), "wifi"),
+            (
+                Section::Bluetooth,
+                blue(bluetooth::Order::Power(false)),
+                "bluetooth",
+            ),
+        ];
+        for (section, turn, page) in turns {
+            state.section = None;
+            let tile = place(&state, &Message::Expand(section));
+            assert!(tile.is_some_and(|tile| tile.width > 100.0), "{tile:?}");
+            assert_eq!(place(&state, &turn), None);
+            assert_eq!(
+                right_click(&state, &Message::Expand(section)),
+                Some(turn.clone())
+            );
+            state.section = Some(section);
+            assert_eq!(place(&state, &Message::Expand(section)), tile);
+            assert!(place(&state, &turn).is_some());
+            let settings = format!("zestshell-settings system {page}");
+            assert!(place(&state, &Message::Start(settings)).is_some());
+        }
+        state.section = Some(Section::Wired);
+        let connect = |is_on| network(network::Order::Cable("/cable".into(), is_on));
+        let row = place(&state, &connect(true));
+        assert!(row.is_some());
+        state.network.cables[0].link = Link::On;
+        assert_eq!(place(&state, &connect(false)), row);
+        state.config.programs.settings = "other-settings".into();
+        assert!(place(&state, &Message::Start("other-settings".into())).is_some());
+    }
+
+    #[test]
+    fn turning_wifi_off_moves_neither_its_switch_nor_its_tile() {
+        let mut state = state();
+        state.section = Some(Section::Wifi);
+        let turn = |is_on| network(network::Order::Wifi(is_on));
+        let before = place(&state, &turn(false));
+        let tile = place(&state, &Message::Expand(Section::Wifi));
+        state.network.wifi_is_on = false;
+        assert_eq!(place(&state, &turn(true)), before);
+        assert_eq!(place(&state, &Message::Expand(Section::Wifi)), tile);
     }
 
     #[test]
@@ -907,5 +1061,37 @@ mod tests {
         assert!(row.is_some());
         state.bluetooth.devices[0].is_busy = true;
         assert_eq!(place(&state, &connect), row);
+    }
+
+    #[test]
+    fn batteries_move_nothing_above_them() {
+        let mut state = state();
+        let app = crate::services::sound::Stream::default();
+        state.sound.apps = vec![app];
+        let others = [
+            Message::Quiet,
+            Message::OutputMute,
+            Message::Expand(Section::Apps),
+        ];
+        let places = |state: &State| others.clone().map(|message| place(state, &message));
+        let before = places(&state);
+        assert!(before.iter().all(Option::is_some), "{before:?}");
+        let open = Message::Start("u2gui".into());
+        assert_eq!(place(&state, &open), None);
+        for part in [Some(1.0), Some(0.09)] {
+            state.devices.push(crate::services::power::Charge {
+                part,
+                ..Default::default()
+            });
+            assert_eq!(places(&state), before);
+        }
+        state.devices[1].open = Some("u2gui".into());
+        let row = place(&state, &open);
+        assert!(row.is_some_and(|row| row.width > 300.0), "{row:?}");
+        for (part, is_charging) in [(Some(1.0), true), (None, true)] {
+            (state.devices[1].part, state.devices[1].is_charging) = (part, is_charging);
+            assert_eq!(place(&state, &open), row);
+            assert_eq!(places(&state), before);
+        }
     }
 }

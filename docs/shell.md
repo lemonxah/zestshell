@@ -103,8 +103,8 @@ These parts can be added. Most of what they do is also in the quick settings.
 | `sound` | Volume | Outputs in the quick settings | Mute | Mixer | Volume |
 | `sound`, microphone | Microphone | Mute | | | Volume |
 | `connections` | Wi-Fi, VPN and Bluetooth | Their list in the quick settings | On or off | | |
-| `battery` | Charge | Batteries in the quick settings | | | |
-| `devices` | The lowest battery of the wireless devices | Batteries in the quick settings | | | |
+| `battery` | Charge | Quick settings | | | |
+| `devices` | The lowest battery of the wireless devices | Quick settings | | | |
 | `profile` | The power profile | Next profile | | | |
 | `focus` | How windows get the focus | Focus by click or by pointer | | | |
 | `theme` | Light or dark | Change it | Wallpaper picker | | |
@@ -174,16 +174,18 @@ icon = "gamepad-2"
 click = "u2gui"
 right-click = "notify-send Controller"
 longest = "100%"
+battery = "8BitDo Ultimate 2"
 ```
 
 - With `every = 30` the command runs every 30 seconds. Without it, the command keeps running and each line that it prints replaces the last one
 - A line is text, or the JSON of a custom module of waybar with `text`, `tooltip`, `class`, `alt` and `percentage`. The classes `critical`, `urgent` and `warning` change the colour. Markup is removed
 - `icon` is the name of an icon in `crates/ui/icons`, an icon of the icon theme, or text. With `percentage`, a ring around the icon shows the value
 - `longest` is the longest text that is expected. The part keeps the width of it and is dimmed while `text` and `alt` are empty. Without `longest`, the part is hidden then
+- `battery` lists the command under this name with the [batteries](#batteries) in the quick settings, while it prints a `percentage` or the class `charging`. A click on it runs `click`. The command then also runs when it is not a part of the bar. The list only has pictures for the icons `mouse`, `keyboard`, `headphones`, `gamepad-2` and `smartphone`
 
 ## Quick settings
 
-`zestshell control` opens them, and so does the part `quick` of the bar. They have the volume of the output, the microphone and each program, the brightness, Wi-Fi, VPN, Bluetooth, batteries, the night light, keep awake, do not disturb, light and dark, the power profile, screenshots, the colour picker, the settings app and the power menu. A tile with an arrow opens a list below its row. A tile is left out when the computer does not have what it controls.
+`zestshell control` opens them, and so does the part `quick` of the bar. They have the volume of the output, the microphone and each program, the brightness, Wi-Fi, Network, VPN, Bluetooth, batteries, the night light, keep awake, do not disturb, light and dark, the power profile, screenshots, the colour picker, the settings app and the power menu. A tile with an arrow opens a list below its row. A tile is left out when the computer does not have what it controls.
 
 ## Calendar and timers
 
@@ -313,7 +315,10 @@ low = 15
 critical = 5
 ```
 
-The quick settings list the batteries that UPower knows, such as those of mice, headsets and controllers. A notification is shown when the battery of the laptop or of a device falls to `low` percent, and a critical one at `critical` percent. `low = 0` turns this off.
+The quick settings list the batteries that UPower knows, such as those of mice, headsets and controllers. The Audeze Maxwell and Maxwell 2 are not known to UPower, so zestshell asks their USB dongle itself. Other devices can be added with [a command](#your-own-parts) that has `battery`. A notification is shown when the battery of the laptop or of a device falls to `low` percent, and a critical one at `critical` percent. `low = 0` turns this off.
+
+- The Maxwell is asked once a minute while it is on. After it is switched on it can take about 20 seconds until it is listed. While it is off it is not listed. The dongle does not tell zestshell whether the headset is charging
+- Normal users can only read the dongle with the udev rule `70-zestshell.rules`. The Arch, Debian and Fedora packages install it into `/usr/lib/udev/rules.d`. With the tarball or the AppImage, copy [the rule](https://github.com/lemonxah/zestshell/blob/main/data/udev/70-zestshell.rules) into `/etc/udev/rules.d`. If the headset is not listed after that, plug the dongle in again
 
 ## Wallpaper and colours
 
@@ -387,7 +392,7 @@ sound = true
 | `zestshell screenshot window` | Copy and save the focused window |
 | `zestshell record start` | Choose a part of the screen and record it |
 | `zestshell record start monitor` | Record the focused monitor |
-| `zestshell record start window` | Record the place of the focused window |
+| `zestshell record start window` | Record the focused window |
 | `zestshell record stop` | End the recording |
 | `zestshell record toggle` | End the recording, or start one if none is running. Takes the same words as `start` |
 
@@ -439,9 +444,10 @@ While the screen is recorded, the bar shows a red dot with the time. A click on 
 - The width and height are even numbers, so an area can lose a line of pixels
 - The pointer is in recordings, but not in screenshots
 - The recording ends early when the size, the scale or the rotation of the monitor changes. The file has the part until then
-- A recording of a window does not follow it when it moves
+- On zestwm, a recording of a window has only that window and follows it when it moves. What is above it is not recorded, and a plain colour is behind transparent parts. It ends early when the window closes or changes its size. On other compositors, the place of the window on the screen is recorded and does not follow it
+- A click on a window while choosing records the window. A dragged area records the place
 
-Screenshots and recordings need a compositor with the protocol `zwlr_screencopy_manager_v1`, such as zestwm or Hyprland. Copying needs `wl-copy` of wl-clipboard, and recordings need `ffmpeg`.
+Screenshots and recordings use the protocol `ext-image-copy-capture-v1`. When the compositor does not have it, they use `wlr-screencopy-unstable-v1`. One of the two is needed. Copying needs `wl-copy` of wl-clipboard, and recordings need `ffmpeg`.
 
 ## Idle and lock
 
@@ -511,13 +517,19 @@ zestshell is the polkit agent of the session. When a program needs the rights of
 
 ## Networks, VPN and Bluetooth
 
-The tiles Wi-Fi, VPN and Bluetooth of the quick settings turn them on and off. The arrow of a tile opens its list. zestshell needs NetworkManager for Wi-Fi and VPN, and BlueZ for Bluetooth.
+The tiles Wi-Fi, Network, VPN and Bluetooth of the quick settings open their list. The first row of the lists of Wi-Fi and Bluetooth turns them on and off, and so does a right click on the tile. The last row opens the page of the settings app, see [Wi-Fi and network](system-settings.md#wi-fi-and-network). If `programs.settings` is not `zestshell-settings`, it starts that program.
+
+zestshell needs NetworkManager for Wi-Fi, Network and VPN, and BlueZ for Bluetooth.
+
+### Network
+
+The tile is there when a cable is connected or NetworkManager has a saved connection for a cable. A click on a row turns this connection on or off.
 
 ### VPN
 
-The tile is there when NetworkManager has a saved connection of the type `vpn` or `wireguard`. Make or import connections with `nmcli` or another program.
+The tile is there when NetworkManager has a saved connection of the type `vpn` or `wireguard`. Make or import connections with `nm-connection-editor` or `nmcli`.
 
-- A click on the tile turns on the VPN that was used last, or turns off all that are on
+- A right click on the tile turns on the VPN that was used last, or turns off all that are on
 - A click on a row of the list turns this one on or off. More than one can be on
 - While a VPN is on, the network icon of the bar has a small shield, and its tip has the name. The shield is grey while it connects
 - Programs with their own service, such as the one of NordVPN, are not in the list
@@ -532,6 +544,8 @@ The tile is there when NetworkManager has a saved connection of the type `vpn` o
 | Password | Enter the password | |
 | Login | Open the form for a login | |
 | Hidden network | Open the form for a network that does not show its name | |
+
+`zestshell join NAME` opens the form for a network, and `zestshell join` the one for a hidden network. The settings app uses it.
 
 The form for a hidden network has the name and the security: none, WPA personal (WPA2 and WPA3), or enterprise (802.1X). An enterprise network needs these:
 
@@ -565,7 +579,7 @@ zestshell is a secret agent of NetworkManager. When a VPN or a Wi-Fi network nee
 - When NetworkManager starts a connection by itself, no dialog opens. A message says that a password is needed
 - The preshared keys of WireGuard peers cannot be entered. They have to be saved in the connection
 - WEP networks and logins with a SIM card cannot be added
-- The settings of a saved login cannot be changed. Forget the network and enter them again
+- The user and password of a saved login cannot be changed. Forget the network and enter them again
 
 ### Bluetooth
 

@@ -1,3 +1,4 @@
+use super::power::{Charge, Kind};
 use super::{Event, Tell};
 use crate::config::{Command, Config};
 use serde::Deserialize;
@@ -10,6 +11,7 @@ use tokio::task::JoinHandle;
 const AGAIN: Duration = Duration::from_secs(15);
 const PATIENCE: Duration = Duration::from_secs(30);
 const LONGEST: usize = 400;
+const ID: &str = "command:";
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Output {
@@ -104,6 +106,38 @@ pub fn read(line: &str) -> Output {
     }
 }
 
+fn kind(icon: Option<&str>) -> Kind {
+    match icon {
+        Some("mouse") => Kind::Mouse,
+        Some("keyboard") => Kind::Keyboard,
+        Some("headphones") => Kind::Headset,
+        Some("gamepad-2") => Kind::Controller,
+        Some("smartphone") => Kind::Phone,
+        _ => Kind::Other,
+    }
+}
+
+pub fn charges(config: &Config, outputs: &BTreeMap<String, Output>) -> Vec<Charge> {
+    let charge = |(name, command): (&String, &Command)| {
+        let title = command.battery.as_ref()?;
+        let output = outputs.get(name)?;
+        let is_charging = output.classes.iter().any(|class| class == "charging");
+        (output.part.is_some() || is_charging).then(|| Charge {
+            id: format!("{ID}{name}"),
+            name: title.clone(),
+            kind: kind(command.icon.as_deref()),
+            part: output.part,
+            is_charging,
+            open: command.click.clone(),
+        })
+    };
+    config.commands.iter().filter_map(charge).collect()
+}
+
+pub fn is_command(id: &str) -> bool {
+    id.starts_with(ID)
+}
+
 fn shell(command: &str) -> tokio::process::Command {
     let mut process = tokio::process::Command::new("sh");
     process
@@ -159,14 +193,14 @@ impl Commands {
 
     pub fn start(&mut self, config: &Config) {
         self.running.retain(|name, (command, task)| {
-            let stays = config.commands.get(name) == Some(command) && config.has_part(name);
+            let stays = config.commands.get(name) == Some(command) && config.uses_command(name);
             if !stays {
                 task.abort();
             }
             stays
         });
         for (name, command) in &config.commands {
-            if !config.has_part(name) || self.running.contains_key(name) {
+            if !config.uses_command(name) || self.running.contains_key(name) {
                 continue;
             }
             let (tell, run) = (self.tell.clone(), command.run.clone());
@@ -199,6 +233,40 @@ mod tests {
             ["a", "b"]
         );
         assert_eq!(read("  plain text\n").text, "plain text");
+    }
+
+    #[test]
+    fn a_command_with_a_battery_is_listed_while_it_tells_one() {
+        let text = "[commands.pad]\nrun = \"a\"\nicon = \"gamepad-2\"\nclick = \"b\"\nbattery = \"Pad\"\n[commands.other]\nrun = \"a\"\n";
+        let config = Config::read(text).unwrap();
+        assert!(config.uses_command("pad") && !config.uses_command("other"));
+        let listed = |line: &str| {
+            let outputs = ["pad", "other"].map(|name| (name.to_owned(), read(line)));
+            charges(&config, &outputs.into())
+        };
+        let pad = Charge {
+            id: "command:pad".into(),
+            name: "Pad".into(),
+            kind: Kind::Controller,
+            part: Some(0.4),
+            is_charging: false,
+            open: Some("b".into()),
+        };
+        assert!(is_command(&pad.id));
+        assert_eq!(
+            listed(r#"{"text":"40%","percentage":40,"class":[]}"#),
+            std::slice::from_ref(&pad)
+        );
+        let cable = Charge {
+            part: None,
+            is_charging: true,
+            ..pad
+        };
+        assert_eq!(
+            listed(r#"{"text":"USB","class":["usb","charging"]}"#),
+            [cable]
+        );
+        assert_eq!(listed(r#"{"text":"","tooltip":"","class":"absent"}"#), []);
     }
 
     #[test]

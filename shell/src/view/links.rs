@@ -297,8 +297,10 @@ pub fn title(state: &State, dialog: Dialog) -> Option<String> {
             let join = &links.form.as_ref()?.join;
             if join.is_hidden {
                 tr!("Hidden network").into()
-            } else {
+            } else if join.security == Security::Enterprise {
                 tr!("Log in to {}", join.name)
+            } else {
+                tr!("Connect to {}", join.name)
             }
         }
         Dialog::Secrets => tr!("Password for {}", links.asked.as_ref()?.name),
@@ -350,7 +352,13 @@ pub fn join(state: &State) -> Option<Vec<View>> {
             look,
         ));
     } else {
-        let words = tr!("This network needs a user and a password or a certificate");
+        let words = match join.security {
+            Security::Open => tr!("This network needs no password"),
+            Security::Personal => tr!("This network needs a password"),
+            Security::Enterprise => {
+                tr!("This network needs a user and a password or a certificate")
+            }
+        };
         parts.push(head(tile(Icon::Wifi, look), &title, words, look));
     }
     match join.security {

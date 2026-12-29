@@ -761,6 +761,8 @@ impl Shell {
                 self.capture(&words)?;
                 return Ok(String::new());
             }
+            ["join"] => Message::Join(None),
+            ["join", name] => Message::Join(Some((*name).to_owned())),
             ["brightness", step @ ("up" | "down")] => {
                 let monitor = state.desktop.focused().ok_or("there is no monitor")?;
                 let steps = if *step == "up" { 1 } else { -1 };

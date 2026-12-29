@@ -1,0 +1,1 @@
+ACTION!="remove", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3329", ATTRS{idProduct}=="4b18|4b19|4b1e|4b28|4b29|4ba9", TAG+="uaccess"

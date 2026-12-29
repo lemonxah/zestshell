@@ -4,6 +4,7 @@ pub mod calendars;
 pub mod camera;
 pub mod commands;
 pub mod find;
+pub mod headset;
 pub mod join;
 pub mod light;
 pub mod media;
@@ -44,6 +45,7 @@ pub enum Event {
     Sound(sound::Sound),
     Battery(Option<power::Battery>),
     Devices(Vec<power::Charge>),
+    Headsets(Vec<power::Charge>),
     Lights(Vec<light::Light>),
     Camera(Vec<String>),
     Events(Vec<crate::events::Event>),
@@ -195,6 +197,7 @@ async fn serve(tell: Tell, mut orders: UnboundedReceiver<Order>, config: Config)
     tokio::task::spawn_local(calendars::run(tell.clone(), sources));
     tokio::task::spawn_local(pads::run(tell.clone()));
     tokio::task::spawn_local(camera::run(tell.clone()));
+    headset::start(tell.clone());
     if let Some(session) = bus("session", Connection::session().await).await {
         tokio::task::spawn_local(notes::run(tell.clone(), session.clone(), note_orders));
         tokio::task::spawn_local(tray::run(tell.clone(), session.clone(), trays));

@@ -1,4 +1,4 @@
-use crate::{Choice, Field, Group, Kind, Monitor, Page};
+use crate::{Button, Choice, Field, Group, Kind, Monitor, Page};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -24,6 +24,26 @@ impl Choice {
     }
 }
 
+impl Button {
+    pub fn new(id: impl Into<String>, label: &str) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            ..Self::default()
+        }
+    }
+
+    pub fn or(mut self, label: &str) -> Self {
+        self.other = Some(label.into());
+        self
+    }
+
+    pub fn only_if(mut self, is_ready: bool) -> Self {
+        self.disabled = !is_ready;
+        self
+    }
+}
+
 impl Group {
     pub fn new(title: &str, fields: Vec<Field>) -> Self {
         Self {
@@ -35,6 +55,11 @@ impl Group {
 
     pub fn note(mut self, note: impl Into<String>) -> Self {
         self.note = Some(note.into());
+        self
+    }
+
+    pub fn named(mut self) -> Self {
+        self.named = true;
         self
     }
 
@@ -71,11 +96,17 @@ impl Field {
         Self {
             id: id.into(),
             label: label.into(),
+            named: false,
             help: None,
             value,
             usual,
             kind,
         }
+    }
+
+    pub fn named(mut self) -> Self {
+        self.named = true;
+        self
     }
 
     pub fn toggle(id: &str, label: &str, value: bool, usual: bool) -> Self {
@@ -187,6 +218,16 @@ impl Field {
             disabled: false,
         };
         Self::new(id, label, Value::Null, Value::Null, kind)
+    }
+
+    pub fn buttons(id: &str, label: &str, buttons: Vec<Button>) -> Self {
+        Self::new(
+            id,
+            label,
+            Value::Null,
+            Value::Null,
+            Kind::Buttons { buttons },
+        )
     }
 
     pub fn only_if(mut self, is_ready: bool) -> Self {

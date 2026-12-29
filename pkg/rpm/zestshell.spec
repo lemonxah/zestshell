@@ -74,3 +74,4 @@ install -Dm644 shell/data/LICENSE LICENSE.unicode
 %{_datadir}/dbus-1/services/org.zest.Term.service
 %{_datadir}/dbus-1/services/org.zest.Wallpaper.service
 %{_datadir}/zestshell
+%{_prefix}/lib/udev/rules.d/70-zestshell.rules

@@ -21,7 +21,7 @@ pub fn is_vpn(kind: &str) -> bool {
     matches!(kind, "vpn" | "wireguard")
 }
 
-pub fn list(saved: &[Saved], active: &[Active]) -> Vec<Vpn> {
+pub fn list(saved: &[Saved], active: &[Active], is_wanted: fn(&str) -> bool) -> Vec<Vpn> {
     let link = |path: &str| {
         let links = active.iter().filter(|active| active.profile == path);
         links
@@ -33,7 +33,7 @@ pub fn list(saved: &[Saved], active: &[Active]) -> Vec<Vpn> {
             .max_by_key(|link| *link as u8)
             .unwrap_or_default()
     };
-    let known = || saved.iter().filter(|saved| is_vpn(&saved.kind));
+    let known = || saved.iter().filter(|saved| is_wanted(&saved.kind));
     let last = known()
         .map(|saved| saved.used)
         .max()
@@ -109,22 +109,22 @@ mod tests {
             profile(3, "vpn", "Work", Some(50)),
             profile(4, "vpn", "Another", None),
         ];
-        let vpns = list(&saved, &[]);
+        let vpns = list(&saved, &[], is_vpn);
         let names: Vec<&str> = vpns.iter().map(|vpn| vpn.name.as_str()).collect();
         assert_eq!(names, ["Another", "home", "Work"]);
         assert!(vpns.iter().all(|vpn| vpn.link == Link::Off));
         assert_eq!(next(&vpns).unwrap().path, "/3");
         assert_eq!(words(&vpns), "Off");
-        let vpns = list(&saved, &[active_at("/3", 1), active_at("/1", 2)]);
+        let vpns = list(&saved, &[active_at("/3", 1), active_at("/1", 2)], is_vpn);
         assert_eq!(words(&vpns), "Connecting");
         assert_eq!(active(&vpns).count(), 1);
-        let vpns = list(&saved, &[active_at("/3", 2)]);
+        let vpns = list(&saved, &[active_at("/3", 2)], is_vpn);
         assert_eq!(words(&vpns), "Work");
-        let vpns = list(&saved, &[active_at("/3", 4), active_at("/3", 2)]);
+        let vpns = list(&saved, &[active_at("/3", 4), active_at("/3", 2)], is_vpn);
         assert_eq!(words(&vpns), "Work");
-        let vpns = list(&saved, &[active_at("/3", 2), active_at("/2", 2)]);
+        let vpns = list(&saved, &[active_at("/3", 2), active_at("/2", 2)], is_vpn);
         assert_eq!(words(&vpns), "2 connected");
-        assert_eq!(words(&list(&saved, &[active_at("/3", 3)])), "Off");
+        assert_eq!(words(&list(&saved, &[active_at("/3", 3)], is_vpn)), "Off");
     }
 
     #[test]
@@ -133,8 +133,8 @@ mod tests {
             profile(1, "vpn", "b", None),
             profile(2, "vpn", "a", Some(0)),
         ];
-        assert_eq!(next(&list(&saved, &[])).unwrap().name, "a");
-        assert_eq!(next(&list(&saved[..0], &[])), None);
+        assert_eq!(next(&list(&saved, &[], is_vpn)).unwrap().name, "a");
+        assert_eq!(next(&list(&saved[..0], &[], is_vpn)), None);
         let unnamed = Settings::from([("connection".to_owned(), HashMap::new())]);
         let path = OwnedObjectPath::try_from("/9").unwrap();
         assert!(super::super::network::saved(path, &unnamed).is_none());

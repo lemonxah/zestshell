@@ -466,7 +466,7 @@ impl<'a> Strip<'a> {
             .across(self.padded(self.line(parts, 6.0), 7.0))
             .radius(10.0)
             .hover(look.raised)
-            .on(Message::Control(Section::Outputs))
+            .on(Message::Control(Some(Section::Outputs)))
             .on_right(Message::OutputMute)
             .on_middle(Message::Start(state.config.programs.sound.clone()))
             .on_wheel(Message::OutputStep(1), Message::OutputStep(-1))
@@ -504,19 +504,19 @@ impl<'a> Strip<'a> {
             let sign = guarded(state, icon(sign, SIGN, ink), |ink| ink);
             let part = self.part(sign, SLOT).tip(tip).name(tr!("Network"));
             parts.push(if network.has_wifi {
-                part.on(Message::Control(Section::Wifi))
+                part.on(Message::Control(Some(Section::Wifi)))
                     .on_right(Message::Order(Order::Network(network::Order::Wifi(
                         !network.wifi_is_on,
                     ))))
             } else {
-                part.on(Message::Control(Section::Vpn))
+                part.on(Message::Control(Some(Section::Vpn)))
             });
         }
         if bluetooth.is_there {
             let (sign, ink, tip) = bluetooth_state(state);
             parts.push(
                 self.button(sign, ink)
-                    .on(Message::Control(Section::Bluetooth))
+                    .on(Message::Control(Some(Section::Bluetooth)))
                     .on_right(Message::Order(Order::Bluetooth(bluetooth::Order::Power(
                         !bluetooth.is_on,
                     ))))
@@ -539,7 +539,7 @@ impl<'a> Strip<'a> {
             self.across(self.padded(self.line(parts, 6.0), 7.0))
                 .radius(10.0)
                 .hover(state.look.raised)
-                .on(Message::Control(Section::Devices))
+                .on(Message::Control(None))
                 .tip(battery_words(battery))
                 .name(tr!("Battery, {}%", (battery.part * 100.0).round())),
         )
@@ -547,30 +547,30 @@ impl<'a> Strip<'a> {
 
     fn devices(&self) -> View {
         let (state, look) = (self.state, &self.state.look);
-        let lowest = state
-            .devices
-            .iter()
-            .min_by(|one, other| one.part.total_cmp(&other.part));
-        let Some(lowest) = lowest else {
+        let levels = state.devices.iter();
+        let lowest = levels
+            .filter_map(|device| Some((device, device.part?)))
+            .min_by(|one, other| one.1.total_cmp(&other.1));
+        let Some((lowest, level)) = lowest else {
             return self
                 .button(Icon::Mouse, look.muted.fade(0.5))
                 .tip(tr!("No device tells its battery level"));
         };
         let config = &state.config.batteries;
         let part = |percent: u32| percent as f32 / 100.0;
-        let ink = if lowest.part <= part(config.critical) {
+        let ink = if level <= part(config.critical) {
             look.danger
-        } else if lowest.part <= part(config.low) {
+        } else if level <= part(config.low) {
             look.warning
         } else {
             look.accent
         };
         let tips: Vec<String> = state.devices.iter().map(charge_words).collect();
         self.part(
-            self.gauge(super::device_icon(lowest.kind), lowest.part, ink),
+            self.gauge(super::device_icon(lowest.kind), level, ink),
             SLOT,
         )
-        .on(Message::Control(Section::Devices))
+        .on(Message::Control(None))
         .tip(tips.join("\n"))
         .name(tr!("Batteries of devices"))
     }
@@ -1068,8 +1068,11 @@ fn bluetooth_state(state: &State) -> (Icon, Colour, String) {
     }
 }
 
-fn charge_words(device: &crate::services::power::Charge) -> String {
-    let percent = (device.part * 100.0).round();
+pub fn charge_words(device: &crate::services::power::Charge) -> String {
+    let Some(part) = device.part else {
+        return format!("{}: {}", device.name, tr!("Charging"));
+    };
+    let percent = (part * 100.0).round();
     if device.is_charging {
         tr!("{}: {}%, charging", device.name, percent)
     } else {
@@ -1281,8 +1284,8 @@ mod tests {
             Message::Appearance,
             Message::Profile,
             Message::Toggle(Panel::Control),
-            Message::Control(Section::Outputs),
-            Message::Control(Section::Devices),
+            Message::Control(Some(Section::Outputs)),
+            Message::Control(None),
             Message::InputMute,
             Message::Start("b".into()),
             Message::Toggle(Panel::Calendar),
@@ -1413,7 +1416,7 @@ mod tests {
             ("a camera", |state| state.cameras = vec!["obs".into()]),
             ("a low mouse", |state| {
                 state.devices = vec![crate::services::power::Charge {
-                    part: 0.04,
+                    part: Some(0.04),
                     ..Default::default()
                 }];
             }),

@@ -88,6 +88,7 @@ fn window(window: &Value, monitors: &Value) -> Value {
         "xwayland": window["x11"],
         "focusHistoryID": number("recent"),
         "aside": window["aside"] == true,
+        "identifier": window["identifier"],
     })
 }
 
@@ -324,6 +325,7 @@ mod tests {
         let windows = json!([{
             "id": 26, "class": "zestterm", "title": "one", "monitor": "DP-3", "workspace": 1,
             "x": 1920, "y": 0, "width": 800, "height": 600, "fullscreen": true, "pid": null,
+            "identifier": "a1",
         }]);
         let told = window(&windows[0], &monitors);
         assert_eq!(told["address"], "0x1a");
@@ -331,6 +333,7 @@ mod tests {
         assert_eq!(told["workspace"], json!({"id": 1, "name": "1"}));
         assert_eq!(told["fullscreen"], 2);
         assert_eq!(told["pid"], -1);
+        assert_eq!(told["identifier"], "a1");
         let known = json!({"id": 1, "monitor": "DP-3", "windows": 1, "last": 26});
         let known = workspace(&known, &windows);
         assert_eq!(known["lastwindow"], "0x1a");

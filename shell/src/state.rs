@@ -12,8 +12,10 @@ use crate::notes::Notes;
 use crate::papers::{self, Papers};
 use crate::secret::Secret;
 use crate::services::bluetooth::Bluetooth;
-use crate::services::commands::Output;
+use crate::services::commands::{self, Output};
 use crate::services::find;
+use crate::services::headset;
+use crate::services::join::Security;
 use crate::services::light::{self, Light, Way};
 use crate::services::media::Player;
 use crate::services::network::{self, Network};
@@ -329,6 +331,7 @@ impl State {
         self.use_icons();
         self.load_pinned();
         self.load_desktop(Keep::Screens);
+        self.use_command_batteries();
         self.order(Order::Commands(Box::new(self.config.clone())));
     }
 
@@ -634,7 +637,16 @@ impl State {
         self.say(id, icon, title, tr!("The battery is low").into(), urgency);
     }
 
-    fn use_devices(&mut self, devices: Vec<Charge>) {
+    fn use_command_batteries(&mut self) {
+        let charges = commands::charges(&self.config, &self.outputs);
+        self.use_devices(commands::is_command, charges);
+    }
+
+    fn use_devices(&mut self, are_told: impl Fn(&str) -> bool, mut devices: Vec<Charge>) {
+        let others = self.devices.iter().filter(|device| !are_told(&device.id));
+        devices.extend(others.cloned());
+        let place = |id: &str| self.devices.iter().position(|known| known.id == id);
+        devices.sort_by_key(|device| place(&device.id).unwrap_or(usize::MAX));
         for device in &devices {
             let icon = match device.kind {
                 Kind::Mouse => "mouse",
@@ -648,7 +660,7 @@ impl State {
                 &device.id,
                 &device.name,
                 icon,
-                device.part,
+                device.part.unwrap_or(1.0),
                 device.is_charging,
             );
         }
@@ -901,7 +913,8 @@ impl State {
                 }
                 self.battery = battery;
             }
-            Event::Devices(devices) => self.use_devices(devices),
+            Event::Devices(devices) => self.use_devices(|id| id.starts_with('/'), devices),
+            Event::Headsets(headsets) => self.use_devices(headset::is_headset, headsets),
             Event::Lights(lights) => self.use_lights(lights),
             Event::Camera(programs) => self.cameras = programs,
             Event::Awake(programs) => self.awake_programs = programs,
@@ -968,6 +981,7 @@ impl State {
             }
             Event::Command(name, output) => {
                 self.outputs.insert(name, output);
+                self.use_command_batteries();
             }
             Event::Login(login) => self.use_login(login.map(|login| *login)),
             Event::Lock => self.end(Session::Lock),
@@ -1057,7 +1071,7 @@ impl State {
                 }
             }
             Message::Control(section) => {
-                let is_same = self.section == Some(section);
+                let is_same = self.section == section;
                 if self.is_open(Panel::Control) && is_same {
                     self.close();
                 } else {
@@ -1065,7 +1079,9 @@ impl State {
                         self.open(Panel::Control, monitor.map(str::to_owned), x);
                     }
                     self.section = None;
-                    self.handle(Message::Expand(section), monitor, x);
+                    if let Some(section) = section {
+                        self.handle(Message::Expand(section), monitor, x);
+                    }
                 }
             }
             Message::ShowTimers => {
@@ -1180,7 +1196,16 @@ impl State {
             Message::Join(name) => {
                 self.close();
                 self.tip = None;
-                self.links.form = Some(Form::new(name));
+                let is_known = |point: &&network::Point| Some(&point.name) == name.as_ref();
+                let point = self.network.points.iter().find(is_known);
+                let security = match point {
+                    Some(point) if point.needs_login => Security::Enterprise,
+                    Some(point) if !point.is_secure => Security::Open,
+                    _ => Security::Personal,
+                };
+                let is_hidden = name.is_none();
+                let form = Form::new(name);
+                self.links.form = Some(if is_hidden { form } else { form.with(security) });
             }
             Message::Link(step) => self.links.take(step),
             Message::Month(step) => {
@@ -1668,6 +1693,95 @@ pub fn edit(line: &mut String, key: Keysym, text: Option<&str>, held: Held) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_form_fits_the_network_that_is_joined() {
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let point = |name: &str, is_secure, needs_login| network::Point {
+            name: name.into(),
+            is_secure,
+            needs_login,
+            ..network::Point::default()
+        };
+        state.network.points = vec![
+            point("Office", true, true),
+            point("Home", true, false),
+            point("Cafe", false, false),
+        ];
+        for (name, security) in [
+            ("Office", Security::Enterprise),
+            ("Home", Security::Personal),
+            ("Cafe", Security::Open),
+            ("Elsewhere", Security::Personal),
+        ] {
+            state.handle(Message::Join(Some(name.into())), Some("DP-1"), None);
+            let join = &state.links.form.as_ref().unwrap().join;
+            assert_eq!((join.security, join.is_hidden), (security, false), "{name}");
+        }
+        state.handle(Message::Join(None), Some("DP-1"), None);
+        assert!(state.links.form.as_ref().unwrap().join.is_hidden);
+    }
+
+    #[test]
+    fn a_battery_of_the_bar_opens_and_closes_the_quick_settings() {
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        state.handle(Message::Control(None), Some("A"), None);
+        assert!(state.is_open(Panel::Control) && state.section.is_none());
+        state.handle(Message::Control(Some(Section::Vpn)), Some("A"), None);
+        assert_eq!(state.section, Some(Section::Vpn));
+        state.handle(Message::Control(None), Some("A"), None);
+        assert!(state.is_open(Panel::Control) && state.section.is_none());
+        state.handle(Message::Control(None), Some("A"), None);
+        assert!(!state.is_open(Panel::Control));
+    }
+
+    #[test]
+    fn batteries_of_headsets_are_listed_with_the_others() {
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let charge = |id: &str, name: &str| Charge {
+            id: id.into(),
+            name: name.into(),
+            part: Some(0.5),
+            ..Charge::default()
+        };
+        let names = |state: &State| -> Vec<String> {
+            state
+                .devices
+                .iter()
+                .map(|device| device.name.clone())
+                .collect()
+        };
+        state.hear(Event::Devices(vec![charge("/upower/1", "Mouse")]));
+        state.hear(Event::Headsets(vec![charge(
+            "headset:/dev/hidraw4",
+            "Audeze",
+        )]));
+        assert_eq!(names(&state), ["Mouse", "Audeze"]);
+        state.hear(Event::Devices(vec![charge("/upower/2", "Keyboard")]));
+        assert_eq!(names(&state), ["Audeze", "Keyboard"]);
+        let both = vec![
+            charge("/upower/1", "Another"),
+            charge("/upower/2", "Keyboard"),
+        ];
+        state.hear(Event::Devices(both));
+        assert_eq!(names(&state), ["Audeze", "Keyboard", "Another"]);
+        state.hear(Event::Devices(vec![charge("/upower/2", "Keyboard")]));
+        state.hear(Event::Headsets(Vec::new()));
+        assert_eq!(names(&state), ["Keyboard"]);
+        let text = "[commands.pad]\nrun = \"a\"\nbattery = \"Pad\"\n";
+        state.use_config(Config::read(text).unwrap());
+        let output = commands::read(r#"{"text":"40%","percentage":40}"#);
+        state.hear(Event::Command("pad".into(), output.clone()));
+        assert_eq!(names(&state), ["Keyboard", "Pad"]);
+        state.hear(Event::Command("pad".into(), Output::default()));
+        assert_eq!(names(&state), ["Keyboard"]);
+        state.hear(Event::Command("pad".into(), output));
+        state.use_config(Config::default());
+        assert_eq!(names(&state), ["Keyboard"]);
+    }
 
     #[test]
     fn a_capture_waits_until_the_popup_is_gone() {

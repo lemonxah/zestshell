@@ -32,6 +32,7 @@ pub struct Running {
 pub struct Job {
     pub monitor: String,
     pub area: Option<Area>,
+    pub window: Option<String>,
     pub sound: bool,
 }
 
@@ -89,6 +90,9 @@ impl Job {
         if let Some(area) = self.area {
             words.extend(["--area".to_owned(), area.to_string()]);
         }
+        if let Some(window) = &self.window {
+            words.extend(["--window".to_owned(), window.clone()]);
+        }
         words.extend(self.sound.then(|| "--sound".to_owned()));
         words
     }
@@ -104,6 +108,7 @@ impl Job {
                     let area = Area::read(value()?);
                     job.area = Some(area.ok_or("--area needs X,Y,WIDTH,HEIGHT")?);
                 }
+                "--window" => job.window = Some((*value()?).to_owned()),
                 "--sound" => job.sound = true,
                 _ => return Err(format!("{word} is not known")),
             }
@@ -121,16 +126,18 @@ impl Job {
             .find(|monitor| monitor.focused)
             .or(monitors.first())
             .ok_or("there is no monitor")?;
-        let area = if what == What::Window {
+        let (area, window) = if what == What::Window {
             let ratio = monitor.scale.max(0.1);
             let window = focused_window(monitor, monitor.size(), ratio);
-            Some(window.ok_or("no window has the focus")?)
+            let window = window.ok_or("no window has the focus")?;
+            (Some(window.area), window.identifier)
         } else {
-            None
+            (None, None)
         };
         Ok(Self {
             monitor: monitor.name.clone(),
             area,
+            window,
             sound,
         })
     }
@@ -430,16 +437,22 @@ fn even(area: Area) -> Area {
     }
 }
 
+pub fn part_of_whole(area: Option<Area>, room: (i32, i32)) -> Part {
+    let whole = Area::new(0, 0, room.0, room.1);
+    let area = area.and_then(|area| area.inside(room));
+    Part {
+        region: None,
+        crop: even(area.unwrap_or(whole)),
+    }
+}
+
 pub fn part(area: Option<Area>, room: (i32, i32), logical: (i32, i32)) -> Part {
     let whole = Area::new(0, 0, room.0, room.1);
     let Some(area) = area
         .and_then(|area| area.inside(room))
         .filter(|area| *area != whole)
     else {
-        return Part {
-            region: None,
-            crop: even(whole),
-        };
+        return part_of_whole(None, room);
     };
     let ratio = |pixels: i32, points: i32| pixels as f32 / points.max(1) as f32;
     let (across, up) = (ratio(room.0, logical.0), ratio(room.1, logical.1));
@@ -593,6 +606,9 @@ mod tests {
         };
         assert_eq!(area(Area::new(0, 0, 9999, 9999)), whole);
         assert_eq!(part(None, (1367, 769), (1367, 769)).crop.width, 1366);
+        let cut = part_of_whole(Some(Area::new(101, 103, 201, 200)), (2560, 1440));
+        assert_eq!(cut.region, None);
+        assert_eq!(cut.crop, Area::new(101, 103, 200, 200));
         let cut = fitted(Area::new(4, 0, 200, 200), (201, 150));
         assert_eq!(cut, Area::new(1, 0, 200, 150));
     }
@@ -607,6 +623,7 @@ mod tests {
             Job {
                 monitor: "HDMI-A-1".into(),
                 area: Some(Area::new(1, 2, 30, 40)),
+                window: Some("a1".into()),
                 sound: true,
             },
         ] {

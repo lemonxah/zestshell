@@ -40,6 +40,19 @@ fn tens(part: &[u8]) -> [u8; 3] {
 }
 
 impl Shape {
+    pub fn packed(format: Format, width: u32, height: u32) -> Option<Self> {
+        let (depth, _) = read(format)?;
+        let shape = Self {
+            format,
+            width,
+            height,
+            stride: width
+                .checked_mul(depth as u32)?
+                .checked_next_multiple_of(4)?,
+        };
+        shape.is_known().then_some(shape)
+    }
+
     pub fn is_known(&self) -> bool {
         read(self.format).is_some_and(|(depth, _)| {
             self.width > 0 && self.height > 0 && self.stride as usize >= self.width as usize * depth

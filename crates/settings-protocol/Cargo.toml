@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 client = ["dep:tokio", "dep:zbus", "zbus/proxy"]
-service = ["dep:tokio", "dep:zbus", "zbus/service"]
+service = ["dep:tokio", "dep:zbus", "zbus/proxy", "zbus/service"]
 
 [dependencies]
 serde.workspace = true

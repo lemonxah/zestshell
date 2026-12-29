@@ -10,9 +10,10 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 TREE="$WORK/$NAME"
 
-mkdir -p "$TREE/share" "$OUT"
+mkdir -p "$TREE/share" "$TREE/lib" "$OUT"
 cp -a "$STAGED/bin" "$TREE/bin"
 cp -a "$STAGED/share/applications" "$STAGED/share/dbus-1" "$STAGED/share/zestshell" "$TREE/share/"
+cp -a "$STAGED/lib/udev" "$TREE/lib/"
 install -m755 pkg/tarball/install.sh "$TREE/install.sh"
 install -m644 LICENSE README.md "$TREE/"
 install -m644 crates/ui/icons/LICENSE "$TREE/LICENSE.lucide"

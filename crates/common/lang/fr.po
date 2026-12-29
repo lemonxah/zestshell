@@ -81,11 +81,20 @@ msgstr "Une police changée ensuite dans un programme reste jusqu'à ce que la p
 msgid "A little too far and back"
 msgstr "Un peu trop loin, puis retour"
 
+msgid "A network that does not show its name."
+msgstr "Un réseau qui ne montre pas son nom."
+
 msgid "A picture, a GIF or a video."
 msgstr "Une image, un GIF ou une vidéo."
 
 msgid "A right click forgets it"
 msgstr "Un clic droit l'oublie"
+
+msgid "A switch or a key of this computer has turned it off."
+msgstr "Un interrupteur ou une touche de cet ordinateur l’a désactivé."
+
+msgid "A switch, a key or a program has blocked it."
+msgstr "Un interrupteur, une touche ou un programme l’a bloqué."
 
 msgid "A tab with a name is always shown."
 msgstr "Un onglet avec un nom est toujours affiché."
@@ -102,6 +111,9 @@ msgstr "Accélération"
 msgid "Add"
 msgstr "Ajouter"
 
+msgid "Add a VPN and more"
+msgstr "Ajouter un VPN et plus"
+
 msgid "Add a part"
 msgstr "Ajouter un élément"
 
@@ -116,6 +128,12 @@ msgstr "Ajouter une variable"
 
 msgid "Add an app"
 msgstr "Ajouter un programme"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "Addresses"
+msgstr "Adresses"
 
 msgid "Addresses, VPN and more"
 msgstr "Adresses, VPN et plus"
@@ -150,6 +168,9 @@ msgstr "Toujours à la même vitesse"
 msgid "Amount"
 msgstr "Quantité"
 
+msgid "An own one for this connection"
+msgstr "Une propre à cette connexion"
+
 msgid "Angle"
 msgstr "Angle"
 
@@ -158,6 +179,12 @@ msgstr "Animations"
 
 msgid "Anonymous identity"
 msgstr "Identité anonyme"
+
+msgid "Another connection to a network in range"
+msgstr "Une autre connexion à un réseau à portée"
+
+msgid "Another one each time"
+msgstr "Une autre à chaque fois"
 
 msgid "Another program has changes or a mistake"
 msgstr "Un autre programme a des modifications ou une erreur"
@@ -210,6 +237,15 @@ msgstr "août"
 msgid "August"
 msgstr "août"
 
+msgid "Automatic"
+msgstr "Automatique"
+
+msgid "Automatic (DHCP)"
+msgstr "Automatique (DHCP)"
+
+msgid "Automatic, only DHCP"
+msgstr "Automatique, seulement DHCP"
+
 msgid "Back"
 msgstr "Retour"
 
@@ -221,6 +257,9 @@ msgstr "Équilibré"
 
 msgid "Bamboo leaves"
 msgstr "Feuilles de bambou"
+
+msgid "Band"
+msgstr "Bande"
 
 msgid "Bar"
 msgstr "Barre"
@@ -249,6 +288,9 @@ msgstr "Clignotement"
 msgid "Block"
 msgstr "Bloc"
 
+msgid "Blocked"
+msgstr "Bloqué"
+
 msgid "Blossoms"
 msgstr "Fleurs"
 
@@ -257,6 +299,9 @@ msgstr "Appareils Bluetooth"
 
 msgid "Bluetooth is off"
 msgstr "Le Bluetooth est coupé"
+
+msgid "Bluetooth settings"
+msgstr "Paramètres Bluetooth"
 
 msgid "Blur"
 msgstr "Flou"
@@ -314,6 +359,9 @@ msgstr "Selon sa forme"
 
 msgid "By the device"
 msgstr "Selon l'appareil"
+
+msgid "Cable"
+msgstr "Câble"
 
 msgid "Calendar"
 msgstr "Calendrier"
@@ -474,14 +522,26 @@ msgstr "Nom de l'ordinateur"
 msgid "Connect"
 msgstr "Connecter"
 
+msgid "Connect by itself"
+msgstr "Se connecter automatiquement"
+
+msgid "Connect to {}"
+msgstr "Se connecter à {}"
+
 msgid "Connected"
 msgstr "Connecté"
 
 msgid "Connecting"
 msgstr "Connexion"
 
+msgid "Contacts"
+msgstr "Contacts"
+
 msgid "Content of the parts"
 msgstr "Contenu des éléments"
+
+msgid "Controller"
+msgstr "Manette"
 
 msgid "Copied"
 msgstr "Copié"
@@ -500,6 +560,9 @@ msgstr "Critique"
 
 msgid "Cursor"
 msgstr "Curseur"
+
+msgid "DNS servers"
+msgstr "Serveurs DNS"
 
 msgid "Dark"
 msgstr "Sombre"
@@ -540,6 +603,9 @@ msgstr "Assombrir les fenêtres sans focus"
 msgid "Discard"
 msgstr "Abandonner"
 
+msgid "Disconnect"
+msgstr "Déconnecter"
+
 msgid "Disk, memory, temperature and processor"
 msgstr "Disque, mémoire, température et processeur"
 
@@ -570,6 +636,9 @@ msgstr "Bas"
 msgid "Drag the border to change the size"
 msgstr "Tirer la bordure pour changer la taille"
 
+msgid "Driver"
+msgstr "Pilote"
+
 msgid "Each monitor is drawn at its refresh rate, up to this."
 msgstr "Chaque écran est dessiné à sa fréquence, jusqu'à celle-ci."
 
@@ -596,6 +665,9 @@ msgstr "Vide si dans le même fichier"
 
 msgid "Empty if it has none"
 msgstr "Vide si elle n'en a pas"
+
+msgid "Empty is automatic."
+msgstr "Vide est automatique."
 
 msgid "Empty uses $TERMINAL, or zestterm."
 msgstr "Vide utilise $TERMINAL ou zestterm."
@@ -632,6 +704,9 @@ msgstr "Entreprise (802.1X)"
 
 msgid "Events"
 msgstr "Événements"
+
+msgid "Everything else uses another connection."
+msgstr "Tout le reste utilise une autre connexion."
 
 msgid "Fade"
 msgstr "Apparaître"
@@ -744,6 +819,18 @@ msgstr "Police à chasse fixe"
 msgid "Fonts"
 msgstr "Polices"
 
+msgid "For Manual."
+msgstr "Pour « Manuel »."
+
+msgid "For Manual. With the length of the network, such as 192.168.1.20/24"
+msgstr "Pour « Manuel ». Avec la longueur du réseau, comme 192.168.1.20/24"
+
+msgid "For Manual. With the length of the network, such as fd00::20/64"
+msgstr "Pour « Manuel ». Avec la longueur du réseau, comme fd00::20/64"
+
+msgid "For example with a fixed address."
+msgstr "Par exemple avec une adresse fixe."
+
 msgid "For new windows."
 msgstr "Pour les nouvelles fenêtres."
 
@@ -767,6 +854,12 @@ msgstr "Pour l'onglet Fichiers. Séparés par des virgules. Les fichiers cachés
 
 msgid "Forget"
 msgstr "Oublier"
+
+msgid "Forget this connection"
+msgstr "Oublier cette connexion"
+
+msgid "Forget this device"
+msgstr "Oublier cet appareil"
 
 msgid "Format"
 msgstr "Format"
@@ -816,6 +909,9 @@ msgstr "Marges"
 msgid "Gas"
 msgstr "Gaz"
 
+msgid "Gateway"
+msgstr "Passerelle"
+
 msgid "General"
 msgstr "Général"
 
@@ -858,11 +954,20 @@ msgstr "Dégradé"
 msgid "Grow and fade"
 msgstr "Grandir et apparaître"
 
+msgid "Hands-free"
+msgstr "Mains libres"
+
 msgid "Hardware cursor"
 msgstr "Curseur matériel"
 
 msgid "Has changes"
 msgstr "Contient des modifications"
+
+msgid "Headphones"
+msgstr "Casque"
+
+msgid "Headset"
+msgstr "Micro-casque"
 
 msgid "Height"
 msgstr "Hauteur"
@@ -933,11 +1038,32 @@ msgstr "Îlots"
 msgid "It asks for: {}. It is trusted afterwards and does not ask again"
 msgstr "Il demande : {}. Ensuite il est approuvé et ne demande plus"
 
+msgid "It can wake this computer"
+msgstr "Il peut réveiller cet ordinateur"
+
+msgid "It cannot connect."
+msgstr "Il ne peut pas se connecter."
+
+msgid "It has to be paired again."
+msgstr "Il faudra l’associer à nouveau."
+
 msgid "It is already being connected"
 msgstr "Il est déjà en cours de connexion"
 
+msgid "It is deleted with its password."
+msgstr "Elle est supprimée avec son mot de passe."
+
 msgid "It is shown on the device or in its manual. Many devices use 0000 or 1234"
 msgstr "Il est affiché sur l'appareil ou dans son manuel. Beaucoup utilisent 0000 ou 1234"
+
+msgid "It may connect without a question."
+msgstr "Il peut se connecter sans demander."
+
+msgid "It turns off by itself after {} minutes."
+msgstr "Il se désactive de lui-même après {} minutes."
+
+msgid "Its card is not there or not ready."
+msgstr "Sa carte est absente ou n’est pas prête."
 
 msgid "Its wallpaper gives the colours when they come from the main monitor."
 msgstr "Son fond d'écran donne les couleurs quand elles viennent de l'écran principal."
@@ -996,6 +1122,9 @@ msgstr "Touches"
 msgid "Keys such as Ctrl+Z or space. Empty leaves the button to the program, if it knows pen tablets."
 msgstr "Touches comme Ctrl+Z ou space. Vide laisse le bouton au programme, s'il connaît les tablettes graphiques."
 
+msgid "Kind"
+msgstr "Type"
+
 msgid "Kinds"
 msgstr "Types"
 
@@ -1040,6 +1169,9 @@ msgstr "Clair ou sombre"
 
 msgid "Light. A click changes to dark"
 msgstr "Clair. Un clic passe au sombre"
+
+msgid "Limited data"
+msgstr "Données limitées"
 
 msgid "Line"
 msgstr "Ligne"
@@ -1086,6 +1218,9 @@ msgstr "Faible"
 msgid "Lower is warmer."
 msgstr "Plus bas est plus chaud."
 
+msgid "MAC address"
+msgstr "Adresse MAC"
+
 msgid "Magnification"
 msgstr "Agrandissement"
 
@@ -1103,6 +1238,9 @@ msgstr "Rendre une partie illisible"
 
 msgid "Making thumbnails"
 msgstr "Création des miniatures"
+
+msgid "Manual"
+msgstr "Manuel"
 
 msgid "Mar"
 msgstr "mars"
@@ -1194,6 +1332,9 @@ msgstr "Écrans"
 msgid "Monitors with a bar"
 msgstr "Écrans avec une barre"
 
+msgid "More"
+msgstr "Plus"
+
 msgid "More need more of the graphics card."
 msgstr "Plus de passes demandent plus à la carte graphique."
 
@@ -1269,6 +1410,9 @@ msgstr "Nom de la session"
 msgid "Name of the workspace"
 msgstr "Nom de l'espace"
 
+msgid "Name of this computer"
+msgstr "Nom de cet ordinateur"
+
 msgid "Names of panels that get no blur and no animation, separated by commas."
 msgstr "Noms des panneaux sans flou ni animation, séparés par des virgules."
 
@@ -1287,11 +1431,23 @@ msgstr "Réseau"
 msgid "Network and Bluetooth"
 msgstr "Réseau et Bluetooth"
 
+msgid "Network settings"
+msgstr "Paramètres réseau"
+
+msgid "Networks"
+msgstr "Réseaux"
+
 msgid "Networks that do not show their name"
 msgstr "Réseaux qui ne montrent pas leur nom"
 
 msgid "New"
 msgstr "Nouveau"
+
+msgid "New connection for a cable"
+msgstr "Nouvelle connexion par câble"
+
+msgid "New devices"
+msgstr "Nouveaux appareils"
 
 msgid "New display settings"
 msgstr "Nouveaux réglages d'affichage"
@@ -1316,6 +1472,9 @@ msgstr "Non"
 
 msgid "No Bluetooth device is connected"
 msgstr "Aucun appareil Bluetooth n'est connecté"
+
+msgid "No cable"
+msgstr "Pas de câble"
 
 msgid "No changes"
 msgstr "Aucun changement"
@@ -1362,8 +1521,17 @@ msgstr "Incomplet"
 msgid "Not connected"
 msgstr "Non connecté"
 
+msgid "Not in range"
+msgstr "Hors de portée"
+
 msgid "Not longer than the time between blinks."
 msgstr "Pas plus long que le temps entre les clignotements."
+
+msgid "Not managed"
+msgstr "Non géré"
+
+msgid "Not ready"
+msgstr "Pas prêt"
 
 msgid "Not set"
 msgstr "Non défini"
@@ -1449,6 +1617,12 @@ msgstr "Une surface"
 msgid "One window at a time"
 msgstr "Une fenêtre à la fois"
 
+msgid "Only between two computers"
+msgstr "Seulement entre deux ordinateurs"
+
+msgid "Only for the addresses of this network"
+msgstr "Seulement pour les adresses de ce réseau"
+
 msgid "Only in the list"
 msgstr "Seulement dans la liste"
 
@@ -1506,11 +1680,20 @@ msgstr "Ordre des numéros"
 msgid "Other"
 msgstr "Autres"
 
+msgid "Other connections"
+msgstr "Autres connexions"
+
 msgid "Other devices can find this computer"
 msgstr "Les autres appareils peuvent trouver cet ordinateur"
 
+msgid "Other devices can pair with this computer"
+msgstr "Les autres appareils peuvent s’associer à cet ordinateur"
+
 msgid "Output"
 msgstr "Sortie"
+
+msgid "Own addresses"
+msgstr "Adresses personnalisées"
 
 msgid "Own text"
 msgstr "Texte personnel"
@@ -1589,6 +1772,9 @@ msgstr "Stylets et écran tactile"
 
 msgid "Performance"
 msgstr "Performance"
+
+msgid "Phone"
+msgstr "Téléphone"
 
 msgid "Phone book"
 msgstr "Répertoire"
@@ -1692,6 +1878,9 @@ msgstr "Les programmes peuvent écrire dans le presse-papiers"
 msgid "Programs may take all shortcuts"
 msgstr "Les programmes peuvent prendre tous les raccourcis"
 
+msgid "Programs that follow this load less over it."
+msgstr "Les programmes qui en tiennent compte y téléchargent moins."
+
 msgid "Put aside"
 msgstr "Mise de côté"
 
@@ -1736,6 +1925,9 @@ msgstr "Refuser"
 
 msgid "Remind before an event"
 msgstr "Rappel avant un événement"
+
+msgid "Remote control"
+msgstr "Télécommande"
 
 msgid "Remote desktops and virtual machines ask for this while they have the focus. A shortcut on the Shortcuts page takes them back."
 msgstr "Les bureaux à distance et les machines virtuelles le demandent quand ils ont le focus. Un raccourci de la page Raccourcis les reprend."
@@ -1866,11 +2058,17 @@ msgstr "Chercher un réglage"
 msgid "Search for devices"
 msgstr "Chercher des appareils"
 
+msgid "Search for networks again"
+msgstr "Rechercher à nouveau des réseaux"
+
 msgid "Search wallpapers"
 msgstr "Chercher un fond d'écran"
 
 msgid "Searching"
 msgstr "Recherche en cours"
+
+msgid "Searching. The device has to be ready to be paired."
+msgstr "Recherche en cours. L’appareil doit être prêt à être associé."
 
 msgid "Second monitor"
 msgstr "Deuxième écran"
@@ -1895,6 +2093,9 @@ msgstr "septembre"
 
 msgid "Serial port"
 msgstr "Port série"
+
+msgid "Services"
+msgstr "Services"
 
 msgid "Session of a window that is closed"
 msgstr "Session d'une fenêtre fermée"
@@ -1922,6 +2123,9 @@ msgstr "Ombres"
 
 msgid "Shape"
 msgstr "Forme"
+
+msgid "Share the connection of this computer"
+msgstr "Partager la connexion de cet ordinateur"
 
 msgid "Shell"
 msgstr "Shell"
@@ -2025,11 +2229,17 @@ msgstr "Bulles de savon"
 msgid "Sound"
 msgstr "Son"
 
+msgid "Sound output"
+msgstr "Sortie de son"
+
 msgid "Sound outputs"
 msgstr "Sorties audio"
 
 msgid "Sound settings"
 msgstr "Réglages du son"
+
+msgid "Sound source"
+msgstr "Source de son"
 
 msgid "Space around the text"
 msgstr "Marge autour du texte"
@@ -2042,6 +2252,9 @@ msgstr "Marge jusqu'au bord de l'écran"
 
 msgid "Space to the edges of the screen"
 msgstr "Marge jusqu'au bord de l'écran"
+
+msgid "Speaker"
+msgstr "Haut-parleur"
 
 msgid "Speed"
 msgstr "Vitesse"
@@ -2058,8 +2271,14 @@ msgstr "Démarrer l'enregistrement, Entrée"
 msgid "Startup"
 msgstr "Démarrage"
 
+msgid "State"
+msgstr "État"
+
 msgid "Status line"
 msgstr "Ligne d'état"
+
+msgid "Stop"
+msgstr "Arrêter"
 
 msgid "Stop searching"
 msgstr "Arrêter la recherche"
@@ -2145,6 +2364,9 @@ msgstr "Balayer à gauche ou à droite avec ce nombre de doigts sur le pavé tac
 msgid "System"
 msgstr "Système"
 
+msgid "Tablet"
+msgstr "Tablette"
+
 msgid "Tabs"
 msgstr "Onglets"
 
@@ -2226,11 +2448,17 @@ msgstr "Les couleurs du fond d'écran se règlent dans Shell."
 msgid "The compositor gives no picture"
 msgstr "Le compositeur ne donne pas d'image"
 
+msgid "The connection failed"
+msgstr "La connexion a échoué"
+
 msgid "The device asks to be paired with this computer"
 msgstr "L'appareil demande à être associé à cet ordinateur"
 
 msgid "The device does not answer"
 msgstr "L'appareil ne répond pas"
+
+msgid "The device has to be ready to be paired."
+msgstr "L’appareil doit être prêt à être associé."
 
 msgid "The device shows 6 digits"
 msgstr "L'appareil affiche 6 chiffres"
@@ -2304,6 +2532,9 @@ msgstr "Le réseau ne répond pas"
 msgid "The network does not connect"
 msgstr "Le réseau ne se connecte pas"
 
+msgid "The network does not show its name"
+msgstr "Le réseau ne montre pas son nom"
+
 msgid "The network gives no address"
 msgstr "Le réseau ne donne pas d'adresse"
 
@@ -2312,6 +2543,9 @@ msgstr "Le réseau refuse la connexion"
 
 msgid "The network was not found"
 msgstr "Le réseau est introuvable"
+
+msgid "The one of the card"
+msgstr "Celle de la carte"
 
 msgid "The pairing failed. The code may be wrong"
 msgstr "L'association a échoué. Le code est peut-être faux"
@@ -2333,6 +2567,9 @@ msgstr "Le mot de passe a 8 à 63 caractères"
 
 msgid "The password is missing"
 msgstr "Le mot de passe manque"
+
+msgid "The password is missing or not correct"
+msgstr "Le mot de passe manque ou est incorrect"
 
 msgid "The password is not correct"
 msgstr "Le mot de passe est incorrect"
@@ -2454,6 +2691,9 @@ msgstr "Il n'y a pas d'icônes"
 msgid "There is no Wi-Fi device"
 msgstr "Il n'y a pas d'appareil Wi-Fi"
 
+msgid "There is no cable"
+msgstr "Il n’y a pas de câble"
+
 msgid "There is no microphone"
 msgstr "Il n'y a pas de micro"
 
@@ -2490,8 +2730,14 @@ msgstr "Ce mois"
 msgid "This needs a newer settings app"
 msgstr "Nécessite une version plus récente des réglages"
 
+msgid "This network needs a password"
+msgstr "Ce réseau demande un mot de passe"
+
 msgid "This network needs a user and a password or a certificate"
 msgstr "Ce réseau demande un utilisateur et un mot de passe ou un certificat"
+
+msgid "This network needs no password"
+msgstr "Ce réseau ne demande pas de mot de passe"
 
 msgid "Through the ScreenSaver service, as browsers and games do."
 msgstr "Par le service ScreenSaver, comme le font les navigateurs et les jeux."
@@ -2550,6 +2796,9 @@ msgstr "Icône de la zone de notification"
 msgid "Tray icons"
 msgstr "Icônes de la zone de notification"
 
+msgid "Trusted"
+msgstr "De confiance"
+
 msgid "Try again"
 msgstr "Réessayer"
 
@@ -2601,6 +2850,9 @@ msgstr "À l'envers"
 msgid "Use"
 msgstr "Utilisation"
 
+msgid "Use only these DNS servers"
+msgstr "Utiliser seulement ces serveurs DNS"
+
 msgid "Use these fonts in all programs"
 msgstr "Utiliser ces polices dans tous les programmes"
 
@@ -2612,6 +2864,9 @@ msgstr "Utilisateur"
 
 msgid "User name"
 msgstr "Nom d'utilisateur"
+
+msgid "Usual"
+msgstr "Habituelle"
 
 msgid "Value"
 msgstr "Valeur"
@@ -2654,6 +2909,9 @@ msgstr "WPA personnel"
 
 msgid "Waiting for the password"
 msgstr "En attente du mot de passe"
+
+msgid "Wake this computer over the network"
+msgstr "Réveiller cet ordinateur par le réseau"
 
 msgid "Wallpaper"
 msgstr "Fond d'écran"
@@ -2712,6 +2970,9 @@ msgstr "Le Wi-Fi est coupé"
 msgid "Wi-Fi networks"
 msgstr "Réseaux Wi-Fi"
 
+msgid "Wi-Fi settings"
+msgstr "Paramètres Wi-Fi"
+
 msgid "Width"
 msgstr "Largeur"
 
@@ -2745,6 +3006,15 @@ msgstr "Fenêtres qui s'ouvrent et se ferment"
 msgid "Windows under the pointer have the focus"
 msgstr "Les fenêtres sous le pointeur ont le focus"
 
+msgid "With a login"
+msgstr "Avec identifiants"
+
+msgid "With a magic packet."
+msgstr "Avec un paquet magique."
+
+msgid "With a password"
+msgstr "Avec mot de passe"
+
 msgid "Without a command it is hyprshutdown or the exit of Hyprland."
 msgstr "Sans commande, c'est hyprshutdown ou la sortie de Hyprland."
 
@@ -2753,6 +3023,9 @@ msgstr "Sans commande, la shell enregistre avec ffmpeg."
 
 msgid "Without a command, the shell takes it."
 msgstr "Sans commande, la shell la prend."
+
+msgid "Without a password"
+msgstr "Sans mot de passe"
 
 msgid "Without an answer they are undone."
 msgstr "Sans réponse, ils sont annulés."
@@ -2846,9 +3119,6 @@ msgstr "{} h"
 
 msgid "{} has no settings here"
 msgstr "{} n'a pas de réglages ici"
-
-msgid "{} has {}% left"
-msgstr "{} a encore {} %"
 
 msgid "{} is connected"
 msgstr "{} est connecté"

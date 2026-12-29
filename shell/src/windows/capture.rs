@@ -1,12 +1,11 @@
-use zestshell_common::{lang, tr};
 use super::{Heard, Plain, Shell};
-use crate::capture::copy::{Copy, VERSION};
+use crate::capture::copy::{Copier, Copies, Copy, News, Subject};
 use crate::capture::file::{self, Done, Job};
 use crate::capture::marks::{COLOURS, Mark, Tool};
 use crate::capture::record::{self, Running};
 use crate::capture::select::{self, Area, Choice, Grip};
 use crate::capture::still::{DEPTH, Sheet, Stamp, Still};
-use crate::capture::{self, Goal, NO_PROTOCOL, What};
+use crate::capture::{self, Goal, NO_PROTOCOL, What, Window};
 use crate::desktop;
 use crate::look::Look;
 use crate::message::Message;
@@ -15,7 +14,6 @@ use crate::state::Held;
 use crate::view::capture::{self as view, Press, Tools};
 use crate::work;
 use smithay_client_toolkit::compositor::FrameCallbackData;
-use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::reexports::calloop::generic::Generic;
 use smithay_client_toolkit::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay_client_toolkit::reexports::calloop::{Interest, Mode as Trigger, PostAction};
@@ -25,14 +23,8 @@ use smithay_client_toolkit::reexports::client::protocol::wl_shm::Format;
 use smithay_client_toolkit::reexports::client::protocol::wl_surface::WlSurface;
 use smithay_client_toolkit::reexports::client::{Connection, QueueHandle};
 use smithay_client_toolkit::reexports::protocols::wp::viewporter::client::wp_viewport::WpViewport;
-use smithay_client_toolkit::reexports::protocols_wlr::screencopy::v1::client::zwlr_screencopy_frame_v1::{
-    self, ZwlrScreencopyFrameV1,
-};
-use smithay_client_toolkit::reexports::protocols_wlr::screencopy::v1::client::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1;
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
-use smithay_client_toolkit::seat::pointer::{
-    BTN_LEFT, CursorIcon, PointerEvent, PointerEventKind,
-};
+use smithay_client_toolkit::seat::pointer::{BTN_LEFT, CursorIcon, PointerEvent, PointerEventKind};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{
     Anchor, KeyboardInteractivity, Layer, LayerSurface, LayerSurfaceConfigure,
@@ -42,6 +34,7 @@ use smithay_client_toolkit::shm::slot::SlotPool;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zestshell_common::{files, memory, process, time};
+use zestshell_common::{lang, tr};
 use zestshell_ui::{Board, Button, Fonts, Rect, Size, Told};
 
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -54,26 +47,45 @@ const FAST: i32 = 10;
 const HINT: &str = "Click a window or drag an area. Enter takes the marked part, Escape cancels";
 const SHUTTER: &str = "pw-play /usr/share/sounds/freedesktop/stereo/screen-capture.oga";
 
-struct Taken(String);
+impl Copies for Shell {
+    fn copy(&mut self, number: u32) -> Option<(&mut Copy, &Shm)> {
+        let taking = self.captures.taking.as_mut()?;
+        let mut copies = taking
+            .shots
+            .iter_mut()
+            .filter_map(|shot| shot.copy.as_mut());
+        let copy = copies.find(|copy| copy.is(number))?;
+        Some((copy, &self.shm))
+    }
 
-impl Dispatch2<ZwlrScreencopyFrameV1, Shell> for Taken {
-    fn event(
-        &self,
-        shell: &mut Shell,
-        frame: &ZwlrScreencopyFrameV1,
-        event: zwlr_screencopy_frame_v1::Event,
-        _: &Connection,
-        _: &QueueHandle<Shell>,
-    ) {
-        shell.hear_copy(&self.0, frame, event);
+    fn copied(&mut self, number: u32, news: News) {
+        let Some(taking) = &mut self.captures.taking else {
+            return;
+        };
+        let is_it = |shot: &&mut Shot| shot.copy.as_ref().is_some_and(|copy| copy.is(number));
+        let Some(shot) = taking.shots.iter_mut().find(is_it) else {
+            return;
+        };
+        let picture = shot.copy.take().and_then(|mut copy| copy.finish());
+        match news {
+            News::Ready => {
+                shot.still = picture.and_then(|mut picture| {
+                    let shape = picture.memory.shape;
+                    let bytes = picture.memory.bytes();
+                    Still::read(bytes, &shape, picture.turn, picture.is_flipped)
+                });
+            }
+            News::Failed(error) => eprintln!("zestshell: {}: {error}", shot.monitor),
+            News::Gone => eprintln!("zestshell: {}: the monitor is gone", shot.monitor),
+        }
+        self.use_shots(false);
     }
 }
 
 struct Shot {
     monitor: String,
     output: WlOutput,
-    turn: Transform,
-    windows: Vec<Area>,
+    windows: Vec<Window>,
     copy: Option<Copy>,
     still: Option<Still>,
 }
@@ -86,7 +98,7 @@ struct Taking {
 }
 
 pub(super) struct Captures {
-    manager: Option<ZwlrScreencopyManagerV1>,
+    copier: Option<Copier>,
     taking: Option<Taking>,
     count: u32,
     overlay: Option<Overlay>,
@@ -96,7 +108,7 @@ pub(super) struct Captures {
 impl Captures {
     pub(super) fn new(globals: &GlobalList, queue: &QueueHandle<Shell>) -> Self {
         Self {
-            manager: globals.bind(queue, 1..=VERSION, Plain).ok(),
+            copier: Copier::new(globals, queue),
             taking: None,
             count: 0,
             overlay: None,
@@ -114,6 +126,7 @@ struct Pane {
     drawn: Option<Still>,
     marks: Vec<Mark>,
     choice: Choice,
+    windows: Vec<Window>,
     pool: Option<SlotPool>,
     size: (u32, u32),
     board: Board<Press>,
@@ -122,6 +135,13 @@ struct Pane {
     is_configured: bool,
     waits: bool,
     is_dirty: bool,
+}
+
+struct Taken {
+    monitor: String,
+    area: Area,
+    window: Option<String>,
+    still: Still,
 }
 
 struct Overlay {
@@ -599,12 +619,18 @@ impl Overlay {
         None
     }
 
-    fn cut(&mut self) -> Option<(String, Area, Still)> {
+    fn cut(&mut self) -> Option<Taken> {
         let pane = &mut self.panes[self.at];
         let whole = Area::new(0, 0, pane.still.width as i32, pane.still.height as i32);
         let area = pane.choice.accept().unwrap_or(whole);
         let still = pane.drawn.as_ref().unwrap_or(&pane.still).cut(area)?;
-        Some((pane.monitor.clone(), area, still))
+        let window = pane.windows.iter().find(|window| window.area == area);
+        Some(Taken {
+            monitor: pane.monitor.clone(),
+            area,
+            window: window.and_then(|window| window.identifier.clone()),
+            still,
+        })
     }
 }
 
@@ -619,7 +645,7 @@ impl Shell {
                 "this is not possible while the screen is locked or a question is open".into(),
             );
         }
-        let Some(manager) = &self.captures.manager else {
+        let Some(copier) = &self.captures.copier else {
             self.no_picture(NO_PROTOCOL.into());
             return Err(NO_PROTOCOL.into());
         };
@@ -637,21 +663,26 @@ impl Shell {
                 let (room, ratio) = (monitor.size(), monitor.scale.max(0.1));
                 match what {
                     What::Region => windows = capture::windows(monitor, room, ratio),
-                    What::Window => window = capture::focused_window(monitor, room, ratio),
+                    What::Window => {
+                        let focused = capture::focused_window(monitor, room, ratio);
+                        window = focused.map(|window| window.area);
+                    }
                     What::Monitor => {}
                 }
             }
             if let Some(info) = self.outputs.info(&output) {
                 turn = info.transform;
             }
-            let copied = Taken(name.clone());
-            let frame = manager.capture_output(0, &output, &self.queue, copied);
+            let subject = Subject::Monitor {
+                output: output.clone(),
+                turn,
+                region: None,
+            };
             shots.push(Shot {
                 monitor: name,
                 output,
-                turn,
                 windows,
-                copy: Some(Copy::new(frame, None, false)),
+                copy: copier.start(&subject, false, None, false, &self.queue),
                 still: None,
             });
         }
@@ -677,39 +708,6 @@ impl Shell {
             TimeoutAction::Drop
         });
         Ok(())
-    }
-
-    fn hear_copy(
-        &mut self,
-        monitor: &str,
-        frame: &ZwlrScreencopyFrameV1,
-        event: zwlr_screencopy_frame_v1::Event,
-    ) {
-        let Some(taking) = &mut self.captures.taking else {
-            return;
-        };
-        let mut shots = taking.shots.iter_mut();
-        let Some(shot) = shots.find(|shot| shot.monitor == monitor) else {
-            return;
-        };
-        let Some(copy) = shot.copy.as_mut().filter(|copy| copy.is_of(frame)) else {
-            return;
-        };
-        match copy.hear(event, &self.shm) {
-            Ok(false) => return,
-            Ok(true) => {
-                let done = shot.copy.take().and_then(Copy::finish);
-                shot.still = done.and_then(|(mut memory, is_flipped)| {
-                    let shape = memory.shape;
-                    Still::read(memory.bytes(), &shape, shot.turn, is_flipped)
-                });
-            }
-            Err(error) => {
-                eprintln!("zestshell: {monitor}: {error}");
-                shot.copy = None;
-            }
-        }
-        self.use_shots(false);
     }
 
     fn use_shots(&mut self, is_late: bool) {
@@ -762,12 +760,14 @@ impl Shell {
             layer.commit();
             let scale = self.state.desktop.monitor(&shot.monitor);
             let reach = REACH * scale.map_or(1.0, |monitor| monitor.scale);
+            let areas = shot.windows.iter().map(|window| window.area).collect();
             Some(Pane {
                 monitor: shot.monitor,
                 layer,
                 viewport,
                 dark: still.dark(),
-                choice: Choice::new(still.room(), shot.windows, reach.round() as i32),
+                choice: Choice::new(still.room(), areas, reach.round() as i32),
+                windows: shot.windows,
                 still,
                 drawn: None,
                 marks: Vec::new(),
@@ -861,9 +861,9 @@ impl Shell {
                 overlay.end_sketch(fonts);
                 let cut = overlay.cut();
                 self.close_overlay();
-                if let Some((_, _, still)) = cut {
+                if let Some(taken) = cut {
                     let copies = press == Press::Copy;
-                    self.deliver(still, copies, !copies);
+                    self.deliver(taken.still, copies, !copies);
                 }
                 return;
             }
@@ -871,8 +871,8 @@ impl Shell {
                 if let Goal::Film { sound } = overlay.goal {
                     let cut = overlay.cut();
                     self.close_overlay();
-                    if let Some((monitor, area, _)) = cut {
-                        self.record(monitor, area, sound);
+                    if let Some(taken) = cut {
+                        self.record(taken, sound);
                     }
                 }
                 return;
@@ -882,10 +882,11 @@ impl Shell {
         overlay.soil();
     }
 
-    fn record(&mut self, monitor: String, area: Area, sound: bool) {
+    fn record(&mut self, taken: Taken, sound: bool) {
         let job = record::Job {
-            monitor,
-            area: Some(area),
+            monitor: taken.monitor,
+            area: Some(taken.area),
+            window: taken.window,
             sound,
         };
         let job = job.words();

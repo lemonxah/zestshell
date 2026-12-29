@@ -23,7 +23,7 @@ fn paint(file: &Path, part: u8) {
 fn follow() {
     let file = palette::file().unwrap();
     let app = iced::application(
-        || App::start(Palette::default(), None),
+        || App::start(Palette::default(), None, None),
         App::update,
         view::view,
     )

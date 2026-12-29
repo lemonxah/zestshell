@@ -1,7 +1,10 @@
 mod about;
 mod appearance;
 mod bluetooth;
+mod bus;
 mod clock;
+#[cfg(test)]
+mod daemon;
 mod defaults;
 mod desktop;
 mod displays;
@@ -57,16 +60,21 @@ fn percent(value: &serde_json::Value) -> i64 {
 
 struct System {
     displays: displays::Displays,
+    network: network::Network,
+    bluetooth: bluetooth::Bluetooth,
     trial: trial::Trial,
 }
 
 impl System {
-    fn pages(&self, own: Option<Vec<Page>>) -> Vec<Page> {
+    fn pages(&self, own: Option<Vec<Page>>, changes: &Changes) -> Vec<Page> {
         std::thread::scope(|scope| {
             let start = |page: fn() -> Option<Page>| scope.spawn(page);
             let is_hyprland = own.is_none();
             let displays = is_hyprland.then(|| scope.spawn(|| self.displays.page()));
-            let devices = [sound::page, network::page, bluetooth::page, power::page].map(start);
+            let sound = start(sound::page);
+            let network = scope.spawn(|| self.network.pages(changes));
+            let bluetooth = scope.spawn(|| self.bluetooth.page(changes));
+            let power = start(power::page);
             let windows = [desktop::keyboard, desktop::mouse, desktop::windows].map(|page| {
                 let page: fn() -> Option<Page> = page;
                 is_hyprland.then(|| start(page))
@@ -76,8 +84,12 @@ impl System {
                 |part: std::thread::ScopedJoinHandle<'_, Option<Page>>| part.join().ok().flatten();
             let (own_displays, own): (Vec<Page>, Vec<Page>) =
                 own.into_iter().flatten().partition(zestwm::is_displays);
-            let first = displays.into_iter().chain(devices).filter_map(done);
-            let mut pages: Vec<Page> = own_displays.into_iter().chain(first).collect();
+            let mut pages = own_displays;
+            pages.extend(displays.and_then(done));
+            pages.extend(done(sound));
+            pages.extend(network.join().unwrap_or_default());
+            pages.extend(done(bluetooth));
+            pages.extend(done(power));
             pages.extend(own);
             pages.extend(windows.into_iter().flatten().filter_map(done));
             pages.extend(rest.into_iter().filter_map(done));
@@ -85,7 +97,7 @@ impl System {
         })
     }
 
-    fn known(&self) -> Description {
+    fn known(&self, changes: &Changes) -> Description {
         let own = session::is_there().then(|| {
             zestwm::describe().unwrap_or_else(|problem| Description {
                 protocol: PROTOCOL,
@@ -97,7 +109,7 @@ impl System {
         Description {
             protocol: PROTOCOL,
             problem,
-            pages: self.pages(own),
+            pages: self.pages(own, changes),
         }
     }
 
@@ -120,7 +132,7 @@ impl System {
 
 impl Provider for System {
     fn describe(&mut self) -> Description {
-        let mut known = self.known();
+        let mut known = self.known(&Changes::new());
         if shell::is_running() {
             trial::without_choices(&mut known.pages);
         }
@@ -128,7 +140,7 @@ impl Provider for System {
     }
 
     fn apply(&mut self, changes: Changes) -> Result<(), String> {
-        let changes = self.known().settled(changes)?;
+        let changes = self.known(&changes).settled(changes)?;
         let is_display = |id: &str| id.starts_with(displays::ID);
         if changes.keys().any(|id| is_display(id)) {
             self.displays.apply(&changes)?;
@@ -136,13 +148,13 @@ impl Provider for System {
         desktop::apply(&changes)?;
         zestwm::apply(&changes)?;
         self.ask_about_displays(&changes);
+        self.network.apply(&changes)?;
+        self.bluetooth.apply(&changes)?;
         for (id, value) in &changes {
             let text = value.as_str().unwrap_or_default();
             let (part, name) = id.split_once('.').unwrap_or((id, ""));
             match part {
                 "sound" => sound::set(name, value)?,
-                "network" => network::set(name, value)?,
-                "bluetooth" => bluetooth::set(name, value)?,
                 "power" => power::set(name, text)?,
                 "look" => appearance::set(name, value)?,
                 "defaults" => defaults::set(name, text)?,
@@ -160,8 +172,8 @@ impl Provider for System {
         let (part, name) = id.split_once('.').unwrap_or((id, ""));
         match part {
             "displays" => self.displays.run(name),
-            "network" => network::run(name),
-            "bluetooth" => bluetooth::run(name),
+            "network" | "wifi" => self.network.run(name),
+            "bluetooth" => self.bluetooth.run(name),
             "sound" => sound::run(name),
             "zestwm" => zestwm::run(name),
             _ => Err(format!("{id} is not known")),
@@ -172,6 +184,8 @@ impl Provider for System {
         if session::is_there() {
             zestwm::tell_changes(tell.clone());
         }
+        self.network.connect(tell.clone());
+        self.bluetooth.connect(tell.clone());
         self.trial.tell = Some(tell.clone());
         self.displays.tell = Some(tell);
     }
@@ -189,6 +203,8 @@ fn serve(name: &str, provider: impl Provider) -> Result<(), String> {
 fn run() -> Result<(), String> {
     let mut system = System {
         displays: displays::Displays::default(),
+        network: network::Network::default(),
+        bluetooth: bluetooth::Bluetooth::default(),
         trial: trial::Trial::default(),
     };
     let say = |text: &str| {
@@ -221,5 +237,54 @@ fn main() -> ExitCode {
             eprintln!("zestshell-system: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::Daemon;
+    use std::time::Instant;
+    use zestshell_settings_protocol::client;
+    use zestshell_settings_protocol::service::serve_on_until_idle;
+
+    struct Nothing;
+
+    impl Provider for Nothing {
+        fn describe(&mut self) -> Description {
+            Description {
+                protocol: PROTOCOL,
+                ..Description::default()
+            }
+        }
+
+        fn apply(&mut self, _changes: Changes) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn the_service_stays_while_a_caller_is_there() {
+        const NAME: &str = "org.example.Settings";
+        const IDLE: Duration = Duration::from_millis(200);
+        let daemon = Daemon::new();
+        let (own, caller) = (daemon.connect().await, daemon.connect().await);
+        let start = Instant::now();
+        serve_on_until_idle(&own, NAME, Nothing, IDLE)
+            .await
+            .unwrap();
+        assert!(start.elapsed() >= IDLE);
+
+        let own = daemon.connect().await;
+        let serving =
+            tokio::spawn(async move { serve_on_until_idle(&own, NAME, Nothing, IDLE).await });
+        tokio::time::sleep(IDLE / 4).await;
+        client::describe(&caller, NAME).await.unwrap();
+        tokio::time::sleep(IDLE * 6).await;
+        assert!(!serving.is_finished());
+        client::describe(&caller, NAME).await.unwrap();
+        caller.close().await.unwrap();
+        let ended = tokio::time::timeout(IDLE * 10, serving).await;
+        ended.expect("the service has to end").unwrap().unwrap();
     }
 }

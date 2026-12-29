@@ -59,6 +59,9 @@ fn every_kind() -> Json {
         {"id": "picture", "label": "Picture", "type": "file", "value": "/a.png"},
         {"id": "test", "label": "Test", "type": "action", "button": "Try the setting"},
         {"id": "off", "label": "Nothing", "type": "action", "button": "Not now", "disabled": true},
+        {"id": "phones", "label": "Phones", "help": "Connected", "type": "buttons", "buttons": [
+            {"id": "phones.leave", "label": "Disconnect"}, {"id": "phones.open", "label": "Settings", "disabled": true},
+        ]},
         {"id": "switch", "label": "Switch", "type": "toggle", "value": true, "usual": false},
         {"id": "several", "label": "Several", "type": "several", "value": ["a"], "usual": [], "options": options},
         {"id": "apps", "label": "Apps", "type": "list", "value": ["a", "b"], "usual": [], "options": options},
@@ -886,6 +889,11 @@ fn a_reader_gets_roles_values_states_and_descriptions() {
     );
     assert_eq!(told(&app, "field font/size").label(), Some("Size of Font"));
     assert!(told(&app, "field off/control").is_disabled());
+    let leave = told(&app, "field phones/button phones.leave");
+    assert_eq!(leave.label(), Some("Phones, Disconnect"));
+    assert_eq!(leave.description(), Some("Connected"));
+    assert!(!leave.is_disabled());
+    assert!(told(&app, "field phones/button phones.open").is_disabled());
     assert!(told(&app, "apply").is_disabled());
     assert_eq!(
         told(&app, "field desk/monitor DP-1").description(),

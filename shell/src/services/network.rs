@@ -20,6 +20,7 @@ const SETTINGS: &str = "org.freedesktop.NetworkManager.Settings";
 const SETTINGS_PATH: &str = "/org/freedesktop/NetworkManager/Settings";
 const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
+const CABLE: &str = "802-3-ethernet";
 const ETHERNET: u32 = 1;
 const WIFI: u32 = 2;
 const CONNECTED: u32 = 100;
@@ -56,6 +57,7 @@ pub struct Network {
     pub is_connecting: bool,
     pub points: Vec<Point>,
     pub vpns: Vec<Vpn>,
+    pub cables: Vec<Vpn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +93,7 @@ pub enum Order {
     GiveUp,
     Vpn(String, bool),
     VpnsOff,
+    Cable(String, bool),
 }
 
 struct Found {
@@ -244,7 +247,8 @@ async fn read(bus: &Connection) -> zbus::Result<Found> {
                 .get_property("WirelessEnabled")
                 .await
                 .unwrap_or(false),
-            vpns: vpn::list(&saved, &active),
+            vpns: vpn::list(&saved, &active, vpn::is_vpn),
+            cables: vpn::list(&saved, &active, |kind| kind == CABLE),
             ..Network::default()
         },
         device: None,
@@ -425,7 +429,14 @@ async fn act(
             }
         }
         Order::Join(join) => {
-            let attempt = add(bus, found, &join.name, join.settings()).await?;
+            let mut settings = join.settings();
+            let flags = found.points.get(&join.name).map_or(0, |(_, flags)| *flags);
+            let only_sae = !join.is_hidden && flags & SAE != 0 && flags & PSK == 0;
+            if join.security == Security::Personal && only_sae {
+                let security = join::personal(join.password.text(), true);
+                settings.insert("802-11-wireless-security", security);
+            }
+            let attempt = add(bus, found, &join.name, settings).await?;
             attempts.push(Attempt {
                 is_form: true,
                 is_login: join.security == Security::Enterprise,
@@ -437,7 +448,7 @@ async fn act(
                 give_up(bus, attempt).await;
             }
         }
-        Order::Vpn(path, true) => {
+        Order::Vpn(path, true) | Order::Cable(path, true) => {
             let Some(saved) = found
                 .saved
                 .iter()
@@ -448,9 +459,15 @@ async fn act(
             let none = OwnedObjectPath::try_from("/")?;
             let active = turn_on(bus, &saved.path, &none, &none).await?;
             attempts.push(Attempt {
-                is_vpn: true,
+                is_vpn: vpn::is_vpn(&saved.kind),
                 ..Attempt::new(&saved.name, active)
             });
+        }
+        Order::Cable(path, false) => {
+            let is_meant = |active: &&Active| active.profile == path && active.state <= IS_ON;
+            for active in found.active.iter().filter(is_meant) {
+                turn_off(bus, &active.path).await?;
+            }
         }
         Order::Vpn(..) | Order::VpnsOff => {
             let only = if let Order::Vpn(path, _) = &order {
@@ -475,7 +492,7 @@ fn subject(order: &Order, found: &Found) -> String {
     match order {
         Order::Connect(name, _) | Order::Forget(name) => name.clone(),
         Order::Join(join) => join.name.clone(),
-        Order::Vpn(path, _) => {
+        Order::Vpn(path, _) | Order::Cable(path, _) => {
             let saved = found
                 .saved
                 .iter()

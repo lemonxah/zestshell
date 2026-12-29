@@ -7,7 +7,7 @@ use iced::widget::container;
 use serde_json::Value as Json;
 use std::path::Path;
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Choice, Field, Group, Kind, Monitor, Page};
+use zestshell_settings_protocol::{Button, Choice, Field, Group, Kind, Monitor, Page};
 
 pub const FIND: &str = "find";
 const BEFORE: usize = 10;
@@ -164,6 +164,10 @@ pub fn of_field(field: &str, what: &str) -> String {
     format!("field {field}/{what}")
 }
 
+pub fn of_button(field: &str, button: &Button) -> String {
+    of_field(field, &format!("button {}", button.id))
+}
+
 pub fn of_item(field: &str, at: usize, what: &str) -> String {
     of_field(field, &format!("item {at}{what}"))
 }
@@ -211,7 +215,10 @@ pub fn is_long(field: &Field, lines: usize) -> bool {
 }
 
 pub fn has_reset(field: &Field) -> bool {
-    let has_own = matches!(field.kind, Kind::File { .. } | Kind::Action { .. });
+    let has_own = matches!(
+        field.kind,
+        Kind::File { .. } | Kind::Action { .. } | Kind::Buttons { .. }
+    );
     !has_own && (field.can_be_empty() || !field.usual.is_null())
 }
 
@@ -555,6 +562,15 @@ impl Look<'_> {
                 };
                 let press = (!disabled).then(|| Message::Run(field.id.clone()));
                 vec![Part::control(id, Role::Button, name, press).about(about)]
+            }
+            Kind::Buttons { buttons } => {
+                let parts = buttons.iter().map(|button| {
+                    let press = (!button.disabled).then(|| Message::Run(button.id.clone()));
+                    let name = format!("{label}, {}", button.label);
+                    Part::control(of_button(&field.id, button), Role::Button, name, press)
+                        .about(about.clone())
+                });
+                parts.collect()
             }
             Kind::Monitors { monitors } => vec![self.desk(field, monitors, about)],
             Kind::List { options, add } => {
