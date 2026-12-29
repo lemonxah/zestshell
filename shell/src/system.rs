@@ -98,6 +98,25 @@ pub fn disk(path: &str) -> Option<Disk> {
     })
 }
 
+fn end(path: &Path, depth: usize) -> PathBuf {
+    let parts: Vec<_> = path.components().collect();
+    parts[parts.len().saturating_sub(depth)..].iter().collect()
+}
+
+pub fn names(disks: &[Disk]) -> Vec<String> {
+    let paths: Vec<PathBuf> = disks.iter().map(|disk| files::expand(&disk.path)).collect();
+    let name = |path: &PathBuf| {
+        let is_free = |name: &PathBuf| {
+            let mut others = paths.iter().filter(|other| *other != path);
+            !others.any(|other| other.ends_with(name))
+        };
+        let mut ends = (1..=path.components().count()).map(|depth| end(path, depth));
+        let name = ends.find(is_free).unwrap_or_else(|| path.clone());
+        name.display().to_string()
+    };
+    paths.iter().map(name).collect()
+}
+
 impl Reader {
     pub fn read(&mut self, config: &config::System) -> System {
         let mut system = System::default();
@@ -165,6 +184,28 @@ mod tests {
         assert_eq!(named.icon(), Icon::House);
         assert_eq!(disk("/").unwrap().icon(), Icon::HardDrive);
         assert_eq!(disk("/no/such/folder"), None);
+    }
+
+    #[test]
+    fn a_disk_is_named_by_the_end_of_its_path() {
+        let named = |paths: &[&str]| {
+            let disk = |path: &&str| Disk {
+                path: (*path).to_owned(),
+                free: 1,
+                total: 2,
+            };
+            names(&paths.iter().map(disk).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            named(&["/", "/home/a/games", "/home/a/storage"]),
+            ["/", "games", "storage"]
+        );
+        assert_eq!(named(&["/one/data", "/two/data"]), ["one/data", "two/data"]);
+        assert_eq!(named(&["/data", "/mnt/data"]), ["/data", "mnt/data"]);
+        assert_eq!(named(&["/data", "/data/"]), ["data", "data"]);
+        let home = files::home();
+        let last = home.file_name().unwrap().to_str().unwrap();
+        assert_eq!(named(&["~"]), [last]);
     }
 
     #[test]

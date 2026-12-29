@@ -1,5 +1,6 @@
 use super::{BODY, View, gibibytes, heading, quiet};
 use crate::state::State;
+use crate::system::names;
 use zestshell_common::tr;
 use zestshell_ui::{Colour, Icon, Length, Role, column, icon, row, space, stack, text};
 
@@ -69,12 +70,12 @@ pub fn system(state: &State) -> Vec<View> {
         part,
         look.level(part, 0.75, 0.85),
     ));
-    for disk in &system.disks {
+    for (disk, name) in system.disks.iter().zip(names(&system.disks)) {
         let part = disk.used();
         parts.push(meter(
             state,
             disk.icon(),
-            &disk.path,
+            &name,
             tr!(
                 "{} of {} GiB free",
                 gibibytes(disk.free).round(),

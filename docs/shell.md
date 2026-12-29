@@ -154,7 +154,7 @@ hottest = 85.0
 pinned = ["kitty", "firefox"]
 ```
 
-`disks` are folders. The free space is that of the disk which holds the folder, so use the folder where a disk is mounted, as `findmnt` shows it. `~` is the home folder. The settings app offers the disks that are mounted.
+`disks` are folders. The free space is that of the disk which holds the folder, so use the folder where a disk is mounted, as `findmnt` shows it. `~` is the home folder. The settings app offers the disks that are mounted. The details name a disk by the last folder of its path, with the folder above it if two have the same name. The tooltip of the part has the whole path.
 
 Without `numbers`, `system` shows rings and the values are in the text under the pointer and in the popup.
 
