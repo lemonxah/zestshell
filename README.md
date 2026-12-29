@@ -71,7 +71,8 @@ These programs are used when they are there:
 | adw-gtk-theme | GTK 3 programs use Adwaita |
 | `curl` | No covers of songs and no calendars that are on the internet |
 | `pw-play` | No sound when a timer ends |
-| UPower | No batteries, except that of an Audeze Maxwell |
+| UPower | No batteries of mice, keyboards, controllers and Bluetooth devices |
+| [HeadsetControl](https://github.com/Sapd/HeadsetControl) | No batteries of wireless headsets that Linux does not read itself |
 | The kernel module `i2c-dev` | External monitors get a darker picture instead of less light |
 | xdg-desktop-portal | No file chooser in the settings app |
 

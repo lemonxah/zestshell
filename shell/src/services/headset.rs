@@ -1,15 +1,21 @@
 use super::power::{Charge, Kind};
 use super::{Event, Tell};
 use rustix::fs::{Mode, OFlags};
+use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Duration;
+use zestshell_common::files;
 
 const LIST: &str = "/sys/class/hidraw";
 const NODES: &str = "/dev";
+const DEVICES: &str = "/sys/bus/hid/devices";
+const HELPER: &str = "headsetcontrol";
+const LIMIT: &str = "15";
 const ID: &str = "headset:";
 const MAKER: u32 = 0x3329;
 const MODELS: [(u32, &str); 6] = [
@@ -40,6 +46,28 @@ const WHILE_ON: Duration = Duration::from_secs(60);
 const WHILE_OFF: Duration = Duration::from_secs(20);
 
 type Report = [u8; REPORT];
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Told {
+    devices: Vec<Headset>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Headset {
+    device: String,
+    id_vendor: String,
+    id_product: String,
+    battery: Level,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Level {
+    status: String,
+    level: i32,
+}
 
 trait Line {
     fn send(&mut self, report: &Report) -> io::Result<()>;
@@ -154,8 +182,69 @@ fn dongles(list: &Path, nodes: &Path) -> Vec<(PathBuf, &'static str)> {
     found
 }
 
-fn look() -> (Vec<Charge>, BTreeSet<String>) {
-    let (mut charges, mut problems) = (Vec::new(), BTreeSet::new());
+fn number(id: &str) -> Option<u32> {
+    u32::from_str_radix(id.trim_start_matches("0x"), 16).ok()
+}
+
+fn known(devices: &Path) -> Vec<(u32, u32)> {
+    let entries = std::fs::read_dir(devices).into_iter().flatten().flatten();
+    let told_by_kernel = entries.filter_map(|entry| {
+        let name = entry.file_name();
+        let mut ids = name.to_str()?.split(['.', ':']).skip(1);
+        let ids = (number(ids.next()?)?, number(ids.next()?)?);
+        entry.path().join("power_supply").exists().then_some(ids)
+    });
+    let own = MODELS.iter().map(|(product, _)| (MAKER, *product));
+    told_by_kernel.chain(own).collect()
+}
+
+fn read(text: &str, known: &[(u32, u32)]) -> Vec<Charge> {
+    let told: Told = serde_json::from_str(text).unwrap_or_default();
+    let charge = |headset: Headset| {
+        let ids = (number(&headset.id_vendor)?, number(&headset.id_product)?);
+        let is_charging = match headset.battery.status.as_str() {
+            "BATTERY_CHARGING" => true,
+            "BATTERY_AVAILABLE" => false,
+            _ => return None,
+        };
+        let level = Some(headset.battery.level).filter(|level| (0..=100).contains(level));
+        let is_listed = (level.is_some() || is_charging) && !known.contains(&ids);
+        is_listed.then(|| Charge {
+            id: format!("{ID}{:04x}:{:04x}", ids.0, ids.1),
+            name: headset.device,
+            kind: Kind::Headset,
+            part: level.map(|level| level as f32 / 100.0),
+            is_charging,
+            open: None,
+        })
+    };
+    told.devices.into_iter().filter_map(charge).collect()
+}
+
+fn others() -> Vec<Charge> {
+    if !files::has_program(HELPER) {
+        return Vec::new();
+    }
+    let output = Command::new("timeout")
+        .args([LIMIT, HELPER, "--battery", "--output", "json"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    let text = output.map(|output| output.stdout).unwrap_or_default();
+    read(&String::from_utf8_lossy(&text), &known(Path::new(DEVICES)))
+}
+
+fn is_missing(last: &[Charge], now: &[Charge]) -> bool {
+    let is_there = |known: &Charge| now.iter().any(|charge| charge.id == known.id);
+    let mut told = last.iter().filter(|charge| !charge.id.contains('/'));
+    told.any(|charge| !is_there(charge))
+}
+
+fn look(last: &[Charge]) -> (Vec<Charge>, BTreeSet<String>) {
+    let (mut charges, mut problems) = (others(), BTreeSet::new());
+    if is_missing(last, &charges) {
+        charges = others();
+    }
     for (node, name) in dongles(Path::new(LIST), Path::new(NODES)) {
         match Dongle::open(&node).and_then(|mut dongle| ask(&mut dongle)) {
             Ok(Some(percent)) => charges.push(Charge {
@@ -177,7 +266,7 @@ fn look() -> (Vec<Charge>, BTreeSet<String>) {
 fn follow(tell: &Tell) {
     let (mut last, mut told) = (Vec::new(), BTreeSet::new());
     loop {
-        let (charges, problems) = look();
+        let (charges, problems) = look(&last);
         for problem in problems.difference(&told) {
             eprintln!("zestshell: {problem}");
         }
@@ -304,5 +393,45 @@ mod tests {
         std::fs::create_dir(known.join("power_supply")).unwrap();
         assert_eq!(found(), [one]);
         assert_eq!(dongles(Path::new("/nothing"), Path::new("/dev")), []);
+    }
+    #[test]
+    fn headsets_of_headsetcontrol_are_listed_once() {
+        let headset = |product: &str, status: &str, level: i32| {
+            format!(
+                r#"{{"status":"success","device":"Arctis {product}","id_vendor":"0x1038","id_product":"0x{product}","battery":{{"status":"{status}","level":{level}}}}}"#
+            )
+        };
+        let own = headset("4b18", "BATTERY_AVAILABLE", 58).replace("0x1038", "0x3329");
+        let devices = [
+            headset("12ad", "BATTERY_AVAILABLE", 42),
+            headset("2202", "BATTERY_CHARGING", 75),
+            headset("220e", "BATTERY_CHARGING", -1),
+            headset("2232", "BATTERY_UNAVAILABLE", -1),
+            headset("12c2", "BATTERY_AVAILABLE", 80),
+            r#"{"device":"Arctis Nova 3","id_vendor":"0x1038","id_product":"0x12ec"}"#.into(),
+            own,
+        ];
+        let text = format!(
+            r#"{{"name":"HeadsetControl","devices":[{}]}}"#,
+            devices.join(",")
+        );
+        let folder = tempfile::tempdir().unwrap();
+        let add = |path: &str| std::fs::create_dir_all(folder.path().join(path)).unwrap();
+        add("0003:1038:12C2.0004/power_supply");
+        add("0003:1038:12AD.0005");
+        let charges = read(&text, &known(folder.path()));
+        let told: Vec<_> = charges
+            .iter()
+            .map(|charge| (charge.id.as_str(), charge.part, charge.is_charging))
+            .collect();
+        let wanted = [
+            ("headset:1038:12ad", Some(0.42), false),
+            ("headset:1038:2202", Some(0.75), true),
+            ("headset:1038:220e", None, true),
+        ];
+        assert_eq!(told, wanted);
+        assert_eq!(charges[0].name, "Arctis 12ad");
+        assert!(is_missing(&charges, &charges[1..]) && !is_missing(&charges[1..], &charges));
+        assert_eq!(read("no headset", &[]), []);
     }
 }

@@ -315,10 +315,11 @@ low = 15
 critical = 5
 ```
 
-The quick settings list the batteries that UPower knows, such as those of mice, headsets and controllers. The Audeze Maxwell and Maxwell 2 are not known to UPower, so zestshell asks their USB dongle itself. Other devices can be added with [a command](#your-own-parts) that has `battery`. A notification is shown when the battery of the laptop or of a device falls to `low` percent, and a critical one at `critical` percent. `low = 0` turns this off.
+The quick settings list the batteries that UPower knows, such as those of mice, headsets and controllers. The Audeze Maxwell and Maxwell 2 are not known to UPower, so zestshell asks their USB dongle itself. When [HeadsetControl](https://github.com/Sapd/HeadsetControl) is installed, the headsets that it knows are listed too, such as those of SteelSeries, HyperX, Corsair and Logitech. Other devices can be added with [a command](#your-own-parts) that has `battery`. A notification is shown when the battery of the laptop or of a device falls to `low` percent, and a critical one at `critical` percent. `low = 0` turns this off.
 
 - The Maxwell is asked once a minute while it is on. After it is switched on it can take about 20 seconds until it is listed. While it is off it is not listed. The dongle does not tell zestshell whether the headset is charging
-- Normal users can only read the dongle with the udev rule `70-zestshell.rules`. The Arch, Debian and Fedora packages install it into `/usr/lib/udev/rules.d`. With the tarball or the AppImage, copy [the rule](https://github.com/lemonxah/zestshell/blob/main/data/udev/70-zestshell.rules) into `/etc/udev/rules.d`. If the headset is not listed after that, plug the dongle in again
+- `headsetcontrol` is run once a minute while a headset is listed, and otherwise every 20 seconds. A headset that Linux reads itself is not listed twice
+- Normal users can only read the dongle of the Maxwell with the udev rule `70-zestshell.rules`. The Arch, Debian and Fedora packages install it into `/usr/lib/udev/rules.d`. With the tarball or the AppImage, copy [the rule](https://github.com/lemonxah/zestshell/blob/main/data/udev/70-zestshell.rules) into `/etc/udev/rules.d`. If the headset is not listed after that, plug the dongle in again
 
 ## Wallpaper and colours
 

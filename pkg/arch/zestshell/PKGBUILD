@@ -25,6 +25,7 @@ optdepends=(
   'cliphist: clipboard history'
   'curl: covers of songs and calendars that are on the internet'
   'ffmpeg: videos as wallpaper and recordings of the screen'
+  'headsetcontrol: batteries of more wireless headsets'
   'hyprland: workspaces, window titles, monitors'
   'libpulse: change the volume'
   'networkmanager: Wi-Fi and VPN'

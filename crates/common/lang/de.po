@@ -3150,9 +3150,6 @@ msgstr "{} Ergebnisse"
 msgid "{} seconds left"
 msgstr "Noch {} Sekunden"
 
-msgid "{}%, charging"
-msgstr "{} %, lädt"
-
 msgid "{}, has events"
 msgstr "{}, hat Termine"
 

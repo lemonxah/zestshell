@@ -302,17 +302,19 @@ fn batteries(state: &State) -> View {
             Some(percent) if percent <= config.low as f32 => look.warning,
             _ => look.accent,
         };
-        let detail = match percent {
-            Some(percent) if device.is_charging => tr!("{}%, charging", percent),
-            Some(percent) => format!("{percent}%"),
-            None => tr!("Charging").into(),
+        let detail = percent.map(|percent| format!("{percent}%"));
+        let charging = if device.is_charging {
+            icon(Icon::Zap, 12.0, look.accent).name(tr!("Charging"))
+        } else {
+            space().width(Length::Px(12.0))
         };
         let part = device.part.unwrap_or_default();
         let row = row([
             icon(device_icon(device.kind), 15.0, look.text),
             text(&device.name, BODY, look.text).weight(500).wide(),
-            quiet(detail, look)
-                .room_for(["100%, charging"])
+            charging,
+            quiet(detail.unwrap_or_default(), look)
+                .room_for(["100%"])
                 .align(zestshell_ui::Align::End),
             zestshell_ui::Node::ring(part, 16.0, 2.5, ink, look.track()),
         ])
