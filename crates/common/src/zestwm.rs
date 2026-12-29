@@ -106,6 +106,7 @@ fn monitor((id, monitor): (usize, &Value)) -> Value {
         "transform": monitor["rotation"].as_i64().unwrap_or_default() / 90,
         "activeWorkspace": space(&monitor["workspace"]),
         "focused": monitor["focused"],
+        "colorManagementPreset": if monitor["hdr"] == true { "hdr" } else { "srgb" },
     })
 }
 
@@ -318,7 +319,7 @@ mod tests {
     fn windows_and_workspaces_are_told_like_hyprland_does() {
         let monitors = json!([
             {"name": "DP-2", "workspace": 4, "workspaces": [4, 5], "rotation": 90},
-            {"name": "DP-3", "workspace": 1, "workspaces": [1], "rotation": 0},
+            {"name": "DP-3", "workspace": 1, "workspaces": [1], "rotation": 0, "hdr": true},
         ]);
         let windows = json!([{
             "id": 26, "class": "zestterm", "title": "one", "monitor": "DP-3", "workspace": 1,
@@ -336,7 +337,10 @@ mod tests {
         assert_eq!(known["lastwindowtitle"], "one");
         let empty = json!({"id": 4, "monitor": "DP-2", "windows": 0, "last": null});
         assert_eq!(workspace(&empty, &windows)["lastwindow"], "");
-        assert_eq!(monitor((0, &monitors[0]))["transform"], 1);
+        let known: Vec<Value> = all(&monitors).enumerate().map(monitor).collect();
+        assert_eq!(known[0]["transform"], 1);
+        assert_eq!(known[0]["colorManagementPreset"], "srgb");
+        assert_eq!(known[1]["colorManagementPreset"], "hdr");
         assert_eq!(rules(&monitors).as_array().map(Vec::len), Some(3));
     }
 

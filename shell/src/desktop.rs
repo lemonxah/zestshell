@@ -26,6 +26,7 @@ pub struct Monitor {
     pub active_workspace: Named,
     pub special_workspace: Named,
     pub focused: bool,
+    pub color_management_preset: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -107,6 +108,10 @@ pub struct Changed {
 }
 
 impl Monitor {
+    pub fn is_hdr(&self) -> bool {
+        self.color_management_preset.starts_with("hdr")
+    }
+
     pub fn room(&self) -> f32 {
         let side = if self.transform.is_multiple_of(2) {
             self.width

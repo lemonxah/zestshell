@@ -572,8 +572,13 @@ impl State {
         self.order(Order::Light(light::Order::Look(asks, monitors)));
     }
 
+    pub fn is_hdr(&self, monitor: &str) -> bool {
+        self.desktop.monitor(monitor).is_some_and(|it| it.is_hdr())
+    }
+
     fn use_lights(&mut self, mut found: Vec<Light>) {
         if self.has_gamma {
+            found.retain(|light| light.way != Way::Monitor || !self.is_hdr(&light.monitor));
             for monitor in &self.desktop.monitors {
                 if found.iter().any(|light| light.monitor == monitor.name) {
                     continue;
@@ -1678,6 +1683,50 @@ mod tests {
         assert_eq!(state.capture_due(before), None);
         assert_eq!(state.capture_due(gone), Some("shot".into()));
         assert_eq!(state.capture_due(gone), None);
+    }
+
+    #[test]
+    fn the_picture_is_made_darker_on_a_monitor_with_hdr() {
+        let (orders, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let monitor = |name: &str, preset: &str| desktop::Monitor {
+            name: name.into(),
+            color_management_preset: preset.into(),
+            ..desktop::Monitor::default()
+        };
+        let light = |monitor: &str, way| Light {
+            monitor: monitor.into(),
+            part: 0.8,
+            way,
+        };
+        let ways = |state: &State| state.lights.iter().map(|it| it.way).collect::<Vec<_>>();
+        let lamps = || vec![light("DP-1", Way::Monitor), light("DP-3", Way::Monitor)];
+        state.desktop.monitors = vec![monitor("DP-1", "srgb"), monitor("DP-3", "hdr")];
+
+        state.use_lights(lamps());
+        assert_eq!(ways(&state), [Way::Monitor, Way::Monitor]);
+
+        state.has_gamma = true;
+        state.use_lights(lamps());
+        assert_eq!(ways(&state), [Way::Monitor, Way::Drawn]);
+        state.set_light("DP-3", 0.4);
+        assert!(heard.try_recv().is_err());
+        assert_eq!(state.shade("DP-3").light, 0.4);
+        state.set_light("DP-1", 0.4);
+        assert!(heard.try_recv().is_ok());
+        assert_eq!(state.shade("DP-1").light, 1.0);
+
+        state.use_lights(lamps());
+        assert_eq!(state.shade("DP-3").light, 0.4);
+
+        state.desktop.monitors[1] = monitor("DP-3", "srgb");
+        state.use_lights(lamps());
+        assert_eq!(ways(&state), [Way::Monitor, Way::Monitor]);
+        assert_eq!(state.shade("DP-3").light, 1.0);
+
+        state.desktop.monitors[1] = monitor("DP-3", "hdredid");
+        state.use_lights(vec![light("DP-3", Way::Lamp)]);
+        assert_eq!(ways(&state), [Way::Drawn, Way::Lamp]);
     }
 
     #[test]

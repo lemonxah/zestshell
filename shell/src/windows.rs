@@ -291,6 +291,7 @@ pub struct Shell {
     is_fading: bool,
     has_wave: bool,
     lit: Vec<String>,
+    lit_with_hdr: Vec<bool>,
     is_off: bool,
     queue: QueueHandle<Self>,
     handle: LoopHandle<'static, Self>,
@@ -362,6 +363,7 @@ pub fn run() -> Result<(), String> {
         is_fading: false,
         has_wave: false,
         lit: Vec::new(),
+        lit_with_hdr: Vec::new(),
         is_off: false,
         queue: handle,
         handle: events.handle(),
@@ -1014,9 +1016,11 @@ impl Shell {
             }
             stays
         });
-        if names != self.lit {
+        let is_hdr = names.iter().map(|name| self.state.is_hdr(name)).collect();
+        if names != self.lit || is_hdr != self.lit_with_hdr {
             self.state.look_for_lights(names.clone());
             self.lit = names;
+            self.lit_with_hdr = is_hdr;
         }
     }
 

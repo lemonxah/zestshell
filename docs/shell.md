@@ -303,7 +303,7 @@ monitors = true
 
 - `enabled` makes the colours warmer between `from` and `to`. `temperature` is between 1500 and 6500 kelvin. `zestshell night` and the quick settings turn it on or off until the next of the two times
 - The night light needs the Wayland protocol wlr-gamma-control. Only one program can use it, so gammastep, wlsunset and hyprsunset must not run
-- The brightness of a laptop screen is set through systemd-logind. With `monitors`, the lamp of external monitors is set over DDC/CI. This needs the kernel module `i2c-dev`, a monitor that supports it and access to `/dev/i2c-*`. With the package `i2c-tools` of Arch Linux, members of the group `i2c` have this access. Without these, the picture is made darker instead
+- The brightness of a laptop screen is set through systemd-logind. With `monitors`, the lamp of external monitors is set over DDC/CI. This needs the kernel module `i2c-dev`, a monitor that supports it and access to `/dev/i2c-*`. With the package `i2c-tools` of Arch Linux, members of the group `i2c` have this access. Without these, and on an external monitor while HDR is on, the picture is made darker instead. Many monitors do not use their own brightness setting with HDR. If the lamp of a monitor changes too little, set `monitors` to `false`
 
 ## Batteries
 
