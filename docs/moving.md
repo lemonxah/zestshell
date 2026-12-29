@@ -35,9 +35,13 @@ hyprctl dispatch 'hl.dsp.exec_cmd("zestshell")'
 | `rofi -show drun` | `zestshell launcher` |
 | `rofi -show run` | `zestshell launcher run` |
 | `rofi -show window` | `zestshell launcher windows` |
+| `rofi -show emoji` | `zestshell launcher emoji` |
+| `rofi -show filebrowser` | `zestshell launcher files` |
 | `rofi -dmenu` | `zestshell dmenu` |
 | `swaync-client -t` | `zestshell notifications` |
 | `swaync-client -d` | `zestshell quiet` |
+| `playerctl play-pause` | `zestshell media play-pause` |
+| `brightnessctl set +5%` | `zestshell brightness up` |
 | `zesthue pick` | `zestshell wallpapers` |
 | `zesthue random` | `zestshell wallpaper random` |
 | `desktop-theme toggle` | `zestshell theme toggle` |
@@ -67,6 +71,8 @@ hl.layer_rule({
 
 ## Modules of waybar
 
+The default bar has one part for network, Bluetooth, volume and battery, `quick`, which opens the quick settings. The parts in the table can be used in its place. All parts are in [shell.md](shell.md#bar).
+
 | waybar | zestshell |
 | --- | --- |
 | `hyprland/workspaces` | `workspaces` |
@@ -78,6 +84,10 @@ hl.layer_rule({
 | `network`, `bluetooth` | `connections` |
 | `battery` | `battery` |
 | `clock` | `clock` |
+| `mpris` | `media` |
+| `privacy` | `privacy` |
+| `idle_inhibitor` | Keep awake in the quick settings |
+| `upower` | `devices` |
 | `tray` | `tray` |
 | `custom/notification` of swaync | `notifications` |
 | Other `custom` modules | `[commands.<name>]`, see [shell.md](shell.md#your-own-parts) |

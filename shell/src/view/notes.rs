@@ -1,34 +1,40 @@
+use super::words::note_words;
 use super::{BODY, SMALL, View, button, chip, dim_chip, heading, image, named, quiet, sheet};
 use crate::message::Message;
 use crate::services::notes::{Note, Reason, Urgency};
 use crate::state::State;
-use zestshell_ui::{Align, Icon, Length, centred, column, icon, picture, row, scroll, space, text};
+use zestshell_common::files;
+use zestshell_common::tr;
+use zestshell_ui::{
+    Align, Icon, Length, Live, Role, centred, column, icon, picture, row, scroll, space, text,
+};
 
 const TOAST: f32 = 380.0;
 const PICTURE: f32 = 46.0;
 
 fn ago(seconds: i64) -> String {
     match seconds {
-        ..60 => "now".into(),
-        60..3600 => format!("{} min", seconds / 60),
-        3600..86400 => format!("{} h", seconds / 3600),
-        _ => format!("{} d", seconds / 86400),
+        ..60 => tr!("now").into(),
+        60..3600 => tr!("{} min", seconds / 60),
+        3600..86400 => tr!("{} h", seconds / 3600),
+        _ => tr!("{} d", seconds / 86400),
     }
 }
 
 fn note(state: &State, note: &Note, lines: u16) -> View {
     let look = &state.look;
+    let drawn = Icon::named(&note.icon).filter(|_| note.app == files::NAME);
     let found = note.picture.clone().or_else(|| {
         [Some(&note.icon), note.entry.as_ref(), Some(&note.app)]
             .into_iter()
             .flatten()
-            .filter(|name| !name.is_empty())
+            .filter(|name| !name.is_empty() && drawn.is_none())
             .find_map(|name| named(state, name, PICTURE))
     });
     let shown = match found {
         Some(found) if note.picture.is_some() => picture(found, PICTURE, PICTURE).radius(12.0),
         Some(found) => image(Some(found), PICTURE, look),
-        None => centred(icon(Icon::Bell, 20.0, look.accent))
+        None => centred(icon(drawn.unwrap_or(Icon::Bell), 20.0, look.accent))
             .width(Length::Px(PICTURE))
             .height(Length::Px(PICTURE))
             .radius(14.0)
@@ -88,6 +94,7 @@ fn note(state: &State, note: &Note, lines: u16) -> View {
             .radius(8.0)
             .hover(look.raised)
             .on(Message::CloseNote(note.id, Reason::Dismissed))
+            .name(tr!("Close"))
             .place(Align::End, Align::Start),
     ])
     .gap(12.0)
@@ -101,11 +108,16 @@ pub fn toasts(state: &State) -> View {
             .width(Length::Px(TOAST))
             .on(Message::OpenNote(toast.note.id))
             .on_right(Message::CloseNote(toast.note.id, Reason::Dismissed));
-        let border = match toast.note.urgency {
-            Urgency::Critical => look.danger,
-            _ => look.accent.fade(0.45),
+        let (border, live) = match toast.note.urgency {
+            Urgency::Critical => (look.danger, Live::Assertive),
+            _ => (look.accent.fade(0.45), Live::Polite),
         };
-        sheet(look, inside).border(border, 1.0)
+        sheet(look, inside)
+            .border(border, 1.0)
+            .role(Role::Alert)
+            .live(live)
+            .name(note_words(&toast.note))
+            .key(format!("note {}", toast.note.id))
     });
     column(toasts.collect::<Vec<_>>()).gap(10.0)
 }
@@ -114,7 +126,7 @@ pub fn center(state: &State) -> Vec<View> {
     let look = &state.look;
     let history = &state.notes.history;
     let top = row([
-        heading("Notifications", look).wide(),
+        heading(tr!("Notifications"), look).wide(),
         button(
             if state.notes.is_quiet {
                 Icon::BellOff
@@ -128,11 +140,13 @@ pub fn center(state: &State) -> Vec<View> {
             },
             look,
         )
-        .on(Message::Quiet),
+        .on(Message::Quiet)
+        .name(tr!("Do not disturb"))
+        .toggled(state.notes.is_quiet),
         if history.is_empty() {
-            dim_chip("Clear all", look)
+            dim_chip(tr!("Clear all"), look)
         } else {
-            chip("Clear all", false, look).on(Message::ClearNotes)
+            chip(tr!("Clear all"), false, look).on(Message::ClearNotes)
         },
     ])
     .gap(6.0)
@@ -142,9 +156,9 @@ pub fn center(state: &State) -> Vec<View> {
             icon(Icon::Bell, 30.0, look.muted.fade(0.5)).place(Align::Middle, Align::Middle),
             quiet(
                 if state.notes.is_quiet {
-                    "Do not disturb is on"
+                    tr!("Do not disturb is on")
                 } else {
-                    "There are no notifications"
+                    tr!("There are no notifications")
                 },
                 look,
             ),
@@ -161,12 +175,14 @@ pub fn center(state: &State) -> Vec<View> {
             .hover(look.raised.fade(0.8))
             .on(Message::OpenNote(entry.id))
             .on_right(Message::CloseNote(entry.id, Reason::Dismissed))
+            .role(Role::ListItem)
+            .name(note_words(entry))
+            .about(ago(state.now - entry.time))
+            .key(format!("note {}", entry.id))
     });
-    vec![
-        top,
-        scroll("notes", column(notes.collect::<Vec<_>>()).gap(8.0).wide())
-            .edges(0.0, 0.0, 0.0, 0.0),
-    ]
+    let notes = column(notes.collect::<Vec<_>>()).gap(8.0).wide();
+    let notes = notes.role(Role::List).name(tr!("Notifications"));
+    vec![top, scroll("notes", notes).edges(0.0, 0.0, 0.0, 0.0)]
 }
 
 #[cfg(test)]

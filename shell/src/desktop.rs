@@ -49,8 +49,19 @@ pub struct Window {
     pub title: String,
     pub monitor: i64,
     pub workspace: Named,
+    #[serde(rename = "aside")]
+    pub is_aside: bool,
     #[serde(rename = "focusHistoryID")]
     pub age: i64,
+    #[serde(deserialize_with = "fills")]
+    pub fullscreen: bool,
+}
+
+const FULLSCREEN: u64 = 2;
+
+pub fn fills<'a, D: serde::Deserializer<'a>>(value: D) -> Result<bool, D::Error> {
+    let value = serde_json::Value::deserialize(value)?;
+    Ok(value.as_u64().is_some_and(|mode| mode & FULLSCREEN != 0) || value == true)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -69,6 +80,7 @@ pub struct Slot {
     pub is_active: bool,
     pub is_used: bool,
     pub is_urgent: bool,
+    pub class: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -82,6 +94,9 @@ pub struct Desktop {
     classes: BTreeMap<String, String>,
     rules: Rules,
     urgent: BTreeSet<i64>,
+    full: BTreeSet<i64>,
+    knows_full: bool,
+    knows_casts: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
@@ -99,6 +114,15 @@ impl Monitor {
             self.height
         };
         side as f32 / self.scale.max(0.1)
+    }
+
+    pub fn size(&self) -> (i32, i32) {
+        let (width, height) = (self.width as i32, self.height as i32);
+        if self.transform.is_multiple_of(2) {
+            (width, height)
+        } else {
+            (height, width)
+        }
     }
 }
 
@@ -143,8 +167,36 @@ impl Desktop {
             self.urgent.remove(&monitor.active_workspace.id);
         }
         self.load_classes();
+        if !self.knows_full {
+            self.load_full();
+        }
+        if !self.knows_casts {
+            self.load_casts();
+        }
         self.is_there = true;
         Ok(())
+    }
+
+    fn load_casts(&mut self) {
+        self.knows_casts = true;
+        if let Ok(casts) = hyprland::read("captures") {
+            self.casts = casts;
+        }
+    }
+
+    fn load_full(&mut self) {
+        let windows: Vec<Window> = hyprland::read("clients").unwrap_or_default();
+        self.full = windows
+            .iter()
+            .filter(|window| window.fullscreen)
+            .map(|window| window.workspace.id)
+            .collect();
+        self.knows_full = self.full.is_empty();
+    }
+
+    pub fn is_filled(&self, monitor: &str) -> bool {
+        self.monitor(monitor)
+            .is_some_and(|monitor| self.full.contains(&monitor.active_workspace.id))
     }
 
     fn load_classes(&mut self) {
@@ -225,6 +277,11 @@ impl Desktop {
                     self.casts = self.casts.saturating_sub(1);
                 }
             }
+            "captures" => self.load_casts(),
+            "fullscreen" => {
+                self.knows_full = false;
+                changed.layout = true;
+            }
             "urgent" => {
                 let windows: Vec<Window> = hyprland::read("clients").unwrap_or_default();
                 let urgent = windows
@@ -299,6 +356,11 @@ impl Desktop {
                     is_active: id == own || (config.all_screens && active.contains(&id)),
                     is_used: known.is_some_and(|known| known.windows > 0),
                     is_urgent: self.urgent.contains(&id),
+                    class: known
+                        .filter(|known| known.windows > 0)
+                        .and_then(|known| self.classes.get(&known.last))
+                        .cloned()
+                        .unwrap_or_default(),
                 }
             })
             .collect()

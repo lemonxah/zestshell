@@ -1,8 +1,17 @@
+use crate::lang;
 use crate::{files, process};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const DEEPEST: usize = 4;
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Act {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    exec: String,
+}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct App {
@@ -12,25 +21,11 @@ pub struct App {
     pub words: String,
     pub icon: String,
     pub class: String,
+    pub actions: Vec<Act>,
     exec: String,
     folder: Option<String>,
     in_terminal: bool,
     is_hidden: bool,
-}
-
-fn language() -> Vec<String> {
-    let name = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|value| !value.is_empty())
-        .unwrap_or_default();
-    let name = name.split('.').next().unwrap_or_default();
-    let mut names = vec![name.to_owned()];
-    if let Some((short, _)) = name.split_once('_') {
-        names.push(short.to_owned());
-    }
-    names.retain(|name| !name.is_empty() && name != "C" && name != "POSIX");
-    names
 }
 
 fn unescaped(text: &str) -> String {
@@ -51,6 +46,42 @@ fn unescaped(text: &str) -> String {
         }
     }
     plain
+}
+
+fn act(id: &str, text: &str, languages: &[String]) -> Option<Act> {
+    let mut act = Act {
+        id: id.to_owned(),
+        ..Act::default()
+    };
+    let mut best = usize::MAX;
+    let head = format!("[Desktop Action {id}]");
+    let lines = text
+        .lines()
+        .skip_while(|line| line.trim() != head)
+        .skip(1)
+        .take_while(|line| !line.starts_with('['));
+    for (key, value) in lines.filter_map(|line| line.split_once('=')) {
+        let (key, value) = (key.trim(), value.trim());
+        let rank = match key.strip_prefix("Name") {
+            Some("") => usize::MAX - 1,
+            Some(rest) => {
+                let language = rest.trim_matches(['[', ']']);
+                let place = languages.iter().position(|name| name == language);
+                place.unwrap_or(usize::MAX)
+            }
+            None => usize::MAX,
+        };
+        if rank < best {
+            best = rank;
+            act.name = unescaped(value);
+        }
+        match key {
+            "Exec" => value.clone_into(&mut act.exec),
+            "Icon" => value.clone_into(&mut act.icon),
+            _ => {}
+        }
+    }
+    (!act.name.is_empty() && !act.exec.is_empty()).then_some(act)
 }
 
 fn read(id: &str, text: &str, languages: &[String]) -> Option<App> {
@@ -109,6 +140,10 @@ fn read(id: &str, text: &str, languages: &[String]) -> Option<App> {
             "OnlyShowIn" => app.is_hidden |= !names_us(value),
             "NotShowIn" => app.is_hidden |= names_us(value),
             "TryExec" => try_exec = Some(value.to_owned()),
+            "Actions" => {
+                let ids = value.split(';').filter(|id| !id.is_empty());
+                app.actions = ids.filter_map(|id| act(id, text, languages)).collect();
+            }
             _ => {}
         }
     }
@@ -159,8 +194,16 @@ fn unescaped_once(text: &str) -> String {
 
 impl App {
     pub fn command(&self, terminal: &str) -> String {
+        self.command_of(&self.exec, terminal)
+    }
+
+    pub fn act(&self, act: &Act, terminal: &str) -> String {
+        self.command_of(&act.exec, terminal)
+    }
+
+    fn command_of(&self, exec: &str, terminal: &str) -> String {
         let mut words = Vec::new();
-        for word in arguments(&self.exec) {
+        for word in arguments(exec) {
             match word.as_str() {
                 "%f" | "%F" | "%u" | "%U" | "%d" | "%D" | "%n" | "%N" | "%v" | "%m" | "%k" => {}
                 "%i" if !self.icon.is_empty() => {
@@ -226,7 +269,7 @@ fn collect(root: &Path, folder: &Path, depth: usize, found: &mut Vec<(String, Pa
 }
 
 pub fn load_all() -> Vec<App> {
-    let languages = language();
+    let languages = lang::wished();
     let mut known = BTreeSet::new();
     let mut apps = Vec::new();
     for folder in files::data_folders() {
@@ -256,7 +299,7 @@ pub fn load(id: &str) -> Option<App> {
             let (first, rest) = id.split_once('-')?;
             std::fs::read_to_string(root.join(first).join(format!("{rest}.desktop"))).ok()
         })?;
-        read(id, &text, &language())
+        read(id, &text, &lang::wished())
     })
 }
 
@@ -287,6 +330,18 @@ mod tests {
             ..App::default()
         };
         assert_eq!(app.command("kitty"), "cd '/tmp' && kitty -e 'htop' '%' 'H'");
+    }
+
+    #[test]
+    fn the_actions_of_an_app_are_read() {
+        let text = "[Desktop Entry]\nType=Application\nName=Web\nExec=web %u\nActions=new;gone;private;\n[Desktop Action new]\nName=New window\nExec=web --new %u\n[Desktop Action private]\nExec=web --private\nName[de]=Privates Fenster\nName=Private window\nIcon=mask\n";
+        let app = read("web", text, &["de".into()]).unwrap();
+        let names: Vec<&str> = app.actions.iter().map(|act| act.name.as_str()).collect();
+        assert_eq!(names, ["New window", "Privates Fenster"]);
+        assert_eq!(app.actions[1].icon, "mask");
+        assert_eq!(app.act(&app.actions[0], "kitty"), "'web' '--new'");
+        let app = read("web", text, &[]).unwrap();
+        assert_eq!(app.actions[1].name, "Private window");
     }
 
     #[test]

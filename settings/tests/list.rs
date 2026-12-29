@@ -1,37 +1,23 @@
-use futures_util::{FutureExt, StreamExt};
+mod window;
+
 use iced::advanced::widget::{Operation, operation};
 use iced::keyboard::key::Named;
-use iced::mouse::{self, Button, ScrollDelta};
-use iced::{Color, Event, Point, Rectangle, Size, Task, window};
-use iced_test::core::renderer::{Headless, Style};
-use iced_test::core::{Font, Pixels, clipboard};
-use iced_test::runtime::user_interface::{Cache, UserInterface};
-use iced_test::runtime::{Action, task};
+use iced::mouse;
+use iced::{Event, Point, Rectangle, Size};
 use iced_test::selector::{Candidate, Selector};
-use iced_test::simulator::{tap_key, typewrite};
 use image::RgbaImage;
 use serde_json::{Value as Json, json};
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use window::{Window, press, seen};
 use zestshell_settings::app::{App, Message};
 use zestshell_settings::bus::Listed;
 use zestshell_settings::fonts::Fonts;
 use zestshell_settings::palette::Palette;
-use zestshell_settings::view::view;
 use zestshell_settings_protocol::{Description, Registration};
 
 const SIZE: Size = Size::new(1040.0, 700.0);
 const LAYOUTS: usize = 400;
 const ICON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/app.svg");
-
-struct Window {
-    app: App,
-    cache: Option<Cache>,
-    renderer: iced::Renderer,
-    cursor: mouse::Cursor,
-    size: Size,
-}
 
 fn description() -> Description {
     let layouts: Vec<Json> = (0..LAYOUTS)
@@ -86,182 +72,34 @@ fn installed() -> Fonts {
     Fonts::read(&many.chain([real.to_owned()]).collect::<String>())
 }
 
-impl Window {
-    fn open() -> Self {
-        Self::with(description())
-    }
+fn open() -> Window {
+    with(description())
+}
 
-    fn with_fonts(fonts_there: Fonts) -> Self {
-        let mut window = Self::with(fonts());
-        drop(window.app.update(Message::Fonts(Arc::new(fonts_there))));
-        window
-    }
+fn with_fonts(fonts_there: Fonts) -> Window {
+    let mut window = with(fonts());
+    drop(window.app.update(Message::Fonts(Arc::new(fonts_there))));
+    window
+}
 
-    fn with(description: Description) -> Self {
-        let mut app = App::new(Palette::default(), None);
-        let place = Registration {
-            id: "login".into(),
-            name: "Login screen".into(),
-            bus: "org.example.login".into(),
-            ..Default::default()
-        };
-        let listed = Listed {
-            places: vec![place],
-            mistakes: Vec::new(),
-        };
-        drop(app.update(Message::Listed(Ok(listed))));
-        let described = Box::new(Ok(description));
-        let shown = app.update(Message::Described(0, 1, described));
-        let renderer = <iced::Renderer as Headless>::new(Font::DEFAULT, Pixels(16.0), None)
-            .now_or_never()
-            .flatten()
-            .expect("a software renderer");
-        let mut window = Self {
-            app,
-            cache: None,
-            renderer,
-            cursor: mouse::Cursor::Unavailable,
-            size: SIZE,
-        };
-        window.run(shown);
-        window
-    }
-
-    fn interface<T>(
-        &mut self,
-        work: impl FnOnce(
-            &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
-            &mut iced::Renderer,
-        ) -> T,
-    ) -> T {
-        let cache = self.cache.take().unwrap_or_default();
-        let mut interface =
-            UserInterface::build(view(&self.app), self.size, cache, &mut self.renderer);
-        let result = work(&mut interface, &mut self.renderer);
-        self.cache = Some(interface.into_cache());
-        result
-    }
-
-    fn run(&mut self, task: Task<Message>) {
-        let Some(mut actions) = task::into_stream(task) else {
-            return;
-        };
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        while let Some(action) = runtime.block_on(actions.next()) {
-            match action {
-                Action::Widget(mut operation) => self.interface(|interface, renderer| {
-                    interface.operate(renderer, operation.as_mut());
-                }),
-                Action::Output(message) => {
-                    let task = self.app.update(message);
-                    self.run(task);
-                }
-                _ => {}
-            }
-        }
-    }
-
-    fn send(&mut self, events: impl IntoIterator<Item = Event>) {
-        for event in events {
-            if let Event::Mouse(mouse::Event::CursorMoved { position }) = event {
-                self.cursor = mouse::Cursor::Available(position);
-            }
-            let cursor = self.cursor;
-            let mut messages = Vec::new();
-            self.interface(|interface, renderer| {
-                let _ = interface.update(
-                    &[event],
-                    cursor,
-                    renderer,
-                    &mut clipboard::Null,
-                    &mut messages,
-                );
-            });
-            for message in messages {
-                let task = self.app.update(message);
-                self.run(task);
-            }
-        }
-    }
-
-    fn press_at(&mut self, position: Point) {
-        self.send([
-            Event::Mouse(mouse::Event::CursorMoved { position }),
-            Event::Mouse(mouse::Event::ButtonPressed(Button::Left)),
-            Event::Mouse(mouse::Event::ButtonReleased(Button::Left)),
-        ]);
-    }
-
-    fn scroll(&mut self, pixels: f32) {
-        let delta = ScrollDelta::Pixels { x: 0.0, y: -pixels };
-        self.send([Event::Mouse(mouse::Event::WheelScrolled { delta })]);
-    }
-
-    fn key(&mut self, key: Named) {
-        self.send(tap_key(key, None).collect::<Vec<_>>());
-    }
-
-    fn write(&mut self, words: &str) {
-        self.send(typewrite(words).collect::<Vec<_>>());
-    }
-
-    fn texts(&mut self) -> Vec<(String, Rectangle, bool)> {
-        let mut operation = Selector::find_all(|candidate: Candidate<'_>| match candidate {
-            Candidate::Text {
-                content,
-                bounds,
-                visible_bounds,
-                ..
-            } => Some((content.to_owned(), bounds, visible_bounds.is_some())),
-            _ => None,
-        });
-        self.interface(|interface, renderer| {
-            interface.operate(renderer, &mut operation::black_box(&mut operation));
-        });
-        match Operation::finish(&operation) {
-            operation::Outcome::Some(found) => found,
-            _ => Vec::new(),
-        }
-    }
-
-    fn place(&mut self, label: &str) -> Rectangle {
-        let texts = self.texts();
-        let found = texts.iter().find(|(content, ..)| content == label);
-        found.unwrap_or_else(|| panic!("{label} is not there")).1
-    }
-
-    fn field(&mut self, label: &str) -> Point {
-        Point::new(840.0, self.place(label).center_y())
-    }
-
-    fn picture(&mut self, name: &str) -> RgbaImage {
-        let (size, cursor) = (self.size, self.cursor);
-        let theme = self.app.palette.theme();
-        let pixels = self.interface(|interface, renderer| {
-            let redraw = Event::Window(window::Event::RedrawRequested(Instant::now()));
-            let _ = interface.update(
-                &[redraw],
-                cursor,
-                renderer,
-                &mut clipboard::Null,
-                &mut Vec::new(),
-            );
-            let style = Style {
-                text_color: Color::WHITE,
-            };
-            interface.draw(renderer, &theme, &style, cursor);
-            let whole = Size::new(size.width as u32, size.height as u32);
-            renderer.screenshot(whole, 1.0, Color::BLACK)
-        });
-        let picture = RgbaImage::from_raw(size.width as u32, size.height as u32, pixels).unwrap();
-        if let Some(folder) = std::env::var_os("PICTURES") {
-            let file = PathBuf::from(folder).join(format!("{name}.png"));
-            picture.save(file).unwrap();
-        }
-        picture
-    }
+fn with(description: Description) -> Window {
+    let mut app = App::new(Palette::default(), None);
+    let place = Registration {
+        id: "login".into(),
+        name: "Login screen".into(),
+        bus: "org.example.login".into(),
+        ..Default::default()
+    };
+    let listed = Listed {
+        places: vec![place],
+        mistakes: Vec::new(),
+    };
+    drop(app.update(Message::Listed(Ok(listed))));
+    let described = Box::new(Ok(description));
+    let shown = app.update(Message::Described(0, 1, described));
+    let mut window = Window::of(app, SIZE);
+    window.run(shown);
+    window
 }
 
 fn changed(one: &RgbaImage, other: &RgbaImage) -> Rectangle<u32> {
@@ -283,7 +121,7 @@ fn changed(one: &RgbaImage, other: &RgbaImage) -> Rectangle<u32> {
 
 #[test]
 fn a_scrolled_list_is_drawn_inside_its_edges() {
-    let mut window = Window::open();
+    let mut window = open();
     let closed = window.picture("list-closed");
     let field = window.field("Layout");
     window.press_at(field);
@@ -311,7 +149,7 @@ fn is_open(window: &Window) -> bool {
 
 #[test]
 fn a_long_list_is_searched_and_chosen_with_the_keys() {
-    let mut window = Window::open();
+    let mut window = open();
     let field = window.field("Layout");
     window.press_at(field);
     window.write("russ");
@@ -338,7 +176,7 @@ fn a_long_list_is_searched_and_chosen_with_the_keys() {
 
 #[test]
 fn the_chosen_line_is_in_view_and_a_line_is_chosen_with_the_mouse() {
-    let mut window = Window::open();
+    let mut window = open();
     let field = window.field("Layout");
     window.press_at(field);
     let texts = window.texts();
@@ -369,7 +207,7 @@ fn the_chosen_line_is_in_view_and_a_line_is_chosen_with_the_mouse() {
 
 #[test]
 fn a_list_closes_without_a_change() {
-    let mut window = Window::open();
+    let mut window = open();
     let field = window.field("Layout");
     let seconds = window.field("Seconds");
     window.press_at(field);
@@ -387,7 +225,7 @@ fn a_list_closes_without_a_change() {
 
 #[test]
 fn nothing_moves_when_a_list_opens() {
-    let mut window = Window::open();
+    let mut window = open();
     let labels = [
         "Keyboard", "Layout", "Time", "Seconds", "Discard", "Apply", "17:04",
     ];
@@ -403,7 +241,7 @@ fn nothing_moves_when_a_list_opens() {
 
 #[test]
 fn a_list_without_room_below_opens_above() {
-    let mut window = Window::open();
+    let mut window = open();
     window.size = Size::new(1040.0, 330.0);
     let field = window.field("Clock");
     let closed = window.picture("list-low-closed");
@@ -415,39 +253,9 @@ fn a_list_without_room_below_opens_above() {
     assert!((edges.y as f32) < field.y - 30.0, "{edges:?}");
 }
 
-fn seen(window: &mut Window, label: &str) -> Vec<Rectangle> {
-    let mut operation = Selector::find_all(|candidate: Candidate<'_>| match candidate {
-        Candidate::Text {
-            content,
-            visible_bounds,
-            ..
-        } => Some((content.to_owned(), visible_bounds?)),
-        Candidate::TextInput {
-            state,
-            visible_bounds,
-            ..
-        } => Some((state.text().to_owned(), visible_bounds?)),
-        _ => None,
-    });
-    window.interface(|interface, renderer| {
-        interface.operate(renderer, &mut operation::black_box(&mut operation));
-    });
-    let operation::Outcome::Some(found) = Operation::finish(&operation) else {
-        return Vec::new();
-    };
-    let found = found.into_iter().filter(|(words, _)| words == label);
-    found.map(|(_, bounds)| bounds).collect()
-}
-
-fn press(window: &mut Window, label: &str, at: usize) {
-    let place = seen(window, label);
-    let place = place.get(at).unwrap_or_else(|| panic!("no {label} {at}"));
-    window.press_at(place.center());
-}
-
 #[test]
 fn a_font_is_searched_and_chosen() {
-    let mut window = Window::with_fonts(installed());
+    let mut window = with_fonts(installed());
     assert_eq!(seen(&mut window, "DejaVu Sans").len(), 1);
     let field = window.field("Bar");
     window.press_at(field);
@@ -468,7 +276,7 @@ fn a_font_is_searched_and_chosen() {
 
 #[test]
 fn the_size_of_a_font_is_kept_and_changed() {
-    let mut window = Window::with_fonts(installed());
+    let mut window = with_fonts(installed());
     let field = window.field("Apps");
     window.press_at(field);
     window.key(Named::Enter);
@@ -493,7 +301,7 @@ fn the_size_of_a_font_is_kept_and_changed() {
 
 #[test]
 fn only_fonts_with_a_fixed_width_are_offered() {
-    let mut window = Window::with_fonts(installed());
+    let mut window = with_fonts(installed());
     let field = window.field("Code");
     window.press_at(field);
     assert_eq!(seen(&mut window, "Fira Code").len(), 1);
@@ -510,7 +318,7 @@ fn a_font_can_be_left_to_the_program() {
     let text =
         json!({"protocol": 1, "pages": [{"title": "Text", "groups": [{"fields": [field]}]}]});
     let description = Description::read(text.to_string().as_bytes()).unwrap();
-    let mut window = Window::with(description);
+    let mut window = with(description);
     assert_eq!(seen(&mut window, "Chosen by each program").len(), 1);
     drop(window.app.update(Message::Fonts(Arc::new(installed()))));
     let field = window.field("Code");
@@ -530,7 +338,7 @@ fn a_font_can_be_left_to_the_program() {
 
 #[test]
 fn only_the_lines_in_view_are_built() {
-    let mut window = Window::with_fonts(installed());
+    let mut window = with_fonts(installed());
     let field = window.field("Bar");
     window.press_at(field);
     let built = |window: &mut Window| {
@@ -560,7 +368,7 @@ fn only_the_lines_in_view_are_built() {
 
 #[test]
 fn nothing_moves_when_a_font_is_chosen() {
-    let mut window = Window::with_fonts(installed());
+    let mut window = with_fonts(installed());
     let labels = ["Bar", "Apps", "Code", "Seconds", "Discard", "Apply"];
     let usual = labels.map(|label| window.place(label));
     for label in ["Bar", "Apps", "Code"] {
@@ -579,7 +387,7 @@ fn a_missing_list_of_fonts_is_told() {
         problem: Some("fc-list: not there".into()),
         ..Fonts::default()
     };
-    let mut window = Window::with_fonts(problem);
+    let mut window = with_fonts(problem);
     let field = window.field("Bar");
     window.press_at(field);
     window.place("fc-list: not there");
@@ -589,7 +397,7 @@ fn a_missing_list_of_fonts_is_told() {
 
 #[test]
 fn apps_are_added_swapped_moved_and_removed() {
-    let mut window = Window::with(apps(&json!(["app1", "app2"])));
+    let mut window = with(apps(&json!(["app1", "app2"])));
     window.picture("apps-closed");
     press(&mut window, "Add an app", 0);
     assert!(seen(&mut window, "App 03").len() == 1 && seen(&mut window, "App 01").len() == 1);
@@ -635,7 +443,7 @@ fn apps_are_added_swapped_moved_and_removed() {
 
 #[test]
 fn an_open_app_line_closes_without_a_change() {
-    let mut window = Window::with(apps(&json!(["app1", "app2"])));
+    let mut window = with(apps(&json!(["app1", "app2"])));
     press(&mut window, "App 01", 0);
     assert!(is_open(&window));
     window.key(Named::Enter);
@@ -647,7 +455,7 @@ fn an_open_app_line_closes_without_a_change() {
 
 #[test]
 fn a_longer_list_moves_nothing_above_it() {
-    let mut window = Window::with(apps(&json!(["app1"])));
+    let mut window = with(apps(&json!(["app1"])));
     let labels = [
         "Seconds",
         "Apps",
@@ -666,7 +474,7 @@ fn a_longer_list_moves_nothing_above_it() {
 
 #[test]
 fn the_icon_of_the_usual_app_is_drawn_after_a_reset() {
-    let mut window = Window::with(apps(&json!(["app6"])));
+    let mut window = with(apps(&json!(["app6"])));
     press(&mut window, "Reset", 0);
     assert_eq!(changes(&window), json!({"pinned": null}));
     let place = seen(&mut window, "App 09")[0];
@@ -677,7 +485,7 @@ fn the_icon_of_the_usual_app_is_drawn_after_a_reset() {
 
 #[test]
 fn an_icon_is_drawn_and_a_missing_icon_keeps_its_room() {
-    let mut window = Window::with(apps(&json!(["app1", "app6"])));
+    let mut window = with(apps(&json!(["app1", "app6"])));
     let places = ["App 01", "App 06"].map(|label| seen(&mut window, label)[0]);
     assert!(places.iter().all(|place| place.x == places[0].x));
     let picture = window.picture("apps-icons");

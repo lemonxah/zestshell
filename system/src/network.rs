@@ -59,7 +59,7 @@ pub fn page() -> Option<Page> {
     if has_wifi {
         let is_on = command("nmcli", &["radio", "wifi"]).is_ok_and(|text| text.trim() == "enabled");
         let field = Field::toggle("network.wifi", "Wi-Fi", is_on, true)
-            .help("The control centre of the bar has the list of networks.");
+            .help("The quick settings of the bar have the list of networks.");
         groups.push(Group::new("Wi-Fi", vec![field]));
     }
     let saved = table(&["-f", "NAME,UUID,TYPE", "connection", "show"]).unwrap_or_default();

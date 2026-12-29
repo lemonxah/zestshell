@@ -1,4 +1,5 @@
 use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 pub const NAME: &str = "zestshell";
@@ -37,12 +38,15 @@ pub fn runtime() -> PathBuf {
     variable("XDG_RUNTIME_DIR").unwrap_or_else(std::env::temp_dir)
 }
 
+pub fn data_home() -> PathBuf {
+    variable("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share"))
+}
+
 pub fn data_folders() -> Vec<PathBuf> {
-    let own = variable("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share"));
     let common = std::env::var_os("XDG_DATA_DIRS")
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    std::iter::once(own)
+    std::iter::once(data_home())
         .chain(std::env::split_paths(&common))
         .filter(|folder| folder.is_absolute())
         .collect()
@@ -62,6 +66,14 @@ pub fn has_program(name: &str) -> bool {
 }
 
 pub fn replace(path: &Path, text: &str) -> io::Result<()> {
+    put(path, text, 0o666)
+}
+
+pub fn replace_private(path: &Path, text: &str) -> io::Result<()> {
+    put(path, text, 0o600)
+}
+
+fn put(path: &Path, text: &str, mode: u32) -> io::Result<()> {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     std::fs::create_dir_all(folder)?;
@@ -71,7 +83,12 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
         name.to_string_lossy(),
         std::process::id()
     ));
-    let written = std::fs::File::create(&part)
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(mode)
+        .open(&part)
         .and_then(|mut file| {
             file.write_all(text.as_bytes())?;
             file.sync_all()
@@ -98,6 +115,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
         assert!(link.symlink_metadata().unwrap().is_symlink());
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_private_file_is_only_for_its_owner() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.json");
+        replace_private(&path, "x").unwrap();
+        let mode = path.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

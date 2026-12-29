@@ -1,0 +1,2923 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "%A, %d %B"
+msgstr "%A %d %B"
+
+msgid "%A, %d %B %Y"
+msgstr "%A %d %B %Y"
+
+msgid "%H:%M, %A, %d %B"
+msgstr "%H:%M, %A %d %B"
+
+msgid "0 goes from left to right, 90 from top to bottom."
+msgstr "0 va de gauche à droite, 90 de haut en bas."
+
+msgid "0 never hides it."
+msgstr "0 ne le masque jamais."
+
+msgid "0 turns it off."
+msgstr "0 le désactive."
+
+msgid "0 uses the workspace rules of Hyprland, without the order below."
+msgstr "0 utilise les règles de Hyprland, sans l'ordre ci-dessous."
+
+msgid "1 app plays sound"
+msgstr "1 programme joue du son"
+
+msgid "1 change"
+msgstr "1 changement"
+
+msgid "1 h"
+msgstr "1 h"
+
+msgid "1 notification"
+msgstr "1 notification"
+
+msgid "1 result"
+msgstr "1 résultat"
+
+msgid "10 min"
+msgstr "10 min"
+
+msgid "10 to 100 percent."
+msgstr "De 10 à 100 pour cent."
+
+msgid "25 min"
+msgstr "25 min"
+
+msgid "270° clockwise"
+msgstr "270° dans le sens horaire"
+
+msgid "5 min"
+msgstr "5 min"
+
+msgid "8 to 63 characters"
+msgstr "8 à 63 caractères"
+
+msgid "90° clockwise"
+msgstr "90° dans le sens horaire"
+
+msgid "A .pem or .p12 file"
+msgstr "Un fichier .pem ou .p12"
+
+msgid "A background here is used instead of the one for all monitors."
+msgstr "Un fond ici est utilisé à la place de celui de tous les écrans."
+
+msgid "A calendar is not loaded: {}"
+msgstr "Un calendrier n'est pas chargé : {}"
+
+msgid "A click focuses windows"
+msgstr "Un clic donne le focus aux fenêtres"
+
+msgid "A colour or value is not complete"
+msgstr "Une couleur ou une valeur est incomplète"
+
+msgid "A font that is changed in one program afterwards stays until the font here is changed again. The login and lock screen have their own setting."
+msgstr "Une police changée ensuite dans un programme reste jusqu'à ce que la police soit de nouveau changée ici. L'écran de connexion et l'écran de verrouillage ont leur propre réglage."
+
+msgid "A little too far and back"
+msgstr "Un peu trop loin, puis retour"
+
+msgid "A picture, a GIF or a video."
+msgstr "Une image, un GIF ou une vidéo."
+
+msgid "A right click forgets it"
+msgstr "Un clic droit l'oublie"
+
+msgid "A tab with a name is always shown."
+msgstr "Un onglet avec un nom est toujours affiché."
+
+msgid "A time of 0 turns one animation off."
+msgstr "Un temps de 0 désactive une animation."
+
+msgid "About"
+msgstr "À propos"
+
+msgid "Acceleration"
+msgstr "Accélération"
+
+msgid "Add"
+msgstr "Ajouter"
+
+msgid "Add a part"
+msgstr "Ajouter un élément"
+
+msgid "Add a program"
+msgstr "Ajouter un programme"
+
+msgid "Add a rule"
+msgstr "Ajouter une règle"
+
+msgid "Add a variable"
+msgstr "Ajouter une variable"
+
+msgid "Add an app"
+msgstr "Ajouter un programme"
+
+msgid "Addresses, VPN and more"
+msgstr "Adresses, VPN et plus"
+
+msgid "All"
+msgstr "Toutes"
+
+msgid "All day"
+msgstr "Toute la journée"
+
+msgid "All monitors"
+msgstr "Tous les écrans"
+
+msgid "All monitors, averaged"
+msgstr "Tous les écrans, en moyenne"
+
+msgid "All screens"
+msgstr "Tous les écrans"
+
+msgid "Allow"
+msgstr "Autoriser"
+
+msgid "Allow {} to connect?"
+msgstr "Autoriser {} à se connecter ?"
+
+msgid "Also programs on other computers, over ssh."
+msgstr "Aussi les programmes sur d'autres ordinateurs, par ssh."
+
+msgid "Always the same speed"
+msgstr "Toujours à la même vitesse"
+
+msgid "Amount"
+msgstr "Quantité"
+
+msgid "Angle"
+msgstr "Angle"
+
+msgid "Animations"
+msgstr "Animations"
+
+msgid "Anonymous identity"
+msgstr "Identité anonyme"
+
+msgid "Another program has changes or a mistake"
+msgstr "Un autre programme a des modifications ou une erreur"
+
+msgid "App"
+msgstr "Programme"
+
+msgid "Appearance"
+msgstr "Apparence"
+
+msgid "Apply"
+msgstr "Appliquer"
+
+msgid "Apps"
+msgstr "Programmes"
+
+msgid "Apps that open windows above themselves"
+msgstr "Programmes qui ouvrent des fenêtres au-dessus d'eux"
+
+msgid "Apr"
+msgstr "avr."
+
+msgid "April"
+msgstr "avril"
+
+msgid "Archives"
+msgstr "Archives"
+
+msgid "Around the window with focus."
+msgstr "Autour de la fenêtre qui a le focus."
+
+msgid "Arrow"
+msgstr "Flèche"
+
+msgid "As in strftime."
+msgstr "Comme dans strftime."
+
+msgid "As usual"
+msgstr "Comme d'habitude"
+
+msgid "Ask for administrator passwords"
+msgstr "Demander les mots de passe d'administrateur"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Aug"
+msgstr "août"
+
+msgid "August"
+msgstr "août"
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Background"
+msgstr "Fond"
+
+msgid "Balanced"
+msgstr "Équilibré"
+
+msgid "Bamboo leaves"
+msgstr "Feuilles de bambou"
+
+msgid "Bar"
+msgstr "Barre"
+
+msgid "Batteries of devices"
+msgstr "Batteries des appareils"
+
+msgid "Battery"
+msgstr "Batterie"
+
+msgid "Battery warnings"
+msgstr "Alertes de batterie"
+
+msgid "Battery, {}%"
+msgstr "Batterie, {} %"
+
+msgid "Battery: {}%, {}"
+msgstr "Batterie : {} %, {}"
+
+msgid "Behaviour"
+msgstr "Comportement"
+
+msgid "Blink"
+msgstr "Clignotement"
+
+msgid "Block"
+msgstr "Bloc"
+
+msgid "Blossoms"
+msgstr "Fleurs"
+
+msgid "Bluetooth devices"
+msgstr "Appareils Bluetooth"
+
+msgid "Bluetooth is off"
+msgstr "Le Bluetooth est coupé"
+
+msgid "Blur"
+msgstr "Flou"
+
+msgid "Blur behind it"
+msgstr "Flou derrière elle"
+
+msgid "Blur behind panels"
+msgstr "Flou derrière les panneaux"
+
+msgid "Blur behind windows"
+msgstr "Flou derrière les fenêtres"
+
+msgid "Blur what is behind the window"
+msgstr "Flouter ce qui est derrière la fenêtre"
+
+msgid "Border"
+msgstr "Bordure"
+
+msgid "Border with focus"
+msgstr "Bordure avec focus"
+
+msgid "Border without focus"
+msgstr "Bordure sans focus"
+
+msgid "Bottom"
+msgstr "Bas"
+
+msgid "Brightness"
+msgstr "Luminosité"
+
+msgid "Brightness of all monitors"
+msgstr "Luminosité de tous les écrans"
+
+msgid "Brightness of everything else"
+msgstr "Luminosité de tout le reste"
+
+msgid "Brightness of {}"
+msgstr "Luminosité de {}"
+
+msgid "Brightness of {}: {}"
+msgstr "Luminosité de {} : {}"
+
+msgid "Built in"
+msgstr "Intégré"
+
+msgid "Butterflies"
+msgstr "Papillons"
+
+msgid "Button {}"
+msgstr "Bouton {}"
+
+msgid "By its shape"
+msgstr "Selon sa forme"
+
+msgid "By the device"
+msgstr "Selon l'appareil"
+
+msgid "Calendar"
+msgstr "Calendrier"
+
+msgid "Calendar files"
+msgstr "Fichiers de calendrier"
+
+msgid "Calendars"
+msgstr "Calendriers"
+
+msgid "Calls"
+msgstr "Appels"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Cancel, Escape"
+msgstr "Annuler, Échap"
+
+msgid "Caps lock is on"
+msgstr "Verr. maj. est activé"
+
+msgid "Caps lock off"
+msgstr "Verrouillage des majuscules désactivé"
+
+msgid "Caps lock on"
+msgstr "Verrouillage des majuscules activé"
+
+msgid "Certificate of the server"
+msgstr "Certificat du serveur"
+
+msgid "Change of workspace"
+msgstr "Changement d'espace"
+
+msgid "Change the lamp of external monitors"
+msgstr "Changer le rétroéclairage des écrans externes"
+
+msgid "Change to another pane"
+msgstr "Passage à un autre volet"
+
+msgid "Changed, not applied"
+msgstr "Modifié, non appliqué"
+
+msgid "Charging"
+msgstr "En charge"
+
+msgid "Check that the device shows the same code"
+msgstr "Vérifier que l'appareil affiche le même code"
+
+msgid "Checking"
+msgstr "Vérification"
+
+msgid "Cherry petals"
+msgstr "Pétales de cerisier"
+
+msgid "Choose"
+msgstr "Choisir"
+
+msgid "Choose {}"
+msgstr "Choisir {}"
+
+msgid "Chosen by each program"
+msgstr "Choisie par chaque programme"
+
+msgid "Chosen by the monitor"
+msgstr "Choisie par l'écran"
+
+msgid "Chosen by the system"
+msgstr "Choisie par le système"
+
+msgid "Clear all"
+msgstr "Tout effacer"
+
+msgid "Clear the search"
+msgstr "Effacer la recherche"
+
+msgid "Click a window or drag an area. Enter takes the marked part, Escape cancels"
+msgstr "Cliquer sur une fenêtre ou tracer une zone. Entrée prend la partie marquée, Échap annule"
+
+msgid "Click to focus"
+msgstr "Focus au clic"
+
+msgid "Client certificate"
+msgstr "Certificat du client"
+
+msgid "Clipboard"
+msgstr "Presse-papiers"
+
+msgid "Clock"
+msgstr "Horloge"
+
+msgid "Clock and calendar"
+msgstr "Horloge et calendrier"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Close the window"
+msgstr "Fermer la fenêtre"
+
+msgid "Code"
+msgstr "Code"
+
+msgid "Codes such as us, de or za, separated by commas."
+msgstr "Codes comme us, de ou za, séparés par des virgules."
+
+msgid "Codes such as us, de or za, separated by commas. Empty is us."
+msgstr "Codes comme us, de ou za, séparés par des virgules. Vide est us."
+
+msgid "Colour"
+msgstr "Couleur"
+
+msgid "Colour gradient"
+msgstr "Dégradé de couleurs"
+
+msgid "Colour picker"
+msgstr "Pipette"
+
+msgid "Colour profile"
+msgstr "Profil de couleurs"
+
+msgid "Colour scheme"
+msgstr "Palette de couleurs"
+
+msgid "Colour temperature"
+msgstr "Température de couleur"
+
+msgid "Colour the folders of the Papirus icons"
+msgstr "Colorer les dossiers des icônes Papirus"
+
+msgid "Colours"
+msgstr "Couleurs"
+
+msgid "Colours are copied as"
+msgstr "Les couleurs sont copiées en"
+
+msgid "Colours of everything else"
+msgstr "Couleurs de tout le reste"
+
+msgid "Columns and rows"
+msgstr "Colonnes et lignes"
+
+msgid "Command"
+msgstr "Commande"
+
+msgid "Command for the bell"
+msgstr "Commande pour la cloche"
+
+msgid "Commands that the shell starts."
+msgstr "Commandes que la shell lance."
+
+msgid "Computer"
+msgstr "Ordinateur"
+
+msgid "Computer name"
+msgstr "Nom de l'ordinateur"
+
+msgid "Connect"
+msgstr "Connecter"
+
+msgid "Connected"
+msgstr "Connecté"
+
+msgid "Connecting"
+msgstr "Connexion"
+
+msgid "Content of the parts"
+msgstr "Contenu des éléments"
+
+msgid "Copied"
+msgstr "Copié"
+
+msgid "Copy the selection at once"
+msgstr "Copier la sélection aussitôt"
+
+msgid "Copy, Enter or Ctrl+C"
+msgstr "Copier, Entrée ou Ctrl+C"
+
+msgid "Count the changes in git"
+msgstr "Compter les changements dans git"
+
+msgid "Critical"
+msgstr "Critique"
+
+msgid "Cursor"
+msgstr "Curseur"
+
+msgid "Dark"
+msgstr "Sombre"
+
+msgid "Dark colours"
+msgstr "Couleurs sombres"
+
+msgid "Dark. A click changes to light"
+msgstr "Sombre. Un clic passe au clair"
+
+msgid "Date"
+msgstr "Date"
+
+msgid "Date and time"
+msgstr "Date et heure"
+
+msgid "Dec"
+msgstr "déc."
+
+msgid "December"
+msgstr "décembre"
+
+msgid "Default apps"
+msgstr "Programmes par défaut"
+
+msgid "Device"
+msgstr "Appareil"
+
+msgid "Devices"
+msgstr "Appareils"
+
+msgid "Dim the screens after"
+msgstr "Assombrir les écrans après"
+
+msgid "Dim windows without focus"
+msgstr "Assombrir les fenêtres sans focus"
+
+msgid "Discard"
+msgstr "Abandonner"
+
+msgid "Disk, memory, temperature and processor"
+msgstr "Disque, mémoire, température et processeur"
+
+msgid "Displays"
+msgstr "Affichages"
+
+msgid "Do not disturb"
+msgstr "Ne pas déranger"
+
+msgid "Do not disturb by itself"
+msgstr "Ne pas déranger automatique"
+
+msgid "Do not disturb is on"
+msgstr "Ne pas déranger est activé"
+
+msgid "Do not disturb is on while an app fills the screen"
+msgstr "Ne pas déranger est activé quand un programme remplit l'écran"
+
+msgid "Do not disturb is on while the screen is shared"
+msgstr "Ne pas déranger est activé quand l'écran est partagé"
+
+msgid "Dots"
+msgstr "Points"
+
+msgid "Down"
+msgstr "Bas"
+
+msgid "Drag the border to change the size"
+msgstr "Tirer la bordure pour changer la taille"
+
+msgid "Each monitor is drawn at its refresh rate, up to this."
+msgstr "Chaque écran est dessiné à sa fréquence, jusqu'à celle-ci."
+
+msgid "Each pass doubles the reach of the blur."
+msgstr "Chaque passe double la portée du flou."
+
+msgid "Edge of the screen"
+msgstr "Bord de l'écran"
+
+msgid "Edit the command line in vi mode"
+msgstr "Modifier la ligne de commande en mode vi"
+
+msgid "Effects"
+msgstr "Effets"
+
+msgid "Emoji"
+msgstr "Emoji"
+
+msgid "Empty"
+msgstr "Vide"
+
+msgid "Empty if in the same file"
+msgstr "Vide si dans le même fichier"
+
+msgid "Empty if it has none"
+msgstr "Vide si elle n'en a pas"
+
+msgid "Empty uses $TERMINAL, or zestterm."
+msgstr "Vide utilise $TERMINAL ou zestterm."
+
+msgid "End"
+msgstr "Fin"
+
+msgid "End it"
+msgstr "La terminer"
+
+msgid "End the session"
+msgstr "Terminer la session"
+
+msgid "Enter copies the result"
+msgstr "Entrée copie le résultat"
+
+msgid "Enter the PIN of {}"
+msgstr "Saisir le PIN de {}"
+
+msgid "Enter the code of {}"
+msgstr "Saisir le code de {}"
+
+msgid "Enter the name of the network"
+msgstr "Saisir le nom du réseau"
+
+msgid "Enter the password"
+msgstr "Saisir le mot de passe"
+
+msgid "Enter the user"
+msgstr "Saisir l'utilisateur"
+
+msgid "Enterprise (802.1X)"
+msgstr "Entreprise (802.1X)"
+
+msgid "Events"
+msgstr "Événements"
+
+msgid "Fade"
+msgstr "Apparaître"
+
+msgid "Fade of the blinking cursor"
+msgstr "Fondu du clignotement"
+
+msgid "Falloff"
+msgstr "Atténuation"
+
+msgid "Fast, then slow"
+msgstr "Rapide, puis lent"
+
+msgid "Faster movements go further"
+msgstr "Les mouvements rapides vont plus loin"
+
+msgid "Faster when moved fast"
+msgstr "Plus rapide avec des mouvements rapides"
+
+msgid "Feathers"
+msgstr "Plumes"
+
+msgid "Feb"
+msgstr "févr."
+
+msgid "February"
+msgstr "février"
+
+msgid "Fifth monitor"
+msgstr "Cinquième écran"
+
+msgid "File"
+msgstr "Fichier"
+
+msgid "File of the authority"
+msgstr "Fichier de l'autorité"
+
+msgid "File transfer"
+msgstr "Transfert de fichiers"
+
+msgid "Files"
+msgstr "Fichiers"
+
+msgid "Files that can be used"
+msgstr "Fichiers utilisables"
+
+msgid "Files that end with .ics, folders with such files, and addresses that start with https:// or webcal://. Separated by commas."
+msgstr "Fichiers qui se terminent par .ics, dossiers avec de tels fichiers et adresses qui commencent par https:// ou webcal://. Séparés par des virgules."
+
+msgid "Fingers that change the workspace"
+msgstr "Doigts qui changent d'espace"
+
+msgid "Fireflies"
+msgstr "Lucioles"
+
+msgid "First monitor"
+msgstr "Premier écran"
+
+msgid "Fit"
+msgstr "Ajustement"
+
+msgid "Flash for the bell"
+msgstr "Flash pour la cloche"
+
+msgid "Float"
+msgstr "Flottante"
+
+msgid "Floating on or off"
+msgstr "Flottante ou non"
+
+msgid "Flying seeds"
+msgstr "Graines volantes"
+
+msgid "Focus"
+msgstr "Focus"
+
+msgid "Focus mode"
+msgstr "Mode de focus"
+
+msgid "Focus the window below the pointer"
+msgstr "Focus sur la fenêtre sous le pointeur"
+
+msgid "Focus when it opens"
+msgstr "Focus à l'ouverture"
+
+msgid "Folder"
+msgstr "Dossier"
+
+msgid "Folder of recordings"
+msgstr "Dossier des enregistrements"
+
+msgid "Folder of screenshots"
+msgstr "Dossier des captures"
+
+msgid "Folders"
+msgstr "Dossiers"
+
+msgid "Folders that are searched"
+msgstr "Dossiers où chercher"
+
+msgid "Font"
+msgstr "Police"
+
+msgid "Font of documents"
+msgstr "Police des documents"
+
+msgid "Font with a fixed width"
+msgstr "Police à chasse fixe"
+
+msgid "Fonts"
+msgstr "Polices"
+
+msgid "For new windows."
+msgstr "Pour les nouvelles fenêtres."
+
+msgid "For new windows. * stands for any text. If several rules fit a window, the later one counts."
+msgstr "Pour les nouvelles fenêtres. * remplace n'importe quel texte. Si plusieurs règles conviennent à une fenêtre, la dernière compte."
+
+msgid "For terminals and code, when the fonts are used in all programs."
+msgstr "Pour les terminaux et le code, quand les polices sont utilisées dans tous les programmes."
+
+msgid "For the bar, the launcher, all popups and the settings app."
+msgstr "Pour la barre, le lanceur, toutes les fenêtres de la shell et les réglages."
+
+msgid "For the battery of a laptop and for wireless devices."
+msgstr "Pour la batterie d'un portable et pour les appareils sans fil."
+
+msgid "For the shell and the settings app. Texts without a translation stay in English."
+msgstr "Pour la shell et les réglages. Les textes sans traduction restent en anglais."
+
+msgid "For the tab Files. Separated by commas. Hidden files are left out."
+msgstr "Pour l'onglet Fichiers. Séparés par des virgules. Les fichiers cachés sont ignorés."
+
+msgid "Forget"
+msgstr "Oublier"
+
+msgid "Format"
+msgstr "Format"
+
+msgid "Format after a right click"
+msgstr "Format après un clic droit"
+
+msgid "Fourth monitor"
+msgstr "Quatrième écran"
+
+msgid "Frame"
+msgstr "Cadre"
+
+msgid "Fri"
+msgstr "ven."
+
+msgid "Friday"
+msgstr "vendredi"
+
+msgid "From"
+msgstr "De"
+
+msgid "From {}"
+msgstr "Dès {}"
+
+msgid "Full"
+msgstr "Pleine"
+
+msgid "Full in {}"
+msgstr "Pleine dans {}"
+
+msgid "Fullscreen"
+msgstr "Plein écran"
+
+msgid "Fullscreen games that ask for it show pictures at once. Parts of two pictures can be visible."
+msgstr "Les jeux en plein écran qui le demandent affichent les images immédiatement. Des parties de deux images peuvent être visibles."
+
+msgid "Fullscreen on or off"
+msgstr "Plein écran activé ou non"
+
+msgid "Game controllers count as use"
+msgstr "Les manettes de jeu comptent comme utilisation"
+
+msgid "Gaps"
+msgstr "Marges"
+
+msgid "Gas"
+msgstr "Gaz"
+
+msgid "General"
+msgstr "Général"
+
+msgid "Git branch and changes"
+msgstr "Branche et changements git"
+
+msgid "Glow"
+msgstr "Lueur"
+
+msgid "Go back to the settings before"
+msgstr "Revenir aux réglages précédents"
+
+msgid "Go to the left window"
+msgstr "Aller à la fenêtre de gauche"
+
+msgid "Go to the next tab"
+msgstr "Aller à l'onglet suivant"
+
+msgid "Go to the next window"
+msgstr "Aller à la fenêtre suivante"
+
+msgid "Go to the right window"
+msgstr "Aller à la fenêtre de droite"
+
+msgid "Go to the window above"
+msgstr "Aller à la fenêtre du dessus"
+
+msgid "Go to the window before"
+msgstr "Aller à la fenêtre précédente"
+
+msgid "Go to the window below"
+msgstr "Aller à la fenêtre du dessous"
+
+msgid "Go to workspace {}"
+msgstr "Aller à l'espace {}"
+
+msgid "Gradient"
+msgstr "Dégradé"
+
+msgid "Grow and fade"
+msgstr "Grandir et apparaître"
+
+msgid "Hardware cursor"
+msgstr "Curseur matériel"
+
+msgid "Has changes"
+msgstr "Contient des modifications"
+
+msgid "Height"
+msgstr "Hauteur"
+
+msgid "Hidden network"
+msgstr "Réseau caché"
+
+msgid "Hide the pointer after"
+msgstr "Masquer le pointeur après"
+
+msgid "Higher values keep the glow closer to the window."
+msgstr "Des valeurs plus élevées gardent la lueur plus près de la fenêtre."
+
+msgid "Higher values keep the shadow closer to the window."
+msgstr "Des valeurs plus hautes gardent l'ombre plus près de la fenêtre."
+
+msgid "Highest frame rate"
+msgstr "Fréquence maximale"
+
+msgid "How bright white is in programs without HDR, while HDR is on."
+msgstr "La luminosité du blanc dans les programmes sans HDR, quand le HDR est actif."
+
+msgid "How much falls, and how much gas and how many particles there are."
+msgstr "Combien il en tombe, et combien il y a de gaz et de particules."
+
+msgid "How strong the colours of programs without HDR are, while HDR is on."
+msgstr "L'intensité des couleurs des programmes sans HDR, quand le HDR est actif."
+
+msgid "Hyprland does this with its own setting."
+msgstr "Hyprland le fait avec son propre réglage."
+
+msgid "Icon of the last window"
+msgstr "Icône de la dernière fenêtre"
+
+msgid "Icons"
+msgstr "Icônes"
+
+msgid "Idle"
+msgstr "Inactivité"
+
+msgid "Ignore"
+msgstr "Ignorer"
+
+msgid "Image, {}"
+msgstr "Image, {}"
+
+msgid "In the air"
+msgstr "Dans l'air"
+
+msgid "In use"
+msgstr "Utilisé"
+
+msgid "In {} min, {} – {}"
+msgstr "Dans {} min, {} – {}"
+
+msgid "Inner authentication"
+msgstr "Authentification interne"
+
+msgid "Input"
+msgstr "Entrée"
+
+msgid "Input device"
+msgstr "Périphérique d'entrée"
+
+msgid "Islands"
+msgstr "Îlots"
+
+msgid "It asks for: {}. It is trusted afterwards and does not ask again"
+msgstr "Il demande : {}. Ensuite il est approuvé et ne demande plus"
+
+msgid "It is already being connected"
+msgstr "Il est déjà en cours de connexion"
+
+msgid "It is shown on the device or in its manual. Many devices use 0000 or 1234"
+msgstr "Il est affiché sur l'appareil ou dans son manuel. Beaucoup utilisent 0000 ou 1234"
+
+msgid "Its wallpaper gives the colours when they come from the main monitor."
+msgstr "Son fond d'écran donne les couleurs quand elles viennent de l'écran principal."
+
+msgid "Jan"
+msgstr "janv."
+
+msgid "January"
+msgstr "janvier"
+
+msgid "Jul"
+msgstr "juil."
+
+msgid "July"
+msgstr "juillet"
+
+msgid "Jun"
+msgstr "juin"
+
+msgid "June"
+msgstr "juin"
+
+msgid "Keep"
+msgstr "Garder"
+
+msgid "Keep a session after a crash"
+msgstr "Garder la session après un plantage"
+
+msgid "Keep awake"
+msgstr "Garder éveillé"
+
+msgid "Keep it"
+msgstr "La garder"
+
+msgid "Keep shells running without a window"
+msgstr "Garder les shells sans fenêtre"
+
+msgid "Keep the list after a restart"
+msgstr "Garder la liste après un redémarrage"
+
+msgid "Keep these display settings"
+msgstr "Garder ces réglages d'affichage"
+
+msgid "Keep these display settings?"
+msgstr "Garder ces réglages d'affichage ?"
+
+msgid "Key"
+msgstr "Clé"
+
+msgid "Keyboard"
+msgstr "Clavier"
+
+msgid "Keys"
+msgstr "Touches"
+
+msgid "Keys such as Ctrl+Z or space. Empty leaves the button to the program, if it knows pen tablets."
+msgstr "Touches comme Ctrl+Z ou space. Vide laisse le bouton au programme, s'il connaît les tablettes graphiques."
+
+msgid "Kinds"
+msgstr "Types"
+
+msgid "Labels"
+msgstr "Étiquettes"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "Launcher"
+msgstr "Lanceur"
+
+msgid "Launcher button"
+msgstr "Bouton du lanceur"
+
+msgid "Layout"
+msgstr "Disposition"
+
+msgid "Leave vi mode after copying"
+msgstr "Quitter le mode vi après la copie"
+
+msgid "Leaves"
+msgstr "Feuilles"
+
+msgid "Left"
+msgstr "Gauche"
+
+msgid "Left-handed buttons"
+msgstr "Boutons pour gauchers"
+
+msgid "Light"
+msgstr "Clair"
+
+msgid "Light and dark"
+msgstr "Clair et sombre"
+
+msgid "Light and power"
+msgstr "Lumière et énergie"
+
+msgid "Light or dark"
+msgstr "Clair ou sombre"
+
+msgid "Light. A click changes to dark"
+msgstr "Clair. Un clic passe au sombre"
+
+msgid "Line"
+msgstr "Ligne"
+
+msgid "Line height"
+msgstr "Hauteur de ligne"
+
+msgid "Lines"
+msgstr "Lignes"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Loading"
+msgstr "Chargement"
+
+msgid "Lock"
+msgstr "Verrouillage"
+
+msgid "Lock after"
+msgstr "Verrouiller après"
+
+msgid "Lock before the computer goes to sleep"
+msgstr "Verrouiller avant la mise en veille"
+
+msgid "Log in to {}"
+msgstr "Se connecter à {}"
+
+msgid "Log out"
+msgstr "Se déconnecter"
+
+msgid "Login"
+msgstr "Connexion"
+
+msgid "Login & Lock"
+msgstr "Connexion & verrouillage"
+
+msgid "Look"
+msgstr "Aspect"
+
+msgid "Low"
+msgstr "Faible"
+
+msgid "Lower is warmer."
+msgstr "Plus bas est plus chaud."
+
+msgid "Magnification"
+msgstr "Agrandissement"
+
+msgid "Mail"
+msgstr "Courriel"
+
+msgid "Main monitor"
+msgstr "Écran principal"
+
+msgid "Main screen"
+msgstr "Écran principal"
+
+msgid "Make a part unreadable"
+msgstr "Rendre une partie illisible"
+
+msgid "Making thumbnails"
+msgstr "Création des miniatures"
+
+msgid "Mar"
+msgstr "mars"
+
+msgid "March"
+msgstr "mars"
+
+msgid "May"
+msgstr "mai"
+
+msgid "Media"
+msgstr "Multimédia"
+
+msgid "Media keys"
+msgstr "Touches multimédia"
+
+msgid "Media player"
+msgstr "Lecteur multimédia"
+
+msgid "Memory"
+msgstr "Mémoire"
+
+msgid "Memory: {} of {}"
+msgstr "Mémoire : {} sur {}"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Message"
+msgstr "Message"
+
+msgid "Messages"
+msgstr "Messages"
+
+msgid "Method"
+msgstr "Méthode"
+
+msgid "Microphone"
+msgstr "Microphone"
+
+msgid "Microphone in use"
+msgstr "Microphone utilisé"
+
+msgid "Microphone off"
+msgstr "Micro coupé"
+
+msgid "Microphone on"
+msgstr "Micro activé"
+
+msgid "Microphone, camera and screen sharing in use"
+msgstr "Micro, caméra et partage d'écran en cours"
+
+msgid "Microphones"
+msgstr "Microphones"
+
+msgid "Middle"
+msgstr "Milieu"
+
+msgid "Mirrored"
+msgstr "En miroir"
+
+msgid "Mirrored, 180°"
+msgstr "En miroir, 180°"
+
+msgid "Mirrored, 270°"
+msgstr "En miroir, 270°"
+
+msgid "Mirrored, 90°"
+msgstr "En miroir, 90°"
+
+msgid "Mode"
+msgstr "Mode"
+
+msgid "Modem"
+msgstr "Modem"
+
+msgid "Mon"
+msgstr "lun."
+
+msgid "Monday"
+msgstr "lundi"
+
+msgid "Monitor"
+msgstr "Écran"
+
+msgid "Monitors"
+msgstr "Écrans"
+
+msgid "Monitors with a bar"
+msgstr "Écrans avec une barre"
+
+msgid "More need more of the graphics card."
+msgstr "Plus de passes demandent plus à la carte graphique."
+
+msgid "Most at the same time"
+msgstr "Maximum en même temps"
+
+msgid "Most in the list"
+msgstr "Maximum dans la liste"
+
+msgid "Motion"
+msgstr "Mouvement"
+
+msgid "Mouse"
+msgstr "Souris"
+
+msgid "Move the window down"
+msgstr "Déplacer la fenêtre vers le bas"
+
+msgid "Move the window left"
+msgstr "Déplacer la fenêtre à gauche"
+
+msgid "Move the window right"
+msgstr "Déplacer la fenêtre à droite"
+
+msgid "Move the window to workspace {}"
+msgstr "Déplacer la fenêtre vers l'espace {}"
+
+msgid "Move the window up"
+msgstr "Déplacer la fenêtre vers le haut"
+
+msgid "Move {}"
+msgstr "Déplacer {}"
+
+msgid "Move {} down"
+msgstr "Descendre {}"
+
+msgid "Move {} left"
+msgstr "Déplacer {} vers la gauche"
+
+msgid "Move {} right"
+msgstr "Déplacer {} vers la droite"
+
+msgid "Move {} up"
+msgstr "Monter {}"
+
+msgid "Movement"
+msgstr "Mouvement"
+
+msgid "Music"
+msgstr "Musique"
+
+msgid "Mute the microphone"
+msgstr "Couper le microphone"
+
+msgid "Mute the sound"
+msgstr "Couper le son"
+
+msgid "Mute {}"
+msgstr "Couper le son de {}"
+
+msgid "Muted"
+msgstr "Muet"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Name of the server"
+msgstr "Nom du serveur"
+
+msgid "Name of the session"
+msgstr "Nom de la session"
+
+msgid "Name of the workspace"
+msgstr "Nom de l'espace"
+
+msgid "Names of panels that get no blur and no animation, separated by commas."
+msgstr "Noms des panneaux sans flou ni animation, séparés par des virgules."
+
+msgid "Needs access to the i2c devices and a monitor with DDC/CI. Without it, the picture is made darker."
+msgstr "Nécessite l'accès aux périphériques i2c et un écran avec DDC/CI. Sinon, l'image est assombrie."
+
+msgid "Needs attention"
+msgstr "Demande l'attention"
+
+msgid "Needs the package papirus-icon-theme."
+msgstr "Nécessite le paquet papirus-icon-theme."
+
+msgid "Network"
+msgstr "Réseau"
+
+msgid "Network and Bluetooth"
+msgstr "Réseau et Bluetooth"
+
+msgid "Networks that do not show their name"
+msgstr "Réseaux qui ne montrent pas leur nom"
+
+msgid "New"
+msgstr "Nouveau"
+
+msgid "New display settings"
+msgstr "Nouveaux réglages d'affichage"
+
+msgid "New notifications"
+msgstr "Nouvelles notifications"
+
+msgid "Newest"
+msgstr "Récents"
+
+msgid "Next month"
+msgstr "Mois suivant"
+
+msgid "Next title"
+msgstr "Titre suivant"
+
+msgid "Night light"
+msgstr "Éclairage nocturne"
+
+msgid "No"
+msgstr "Non"
+
+msgid "No Bluetooth device is connected"
+msgstr "Aucun appareil Bluetooth n'est connecté"
+
+msgid "No changes"
+msgstr "Aucun changement"
+
+msgid "No check"
+msgstr "Sans contrôle"
+
+msgid "No device tells its battery level"
+msgstr "Aucun appareil n'indique sa batterie"
+
+msgid "No devices are known"
+msgstr "Aucun appareil connu"
+
+msgid "No events"
+msgstr "Aucun événement"
+
+msgid "No file was used recently"
+msgstr "Aucun fichier utilisé récemment"
+
+msgid "No networks were found"
+msgstr "Aucun réseau trouvé"
+
+msgid "No program has settings here"
+msgstr "Aucun programme n'a de réglages ici"
+
+msgid "No setting has these words"
+msgstr "Aucun réglage n'a ces mots"
+
+msgid "No sound is recorded"
+msgstr "Aucun son n'est enregistré"
+
+msgid "Noise"
+msgstr "Bruit"
+
+msgid "None"
+msgstr "Aucune"
+
+msgid "None means all."
+msgstr "Aucun signifie tous."
+
+msgid "Not complete"
+msgstr "Incomplet"
+
+msgid "Not connected"
+msgstr "Non connecté"
+
+msgid "Not longer than the time between blinks."
+msgstr "Pas plus long que le temps entre les clignotements."
+
+msgid "Not set"
+msgstr "Non défini"
+
+msgid "Not turned"
+msgstr "Non tourné"
+
+msgid "Nothing"
+msgstr "Rien"
+
+msgid "Nothing has this name"
+msgstr "Rien ne porte ce nom"
+
+msgid "Nothing was copied, or cliphist does not run"
+msgstr "Rien n'a été copié, ou cliphist ne tourne pas"
+
+msgid "Nothing was found"
+msgstr "Rien trouvé"
+
+msgid "Notification"
+msgstr "Notification"
+
+msgid "Notifications"
+msgstr "Notifications"
+
+msgid "Notifications are only put in the list. Critical ones are always shown."
+msgstr "Les notifications vont seulement dans la liste. Les critiques sont toujours affichées."
+
+msgid "Nov"
+msgstr "nov."
+
+msgid "November"
+msgstr "novembre"
+
+msgid "Num lock is on at the start"
+msgstr "Verr. num. activé au démarrage"
+
+msgid "Oct"
+msgstr "oct."
+
+msgid "October"
+msgstr "octobre"
+
+msgid "Of a line and an underline."
+msgstr "De la ligne et du soulignement."
+
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "Off shows only the branch and a stopped rebase or merge."
+msgstr "Désactivé montre seulement la branche et un rebase ou merge arrêté."
+
+msgid "Off while typing"
+msgstr "Désactivé pendant la frappe"
+
+msgid "On"
+msgstr "Activé"
+
+msgid "On battery"
+msgstr "Sur batterie"
+
+msgid "On by itself"
+msgstr "Activé seul"
+
+msgid "One font for all programs is set in Shell, on the page General."
+msgstr "Une police pour tous les programmes se règle dans Shell, sur la page Général."
+
+msgid "One main window"
+msgstr "Une fenêtre principale"
+
+msgid "One monitor"
+msgstr "Un écran"
+
+msgid "One of both is enough. The rest is set afterwards."
+msgstr "L'un des deux suffit. Le reste se règle ensuite."
+
+msgid "One over all monitors"
+msgstr "Un seul sur tous les écrans"
+
+msgid "One surface"
+msgstr "Une surface"
+
+msgid "One window at a time"
+msgstr "Une fenêtre à la fois"
+
+msgid "Only in the list"
+msgstr "Seulement dans la liste"
+
+msgid "Only the name, such as zestterm"
+msgstr "Seulement le nom, par exemple zestterm"
+
+msgid "Only without a charger"
+msgstr "Seulement sans chargeur"
+
+msgid "Opacity"
+msgstr "Opacité"
+
+msgid "Opacity of windows without focus"
+msgstr "Opacité des fenêtres sans focus"
+
+msgid "Opacity with focus"
+msgstr "Opacité avec focus"
+
+msgid "Opacity without focus"
+msgstr "Opacité sans focus"
+
+msgid "Open"
+msgstr "Ouvert"
+
+msgid "Open a terminal"
+msgstr "Ouvrir un terminal"
+
+msgid "Open the editor"
+msgstr "Ouvrir l'éditeur"
+
+msgid "Open the file"
+msgstr "Ouvrir le fichier"
+
+msgid "Open the folder"
+msgstr "Ouvrir le dossier"
+
+msgid "Open the mixer"
+msgstr "Ouvrir le mixeur"
+
+msgid "Opens a menu"
+msgstr "Ouvre un menu"
+
+msgid "Optional"
+msgstr "Facultatif"
+
+msgid "Optional, radius.example.org"
+msgstr "Facultatif, radius.example.org"
+
+msgid "Options"
+msgstr "Options"
+
+msgid "Order of the numbers"
+msgstr "Ordre des numéros"
+
+msgid "Other"
+msgstr "Autres"
+
+msgid "Other devices can find this computer"
+msgstr "Les autres appareils peuvent trouver cet ordinateur"
+
+msgid "Output"
+msgstr "Sortie"
+
+msgid "Own text"
+msgstr "Texte personnel"
+
+msgid "PDF documents"
+msgstr "Documents PDF"
+
+msgid "Pair"
+msgstr "Associer"
+
+msgid "Pair with {}?"
+msgstr "Associer avec {} ?"
+
+msgid "Paired devices"
+msgstr "Appareils associés"
+
+msgid "Panels"
+msgstr "Panneaux"
+
+msgid "Panels that open and close"
+msgstr "Panneaux qui s'ouvrent et se ferment"
+
+msgid "Panels without effects"
+msgstr "Panneaux sans effets"
+
+msgid "Particles"
+msgstr "Particules"
+
+msgid "Parts"
+msgstr "Éléments"
+
+msgid "Parts are added to the bar on the page Bar."
+msgstr "Les éléments s'ajoutent sur la page Barre."
+
+msgid "Passes"
+msgstr "Passes"
+
+msgid "Passes of the blur"
+msgstr "Passes du flou"
+
+msgid "Password"
+msgstr "Mot de passe"
+
+msgid "Password for {}"
+msgstr "Mot de passe pour {}"
+
+msgid "Password of the private key"
+msgstr "Mot de passe de la clé privée"
+
+msgid "Password of {}"
+msgstr "Mot de passe de {}"
+
+msgid "Password of {}, then Enter"
+msgstr "Mot de passe de {}, puis Entrée"
+
+msgid "Path of an ICC file. It is not used while HDR is on."
+msgstr "Chemin d'un fichier ICC. Il n'est pas utilisé tant que le HDR est activé."
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Pause when windows cover the background"
+msgstr "Mettre en pause quand des fenêtres couvrent le fond"
+
+msgid "Pause while a VR headset is connected"
+msgstr "Mettre en pause quand un casque de RV est connecté"
+
+msgid "Pause while a fullscreen game is running"
+msgstr "Mettre en pause pendant un jeu en plein écran"
+
+msgid "Pen"
+msgstr "Crayon"
+
+msgid "Pens and touch"
+msgstr "Stylets et écran tactile"
+
+msgid "Performance"
+msgstr "Performance"
+
+msgid "Phone book"
+msgstr "Répertoire"
+
+msgid "Pick a colour"
+msgstr "Prélever une couleur"
+
+msgid "Pictures"
+msgstr "Images"
+
+msgid "Pictures of a recording"
+msgstr "Images d'un enregistrement"
+
+msgid "Pinned apps"
+msgstr "Programmes épinglés"
+
+msgid "Place"
+msgstr "Emplacement"
+
+msgid "Place in the scrollback"
+msgstr "Position dans l'historique"
+
+msgid "Place on the monitor"
+msgstr "Place sur l'écran"
+
+msgid "Places"
+msgstr "Disposition"
+
+msgid "Play"
+msgstr "Lire"
+
+msgid "Play a sound after a screenshot"
+msgstr "Jouer un son après une capture"
+
+msgid "Pointer"
+msgstr "Pointeur"
+
+msgid "Power"
+msgstr "Énergie"
+
+msgid "Power menu"
+msgstr "Menu d'arrêt"
+
+msgid "Power profile"
+msgstr "Profil d'énergie"
+
+msgid "Power profile: {}"
+msgstr "Profil d'énergie : {}"
+
+msgid "Power profiles"
+msgstr "Profils d'énergie"
+
+msgid "Power saver"
+msgstr "Économie d'énergie"
+
+msgid "Pressed keys"
+msgstr "Touches pressées"
+
+msgid "Previous month"
+msgstr "Mois précédent"
+
+msgid "Previous title"
+msgstr "Titre précédent"
+
+msgid "Private key"
+msgstr "Clé privée"
+
+msgid "Processor"
+msgstr "Processeur"
+
+msgid "Processor: {}%"
+msgstr "Processeur : {} %"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Profiles, ports and apps"
+msgstr "Profils, ports et programmes"
+
+msgid "Programs"
+msgstr "Programmes"
+
+msgid "Programs add theirs with a file in /usr/share/zestshell/settings."
+msgstr "Les programmes ajoutent les leurs avec un fichier dans /usr/share/zestshell/settings."
+
+msgid "Programs are shown here after their first notification."
+msgstr "Les programmes apparaissent ici après leur première notification."
+
+msgid "Programs can choose another one."
+msgstr "Les programmes peuvent en choisir une autre."
+
+msgid "Programs can keep the computer awake"
+msgstr "Les programmes peuvent garder l'ordinateur éveillé"
+
+msgid "Programs can read the clipboard"
+msgstr "Les programmes peuvent lire le presse-papiers"
+
+msgid "Programs can write to the clipboard"
+msgstr "Les programmes peuvent écrire dans le presse-papiers"
+
+msgid "Programs may take all shortcuts"
+msgstr "Les programmes peuvent prendre tous les raccourcis"
+
+msgid "Put aside"
+msgstr "Mise de côté"
+
+msgid "Put aside when it opens"
+msgstr "Mettre de côté à l'ouverture"
+
+msgid "Put the window aside"
+msgstr "Mettre la fenêtre de côté"
+
+msgid "Put the window into a tab with the one before, or take it out"
+msgstr "Mettre la fenêtre en onglet avec la précédente, ou l'en sortir"
+
+msgid "Put two windows beside or below each other"
+msgstr "Mettre deux fenêtres côte à côte ou l'une sous l'autre"
+
+msgid "Quick settings"
+msgstr "Réglages rapides"
+
+msgid "Rain"
+msgstr "Pluie"
+
+msgid "Random wallpaper"
+msgstr "Fond d'écran au hasard"
+
+msgid "Record"
+msgstr "Enregistrer"
+
+msgid "Record the screen"
+msgstr "Enregistrer l'écran"
+
+msgid "Recording"
+msgstr "Enregistrement"
+
+msgid "Recording, timers and events"
+msgstr "Enregistrement, minuteurs et événements"
+
+msgid "Rectangle"
+msgstr "Rectangle"
+
+msgid "Refuse"
+msgstr "Refuser"
+
+msgid "Remind before an event"
+msgstr "Rappel avant un événement"
+
+msgid "Remote desktops and virtual machines ask for this while they have the focus. A shortcut on the Shortcuts page takes them back."
+msgstr "Les bureaux à distance et les machines virtuelles le demandent quand ils ont le focus. Un raccourci de la page Raccourcis les reprend."
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Remove this rule"
+msgstr "Retirer cette règle"
+
+msgid "Remove {}"
+msgstr "Retirer {}"
+
+msgid "Repeats in a second"
+msgstr "Répétitions par seconde"
+
+msgid "Reset"
+msgstr "Réinitialiser"
+
+msgid "Reset {}"
+msgstr "Réinitialiser {}"
+
+msgid "Resolution"
+msgstr "Résolution"
+
+msgid "Restart"
+msgstr "Redémarrer"
+
+msgid "Results"
+msgstr "Résultats"
+
+msgid "Reverse the scroll direction"
+msgstr "Inverser le sens du défilement"
+
+msgid "Right"
+msgstr "Droite"
+
+msgid "Ring {}, turned left"
+msgstr "Anneau {}, tourné à gauche"
+
+msgid "Ring {}, turned right"
+msgstr "Anneau {}, tourné à droite"
+
+msgid "Rose petals"
+msgstr "Pétales de rose"
+
+msgid "Rotation"
+msgstr "Rotation"
+
+msgid "Round corners"
+msgstr "Coins ronds"
+
+msgid "Rounded corners"
+msgstr "Coins arrondis"
+
+msgid "Run"
+msgstr "Exécuter"
+
+msgid "Running program"
+msgstr "Programme en cours"
+
+msgid "Runs when a program rings the bell, such as canberra-gtk-play -i bell."
+msgstr "S'exécute quand un programme sonne la cloche, par exemple canberra-gtk-play -i bell."
+
+msgid "SIM card"
+msgstr "Carte SIM"
+
+msgid "Sat"
+msgstr "sam."
+
+msgid "Saturday"
+msgstr "samedi"
+
+msgid "Save to a file, Ctrl+S"
+msgstr "Enregistrer dans un fichier, Ctrl+S"
+
+msgid "Saved"
+msgstr "Enregistré"
+
+msgid "Saved networks"
+msgstr "Réseaux enregistrés"
+
+msgid "Saving"
+msgstr "Enregistrement"
+
+msgid "Scale"
+msgstr "Échelle"
+
+msgid "Screens"
+msgstr "Écrans"
+
+msgid "Screenshot"
+msgstr "Capture d'écran"
+
+msgid "Screenshot copied"
+msgstr "Capture copiée"
+
+msgid "Screenshot copied and saved"
+msgstr "Capture copiée et enregistrée"
+
+msgid "Screenshot saved"
+msgstr "Capture enregistrée"
+
+msgid "Screenshots"
+msgstr "Captures d'écran"
+
+msgid "Screenshots and screen sharing stay without HDR."
+msgstr "Les captures et le partage d'écran restent sans HDR."
+
+msgid "Scroll speed"
+msgstr "Vitesse de défilement"
+
+msgid "Scrollback"
+msgstr "Historique"
+
+msgid "Scrolling"
+msgstr "Défilement"
+
+msgid "Scrolling columns"
+msgstr "Colonnes défilantes"
+
+msgid "Search"
+msgstr "Recherche"
+
+msgid "Search all settings"
+msgstr "Chercher un réglage"
+
+msgid "Search for devices"
+msgstr "Chercher des appareils"
+
+msgid "Search wallpapers"
+msgstr "Chercher un fond d'écran"
+
+msgid "Searching"
+msgstr "Recherche en cours"
+
+msgid "Second monitor"
+msgstr "Deuxième écran"
+
+msgid "Security"
+msgstr "Sécurité"
+
+msgid "Seen through windows that are not opaque."
+msgstr "Visible à travers les fenêtres qui ne sont pas opaques."
+
+msgid "Selection and clipboard"
+msgstr "Sélection et presse-papiers"
+
+msgid "Sep"
+msgstr "sept."
+
+msgid "Separated by commas."
+msgstr "Séparés par des virgules."
+
+msgid "September"
+msgstr "septembre"
+
+msgid "Serial port"
+msgstr "Port série"
+
+msgid "Session of a window that is closed"
+msgstr "Session d'une fenêtre fermée"
+
+msgid "Sessions"
+msgstr "Sessions"
+
+msgid "Set"
+msgstr "Défini"
+
+msgid "Set the time from the internet"
+msgstr "Régler l'heure par internet"
+
+msgid "Sets them for GTK and KDE apps, zestfiles and zestterm. The sizes stay."
+msgstr "Les applique aux programmes GTK et KDE, à zestfiles et à zestterm. Les tailles ne changent pas."
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "Settings of all programs"
+msgstr "Réglages de tous les programmes"
+
+msgid "Shadows"
+msgstr "Ombres"
+
+msgid "Shape"
+msgstr "Forme"
+
+msgid "Shell"
+msgstr "Shell"
+
+msgid "Short ones end after a moment. The bars that move while music plays are not one of them."
+msgstr "Les courtes se terminent après un instant. Les barres qui bougent avec la musique n'en font pas partie."
+
+msgid "Short ones only"
+msgstr "Seulement les courtes"
+
+msgid "Short, such as ~/git/zestterm"
+msgstr "Court, par exemple ~/git/zestterm"
+
+msgid "Shortcuts"
+msgstr "Raccourcis"
+
+msgid "Shortcuts for the lock screen"
+msgstr "Raccourcis pour l'écran de verrouillage"
+
+msgid "Shortcuts that repeat"
+msgstr "Raccourcis qui se répètent"
+
+msgid "Shortest move with a trail"
+msgstr "Plus petit mouvement avec traînée"
+
+msgid "Show"
+msgstr "Afficher"
+
+msgid "Show numbers next to the rings"
+msgstr "Afficher les nombres à côté des anneaux"
+
+msgid "Show on"
+msgstr "Afficher sur"
+
+msgid "Show or hide the window that was put aside"
+msgstr "Afficher ou masquer la fenêtre mise de côté"
+
+msgid "Show the status line"
+msgstr "Afficher la ligne d'état"
+
+msgid "Show the tabs when there is only one"
+msgstr "Afficher les onglets quand il n'y en a qu'un"
+
+msgid "Show the workspaces of all monitors on every bar"
+msgstr "Afficher les espaces de tous les écrans sur chaque barre"
+
+msgid "Show volume changes on the screen"
+msgstr "Afficher les changements de volume à l'écran"
+
+msgid "Show, also with do not disturb"
+msgstr "Afficher, même avec Ne pas déranger"
+
+msgid "Shown disks"
+msgstr "Disques affichés"
+
+msgid "Shown here"
+msgstr "Affiché ici"
+
+msgid "Shown in the bar in this order."
+msgstr "Affichés dans la barre dans cet ordre."
+
+msgid "Shut down"
+msgstr "Éteindre"
+
+msgid "Sixth monitor"
+msgstr "Sixième écran"
+
+msgid "Size"
+msgstr "Taille"
+
+msgid "Size of the blur"
+msgstr "Taille du flou"
+
+msgid "Size of the lens"
+msgstr "Taille de la loupe"
+
+msgid "Size of {}"
+msgstr "Taille de {}"
+
+msgid "Sleep"
+msgstr "Veille"
+
+msgid "Sleep after"
+msgstr "Mettre en veille après"
+
+msgid "Slide to the side"
+msgstr "Glisser sur le côté"
+
+msgid "Slide up and down"
+msgstr "Glisser vers le haut et le bas"
+
+msgid "Slow at the end"
+msgstr "Lent à la fin"
+
+msgid "Snow"
+msgstr "Neige"
+
+msgid "Soap bubbles"
+msgstr "Bulles de savon"
+
+msgid "Sound"
+msgstr "Son"
+
+msgid "Sound outputs"
+msgstr "Sorties audio"
+
+msgid "Sound settings"
+msgstr "Réglages du son"
+
+msgid "Space around the text"
+msgstr "Marge autour du texte"
+
+msgid "Space between windows"
+msgstr "Marge entre les fenêtres"
+
+msgid "Space to the edge of the screen"
+msgstr "Marge jusqu'au bord de l'écran"
+
+msgid "Space to the edges of the screen"
+msgstr "Marge jusqu'au bord de l'écran"
+
+msgid "Speed"
+msgstr "Vitesse"
+
+msgid "Split the last window"
+msgstr "Diviser la dernière fenêtre"
+
+msgid "Start a timer, {}"
+msgstr "Lancer un minuteur, {}"
+
+msgid "Start the recording, Enter"
+msgstr "Démarrer l'enregistrement, Entrée"
+
+msgid "Startup"
+msgstr "Démarrage"
+
+msgid "Status line"
+msgstr "Ligne d'état"
+
+msgid "Stop searching"
+msgstr "Arrêter la recherche"
+
+msgid "Stop the recording"
+msgstr "Arrêter l'enregistrement"
+
+msgid "Stop the timer"
+msgstr "Arrêter le minuteur"
+
+msgid "Stop the timer, {}"
+msgstr "Arrêter le minuteur, {}"
+
+msgid "Strength"
+msgstr "Intensité"
+
+msgid "Strip {}, downwards"
+msgstr "Bande {}, vers le bas"
+
+msgid "Strip {}, upwards"
+msgstr "Bande {}, vers le haut"
+
+msgid "Stronger colours"
+msgstr "Couleurs plus vives"
+
+msgid "Style"
+msgstr "Style"
+
+msgid "Such as *Picture-in-Picture*."
+msgstr "Par exemple *Picture-in-Picture*."
+
+msgid "Such as 1, 2, 3. Empty takes the next free one."
+msgstr "Par exemple 1, 2, 3. Vide prend le prochain libre."
+
+msgid "Such as 20, 20 from the left and the top, or -20, -20 from the right and the bottom. The window floats."
+msgstr "Par exemple 20, 20 depuis la gauche et le haut, ou -20, -20 depuis la droite et le bas. La fenêtre flotte."
+
+msgid "Such as 7."
+msgstr "Par exemple 7."
+
+msgid "Such as 960x540. The window floats."
+msgstr "Par exemple 960x540. La fenêtre flotte."
+
+msgid "Such as QT_QPA_PLATFORMTHEME."
+msgstr "Par exemple QT_QPA_PLATFORMTHEME."
+
+msgid "Such as Super+E."
+msgstr "Par exemple Super+E."
+
+msgid "Such as bar."
+msgstr "Par exemple bar."
+
+msgid "Such as grp:alt_shift_toggle to change the layout or caps:escape."
+msgstr "Par exemple grp:alt_shift_toggle pour changer la disposition ou caps:escape."
+
+msgid "Such as intl, one for each layout."
+msgstr "Par exemple intl, une par disposition."
+
+msgid "Such as the bar, the launcher and notifications."
+msgstr "Comme la barre, le lanceur et les notifications."
+
+msgid "Suggested: {}"
+msgstr "Suggestion : {}"
+
+msgid "Sun"
+msgstr "dim."
+
+msgid "Sunday"
+msgstr "dimanche"
+
+msgid "Super, Alt, Ctrl, Shift and a key, with + between them. Empty turns it off."
+msgstr "Super, Alt, Ctrl, Shift et une touche, avec + entre elles. Vide le désactive."
+
+msgid "Suspend"
+msgstr "Veille"
+
+msgid "Swap the left and the right button"
+msgstr "Échanger les boutons gauche et droit"
+
+msgid "Swipe left or right on a touchpad with this many fingers. 0 leaves swipes to the programs."
+msgstr "Balayer à gauche ou à droite avec ce nombre de doigts sur le pavé tactile. 0 laisse les balayages aux programmes."
+
+msgid "System"
+msgstr "Système"
+
+msgid "Tabs"
+msgstr "Onglets"
+
+msgid "Take the colours from the wallpaper"
+msgstr "Prendre les couleurs du fond d'écran"
+
+msgid "Take the shortcuts back from a program, or give them to it"
+msgstr "Reprendre les raccourcis à un programme, ou les lui donner"
+
+msgid "Tap a touchpad to click"
+msgstr "Toucher le pavé tactile pour cliquer"
+
+msgid "Tap to click"
+msgstr "Toucher pour cliquer"
+
+msgid "Tearing in fullscreen"
+msgstr "Déchirement en plein écran"
+
+msgid "Tearing in games"
+msgstr "Déchirement dans les jeux"
+
+msgid "Temperature"
+msgstr "Température"
+
+msgid "Temperature: {} °C"
+msgstr "Température : {} °C"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "Text"
+msgstr "Texte"
+
+msgid "Text size"
+msgstr "Taille du texte"
+
+msgid "Text. Click, then type"
+msgstr "Texte. Cliquer, puis taper"
+
+msgid "That was not correct. Try again"
+msgstr "Ce n'était pas correct. Réessayer"
+
+msgid "The VPN does not accept the login"
+msgstr "Le VPN refuse la connexion"
+
+msgid "The VPN does not answer"
+msgstr "Le VPN ne répond pas"
+
+msgid "The VPN does not connect"
+msgstr "Le VPN ne se connecte pas"
+
+msgid "The VPN gives no valid address"
+msgstr "Le VPN ne donne pas d'adresse valide"
+
+msgid "The VPN service does not run"
+msgstr "Le service VPN ne tourne pas"
+
+msgid "The battery is low"
+msgstr "La batterie est faible"
+
+msgid "The border with focus goes from its own colour over the middle to the end."
+msgstr "La bordure avec le focus passe de sa propre couleur à celle du milieu, puis à celle de la fin."
+
+msgid "The button is hidden without a command."
+msgstr "Le bouton est masqué sans commande."
+
+msgid "The camera is used by {}"
+msgstr "La caméra est utilisée par {}"
+
+msgid "The class that zwmctl clients shows, such as discord."
+msgstr "La classe que montre zwmctl clients, par exemple discord."
+
+msgid "The class that zwmctl clients shows, such as mpv."
+msgstr "La classe que zwmctl clients affiche, comme mpv."
+
+msgid "The colours of the wallpaper are set in Shell."
+msgstr "Les couleurs du fond d'écran se règlent dans Shell."
+
+msgid "The compositor gives no picture"
+msgstr "Le compositeur ne donne pas d'image"
+
+msgid "The device asks to be paired with this computer"
+msgstr "L'appareil demande à être associé à cet ordinateur"
+
+msgid "The device does not answer"
+msgstr "L'appareil ne répond pas"
+
+msgid "The device shows 6 digits"
+msgstr "L'appareil affiche 6 chiffres"
+
+msgid "The exact name"
+msgstr "Le nom exact"
+
+msgid "The file of the certificate authority was not found"
+msgstr "Le fichier de l'autorité de certification est introuvable"
+
+msgid "The file of the client certificate was not found"
+msgstr "Le fichier du certificat du client est introuvable"
+
+msgid "The file of the private key was not found"
+msgstr "Le fichier de la clé privée est introuvable"
+
+msgid "The files in ~/.config/zestterm/themes."
+msgstr "Les fichiers de ~/.config/zestterm/themes."
+
+msgid "The first monitor gets the first numbers. A monitor that you choose changes places with the one that was there. Windows stay on their monitor."
+msgstr "Le premier écran reçoit les premiers numéros. L'écran choisi échange sa place avec celui qui était là. Les fenêtres restent sur leur écran."
+
+msgid "The focused monitor"
+msgstr "L'écran qui a le focus"
+
+msgid "The font for all programs is set in Shell, on the page General."
+msgstr "La police pour tous les programmes se règle dans Shell, sur la page Général."
+
+msgid "The graphics card draws the pointer. Turn it off if the pointer flickers or is missing."
+msgstr "La carte graphique dessine le pointeur. À désactiver si le pointeur clignote ou manque."
+
+msgid "The language of the system"
+msgstr "La langue du système"
+
+msgid "The largest monitor"
+msgstr "Le plus grand écran"
+
+msgid "The last password was not accepted"
+msgstr "Le dernier mot de passe a été refusé"
+
+msgid "The list is empty"
+msgstr "La liste est vide"
+
+msgid "The main monitor"
+msgstr "L'écran principal"
+
+msgid "The main monitor is chosen on the page Monitors."
+msgstr "L'écran principal se choisit sur la page Écrans."
+
+msgid "The microphone is off and used by {}"
+msgstr "Le micro est coupé et utilisé par {}"
+
+msgid "The microphone is used by {}"
+msgstr "Le micro est utilisé par {}"
+
+msgid "The mouse wheel changes it while you pick."
+msgstr "La molette le change pendant le choix."
+
+msgid "The name is too long. It has up to 32 bytes"
+msgstr "Le nom est trop long. Il a jusqu'à 32 octets"
+
+msgid "The network connection was lost"
+msgstr "La connexion réseau a été perdue"
+
+msgid "The network does not accept the user, the password or the certificate"
+msgstr "Le réseau refuse l'utilisateur, le mot de passe ou le certificat"
+
+msgid "The network does not answer"
+msgstr "Le réseau ne répond pas"
+
+msgid "The network does not connect"
+msgstr "Le réseau ne se connecte pas"
+
+msgid "The network gives no address"
+msgstr "Le réseau ne donne pas d'adresse"
+
+msgid "The network refuses the connection"
+msgstr "Le réseau refuse la connexion"
+
+msgid "The network was not found"
+msgstr "Le réseau est introuvable"
+
+msgid "The pairing failed. The code may be wrong"
+msgstr "L'association a échoué. Le code est peut-être faux"
+
+msgid "The pairing took too long"
+msgstr "L'association a pris trop de temps"
+
+msgid "The pairing was cancelled"
+msgstr "L'association a été annulée"
+
+msgid "The pairing was refused"
+msgstr "L'association a été refusée"
+
+msgid "The password cannot be checked"
+msgstr "Le mot de passe ne peut pas être vérifié"
+
+msgid "The password has 8 to 63 characters"
+msgstr "Le mot de passe a 8 à 63 caractères"
+
+msgid "The password is missing"
+msgstr "Le mot de passe manque"
+
+msgid "The password is not correct"
+msgstr "Le mot de passe est incorrect"
+
+msgid "The password of {} is needed"
+msgstr "Le mot de passe de {} est nécessaire"
+
+msgid "The pointer blows it away."
+msgstr "Le pointeur le souffle."
+
+msgid "The pointer leaves gas in the colours of the theme."
+msgstr "Le pointeur laisse du gaz aux couleurs du thème."
+
+msgid "The pointer leaves glowing particles in the colours of the theme."
+msgstr "Le pointeur laisse des particules lumineuses aux couleurs du thème."
+
+msgid "The pointer moves the background like water."
+msgstr "Le pointeur bouge le fond comme de l'eau."
+
+msgid "The program asked for these global shortcuts. They work while other windows have the focus. Empty turns one off."
+msgstr "Le programme a demandé ces raccourcis globaux. Ils fonctionnent quand d'autres fenêtres ont le focus. Vide en désactive un."
+
+msgid "The program is not running."
+msgstr "Le programme n'est pas lancé."
+
+msgid "The program that locks the screen."
+msgstr "Le programme qui verrouille l'écran."
+
+msgid "The quick settings of the bar have the list of networks."
+msgstr "Les réglages rapides de la barre ont la liste des réseaux."
+
+msgid "The quick settings of the bar search for new devices."
+msgstr "Les réglages rapides de la barre cherchent les nouveaux appareils."
+
+msgid "The quick settings turn it on and off until the next of these times."
+msgstr "Les réglages rapides l'activent et le désactivent jusqu'à la prochaine de ces heures."
+
+msgid "The radius of the corners. 0 makes them square."
+msgstr "Le rayon des coins. 0 les rend droits."
+
+msgid "The recorder ended by itself. The file has the part until then"
+msgstr "L'enregistreur s'est arrêté seul. Le fichier contient la partie jusque-là"
+
+msgid "The recording ended early"
+msgstr "L'enregistrement s'est terminé trop tôt"
+
+msgid "The recording failed"
+msgstr "L'enregistrement a échoué"
+
+msgid "The recording is saved"
+msgstr "L'enregistrement est sauvegardé"
+
+msgid "The recording stopped"
+msgstr "L'enregistrement s'est arrêté"
+
+msgid "The same on each monitor"
+msgstr "Le même sur chaque écran"
+
+msgid "The screen is recorded. A click stops it"
+msgstr "L'écran est enregistré. Un clic l'arrête"
+
+msgid "The screen is shared"
+msgstr "L'écran est partagé"
+
+msgid "The screen that the whole surface of a pen tablet or a touch screen covers."
+msgstr "L'écran que couvre toute la surface d'une tablette graphique ou d'un écran tactile."
+
+msgid "The screen was not locked before the computer went to sleep"
+msgstr "L'écran n'a pas été verrouillé avant la mise en veille"
+
+msgid "The settings are still being read"
+msgstr "Les réglages sont encore en cours de lecture"
+
+msgid "The settings cannot be shown"
+msgstr "Impossible d'afficher les réglages"
+
+msgid "The sound of the computer is recorded"
+msgstr "Le son de l'ordinateur est enregistré"
+
+msgid "The time is up ({})"
+msgstr "Le temps est écoulé ({})"
+
+msgid "The wallpaper is seen through the bar below 1."
+msgstr "En dessous de 1, le fond d'écran se voit à travers la barre."
+
+msgid "The window is not on the screen"
+msgstr "La fenêtre n'est pas à l'écran"
+
+msgid "The window that was clicked"
+msgstr "La fenêtre cliquée"
+
+msgid "The window under the pointer"
+msgstr "La fenêtre sous le pointeur"
+
+msgid "Their free space is shown in the bar and in its popup."
+msgstr "Leur espace libre est affiché dans la barre et dans sa fenêtre."
+
+msgid "Theme"
+msgstr "Thème"
+
+msgid "Theme of GTK apps"
+msgstr "Thème des programmes GTK"
+
+msgid "Then press Enter on the device"
+msgstr "Puis appuyer sur Entrée sur l'appareil"
+
+msgid "There are no notifications"
+msgstr "Il n'y a pas de notifications"
+
+msgid "There are no pictures in {}"
+msgstr "Il n'y a pas d'images dans {}"
+
+msgid "There are no settings"
+msgstr "Il n'y a pas de réglages"
+
+msgid "There are no tray icons"
+msgstr "Il n'y a pas d'icônes"
+
+msgid "There is no Wi-Fi device"
+msgstr "Il n'y a pas d'appareil Wi-Fi"
+
+msgid "There is no microphone"
+msgstr "Il n'y a pas de micro"
+
+msgid "There is no screenshot"
+msgstr "Il n'y a pas de capture"
+
+msgid "There is no sound output"
+msgstr "Il n'y a pas de sortie audio"
+
+msgid "These settings cannot be shown"
+msgstr "Impossible d'afficher ces réglages"
+
+msgid "They also work while the screen is locked. Media keys always do."
+msgstr "Ils marchent aussi quand l'écran est verrouillé. Les touches multimédia marchent toujours."
+
+msgid "They are undone after 20 seconds if they are not kept."
+msgstr "Ils sont annulés après 20 secondes s'ils ne sont pas gardés."
+
+msgid "They repeat while the keys are held. Such as Super+F11, Super+F12."
+msgstr "Ils se répètent tant que les touches sont tenues. Par exemple Super+F11, Super+F12."
+
+msgid "Thickness"
+msgstr "Épaisseur"
+
+msgid "Third monitor"
+msgstr "Troisième écran"
+
+msgid "This monitor has no bar."
+msgstr "Cet écran n'a pas de barre."
+
+msgid "This month"
+msgstr "Ce mois"
+
+msgid "This needs a newer settings app"
+msgstr "Nécessite une version plus récente des réglages"
+
+msgid "This network needs a user and a password or a certificate"
+msgstr "Ce réseau demande un utilisateur et un mot de passe ou un certificat"
+
+msgid "Through the ScreenSaver service, as browsers and games do."
+msgstr "Par le service ScreenSaver, comme le font les navigateurs et les jeux."
+
+msgid "Thu"
+msgstr "jeu."
+
+msgid "Thursday"
+msgstr "jeudi"
+
+msgid "Time between blinks"
+msgstr "Temps entre les clignotements"
+
+msgid "Time on the screen"
+msgstr "Durée d'affichage"
+
+msgid "Time on the screen for unimportant ones"
+msgstr "Durée d'affichage de celles peu importantes"
+
+msgid "Time until a key repeats"
+msgstr "Délai avant la répétition d'une touche"
+
+msgid "Time without use of the mouse and keyboard. 0 turns it off. Using them brings the screens back. Keep awake in the quick settings and most video players hold these times back."
+msgstr "Temps sans utiliser la souris ni le clavier. 0 le désactive. Leur utilisation rallume les écrans. Garder éveillé dans les réglages rapides et la plupart des lecteurs vidéo suspendent ces délais."
+
+msgid "Time zone"
+msgstr "Fuseau horaire"
+
+msgid "Timer"
+msgstr "Minuteur"
+
+msgid "Title"
+msgstr "Titre"
+
+msgid "Title bar"
+msgstr "Barre de titre"
+
+msgid "To"
+msgstr "À"
+
+msgid "To keep these settings, add require(\"zestshell\") as the last line of ~/.config/hypr/hyprland.lua."
+msgstr "Pour garder ces réglages, ajouter require(\"zestshell\") comme dernière ligne de ~/.config/hypr/hyprland.lua."
+
+msgid "Top"
+msgstr "Haut"
+
+msgid "Touchpad"
+msgstr "Pavé tactile"
+
+msgid "Trail of the cursor"
+msgstr "Traînée du curseur"
+
+msgid "Tray icon"
+msgstr "Icône de la zone de notification"
+
+msgid "Tray icons"
+msgstr "Icônes de la zone de notification"
+
+msgid "Try again"
+msgstr "Réessayer"
+
+msgid "Tue"
+msgstr "mar."
+
+msgid "Tuesday"
+msgstr "mardi"
+
+msgid "Turn on by the time"
+msgstr "Activer selon l'heure"
+
+msgid "Turn the screens off after"
+msgstr "Éteindre les écrans après"
+
+msgid "Turn the scroll direction around"
+msgstr "Inverser le sens du défilement"
+
+msgid "Turn this off to use another polkit agent."
+msgstr "À désactiver pour utiliser un autre agent polkit."
+
+msgid "Type this code on {}"
+msgstr "Taper ce code sur {}"
+
+msgid "Type to search"
+msgstr "Taper pour chercher"
+
+msgid "Underline"
+msgstr "Soulignement"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "Undo, Ctrl+Z"
+msgstr "Annuler, Ctrl+Z"
+
+msgid "Until {}"
+msgstr "Jusqu'à {}"
+
+msgid "Up"
+msgstr "Haut"
+
+msgid "Up to 16 characters"
+msgstr "Jusqu'à 16 caractères"
+
+msgid "Upside down"
+msgstr "À l'envers"
+
+msgid "Use"
+msgstr "Utilisation"
+
+msgid "Use these fonts in all programs"
+msgstr "Utiliser ces polices dans tous les programmes"
+
+msgid "Used by the parts that are in the lists above."
+msgstr "Utilisé par les éléments des listes ci-dessus."
+
+msgid "User"
+msgstr "Utilisateur"
+
+msgid "User name"
+msgstr "Nom d'utilisateur"
+
+msgid "Value"
+msgstr "Valeur"
+
+msgid "Variable refresh rate"
+msgstr "Fréquence variable"
+
+msgid "Variant"
+msgstr "Variante"
+
+msgid "Videos"
+msgstr "Vidéos"
+
+msgid "Videos and effects stop on all monitors."
+msgstr "Les vidéos et les effets s'arrêtent sur tous les écrans."
+
+msgid "Videos and effects stop on all monitors. Works with WiVRn."
+msgstr "Les vidéos et les effets s'arrêtent sur tous les écrans. Fonctionne avec WiVRn."
+
+msgid "Videos, GIFs and effects"
+msgstr "Vidéos, GIF et effets"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Volume and microphone"
+msgstr "Volume et micro"
+
+msgid "Volume of apps"
+msgstr "Volume des applications"
+
+msgid "Volume of the microphone"
+msgstr "Volume du microphone"
+
+msgid "Volume of {}"
+msgstr "Volume de {}"
+
+msgid "WPA personal"
+msgstr "WPA personnel"
+
+msgid "Waiting for the password"
+msgstr "En attente du mot de passe"
+
+msgid "Wallpaper"
+msgstr "Fond d'écran"
+
+msgid "Wallpaper and colours"
+msgstr "Fond et couleurs"
+
+msgid "Wallpaper folders"
+msgstr "Dossiers de fonds d'écran"
+
+msgid "Wallpapers"
+msgstr "Fonds d'écran"
+
+msgid "Wallpapers that give the colours"
+msgstr "Fonds d'écran qui donnent les couleurs"
+
+msgid "Water ripples"
+msgstr "Ondes sur l'eau"
+
+msgid "Web browser"
+msgstr "Navigateur web"
+
+msgid "Wed"
+msgstr "mer."
+
+msgid "Wednesday"
+msgstr "mercredi"
+
+msgid "Weeks start on Sunday"
+msgstr "Les semaines commencent le dimanche"
+
+msgid "What counts as use"
+msgstr "Ce qui compte comme utilisation"
+
+msgid "When nothing is used"
+msgstr "Quand rien n'est utilisé"
+
+msgid "While an app fills the screen"
+msgstr "Quand un programme remplit l'écran"
+
+msgid "While the app is in fullscreen, its new windows float above it. Classes from zwmctl clients, separated by commas."
+msgstr "Quand le programme est en plein écran, ses nouvelles fenêtres flottent au-dessus. Classes de zwmctl clients, séparées par des virgules."
+
+msgid "While the screen is shared"
+msgstr "Quand l'écran est partagé"
+
+msgid "Whole, such as /home/me/git/zestterm"
+msgstr "Entier, par exemple /home/me/git/zestterm"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Wi-Fi is off"
+msgstr "Le Wi-Fi est coupé"
+
+msgid "Wi-Fi networks"
+msgstr "Réseaux Wi-Fi"
+
+msgid "Width"
+msgstr "Largeur"
+
+msgid "Width at the left or right edge"
+msgstr "Largeur au bord gauche ou droit"
+
+msgid "Wind"
+msgstr "Vent"
+
+msgid "Window"
+msgstr "Fenêtre"
+
+msgid "Window rules"
+msgstr "Règles des fenêtres"
+
+msgid "Window title"
+msgstr "Titre de la fenêtre"
+
+msgid "Windows"
+msgstr "Fenêtres"
+
+msgid "Windows in fullscreen have no border, corners or opacity."
+msgstr "Les fenêtres en plein écran n'ont ni bordure, ni coins, ni opacité."
+
+msgid "Windows that move or change size"
+msgstr "Fenêtres qui bougent ou changent de taille"
+
+msgid "Windows that open and close"
+msgstr "Fenêtres qui s'ouvrent et se ferment"
+
+msgid "Windows under the pointer have the focus"
+msgstr "Les fenêtres sous le pointeur ont le focus"
+
+msgid "Without a command it is hyprshutdown or the exit of Hyprland."
+msgstr "Sans commande, c'est hyprshutdown ou la sortie de Hyprland."
+
+msgid "Without a command, the shell records with ffmpeg."
+msgstr "Sans commande, la shell enregistre avec ffmpeg."
+
+msgid "Without a command, the shell takes it."
+msgstr "Sans commande, la shell la prend."
+
+msgid "Without an answer they are undone."
+msgstr "Sans réponse, ils sont annulés."
+
+msgid "Without the check, another network with this name can read the password"
+msgstr "Sans le contrôle, un autre réseau avec ce nom peut lire le mot de passe"
+
+msgid "Without the name of the server, every server with a valid certificate is trusted"
+msgstr "Sans le nom du serveur, tout serveur avec un certificat valide est accepté"
+
+msgid "Without {}, which cannot be read"
+msgstr "Sans {}, illisible"
+
+msgid "Workspace"
+msgstr "Espace de travail"
+
+msgid "Workspace {}"
+msgstr "Espace de travail {}"
+
+msgid "Workspaces"
+msgstr "Espaces de travail"
+
+msgid "Workspaces of each monitor"
+msgstr "Espaces par écran"
+
+msgid "Yes"
+msgstr "Oui"
+
+msgid "Your password is needed"
+msgstr "Votre mot de passe est nécessaire"
+
+msgid "connecting"
+msgstr "connexion en cours"
+
+msgid "content"
+msgstr "selon le contenu"
+
+msgid "expressive"
+msgstr "expressif"
+
+msgid "fidelity"
+msgstr "fidèle"
+
+msgid "fruit salad"
+msgstr "salade de fruits"
+
+msgid "monochrome"
+msgstr "monochrome"
+
+msgid "neutral"
+msgstr "neutre"
+
+msgid "nits"
+msgstr "nits"
+
+msgid "now"
+msgstr "à l'instant"
+
+msgid "rainbow"
+msgstr "arc-en-ciel"
+
+msgid "the address"
+msgstr "l'adresse"
+
+msgid "tonal spot"
+msgstr "tonal"
+
+msgid "vibrant"
+msgstr "vif"
+
+msgid "{} apps play sound"
+msgstr "{} programmes jouent du son"
+
+msgid "{} changes"
+msgstr "{} changements"
+
+msgid "{} connected"
+msgstr "{} connectés"
+
+msgid "{} d"
+msgstr "{} j"
+
+msgid "{} devices"
+msgstr "{} appareils"
+
+msgid "{} full lines need about 35 MB for each pane."
+msgstr "{} lignes pleines demandent environ 35 Mo par volet."
+
+msgid "{} h"
+msgstr "{} h"
+
+msgid "{} has no settings here"
+msgstr "{} n'a pas de réglages ici"
+
+msgid "{} has {}% left"
+msgstr "{} a encore {} %"
+
+msgid "{} is connected"
+msgstr "{} est connecté"
+
+msgid "{} left"
+msgstr "Reste {}"
+
+msgid "{} min"
+msgstr "{} min"
+
+msgid "{} more players"
+msgstr "{} autres lecteurs"
+
+msgid "{} notifications"
+msgstr "{} notifications"
+
+msgid "{} of {} GiB"
+msgstr "{} sur {} GiB"
+
+msgid "{} of {} GiB free"
+msgstr "{} GiB libres sur {}"
+
+msgid "{} pictures"
+msgstr "{} images"
+
+msgid "{} results"
+msgstr "{} résultats"
+
+msgid "{} seconds left"
+msgstr "{} secondes restantes"
+
+msgid "{}%, charging"
+msgstr "{} %, en charge"
+
+msgid "{}, has events"
+msgstr "{}, a des événements"
+
+msgid "{}, muted"
+msgstr "{}, muet"
+
+msgid "{}, not connected"
+msgstr "{}, non connecté"
+
+msgid "{}, not there"
+msgstr "{}, absent"
+
+msgid "{}, today"
+msgstr "{}, aujourd'hui"
+
+msgid "{}, today, has events"
+msgstr "{}, aujourd'hui, a des événements"
+
+msgid "{}, until {}"
+msgstr "{}, jusqu'à {}"
+
+msgid "{}, {}%, muted"
+msgstr "{}, {} %, muet"
+
+msgid "{}. This needs the password of an administrator"
+msgstr "{}. Nécessite le mot de passe d'un administrateur"
+
+msgid "{}: A password is needed. Connect to it to enter the password"
+msgstr "{} : un mot de passe est nécessaire. Se connecter pour le saisir"
+
+msgid "{}: {} of {} free"
+msgstr "{} : {} sur {} libres"
+
+msgid "{}: {}% left"
+msgstr "{} : reste {} %"
+
+msgid "{}: {}%, charging"
+msgstr "{} : {} %, en charge"

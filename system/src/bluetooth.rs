@@ -28,7 +28,7 @@ pub fn page() -> Option<Page> {
                 is_yes(&adapter, "Powered"),
                 true,
             )
-            .help("The control centre of the bar searches for new devices."),
+            .help("The quick settings of the bar search for new devices."),
             Field::toggle(
                 "bluetooth.discoverable",
                 "Other devices can find this computer",

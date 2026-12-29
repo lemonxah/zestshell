@@ -1,3 +1,4 @@
+use super::pages;
 use crate::config::{self, Config, MODULES};
 use crate::icons::{self, Icons};
 use crate::{spaces, system};
@@ -62,9 +63,12 @@ fn title(name: &str) -> String {
         "launcher" => "Launcher button",
         "apps" => "Pinned apps",
         "system" => "Disk, memory, temperature and processor",
+        "devices" => "Batteries of devices",
+        "quick" => "Quick settings",
+        "activity" => "Recording, timers and events",
         "title" => "Window title",
         "workspaces" => "Workspaces",
-        "privacy" => "Microphone and screen sharing in use",
+        "privacy" => "Microphone, camera and screen sharing in use",
         "media" => "Media player",
         "focus" => "Focus mode",
         "theme" => "Light and dark",
@@ -132,6 +136,11 @@ fn shown_disks(chosen: &[String], usual: &[String]) -> Field {
         .help("Their free space is shown in the bar and in its popup.")
 }
 
+fn heard() -> Vec<String> {
+    let text = std::fs::read_to_string(files::state().join("notifications.json"));
+    crate::notes::programs(&text.unwrap_or_default())
+}
+
 fn words(list: &[String]) -> String {
     list.join(", ")
 }
@@ -151,7 +160,12 @@ impl Shell {
     }
 }
 
-const LISTS: [&str; 2] = ["bar.monitors", "wallpapers.folders"];
+const LISTS: [&str; 4] = [
+    "bar.monitors",
+    "wallpapers.folders",
+    "calendars.sources",
+    "launcher.folders",
+];
 
 fn item(id: &str, value: &Value) -> Result<Option<Item>, String> {
     let wrong = || format!("the value of {id} does not fit");
@@ -292,6 +306,10 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
             wishes.extend(name.map(|name| (place, name.to_owned())));
             continue;
         }
+        if let Some(name) = id.strip_prefix(pages::APP) {
+            pages::put_app(&mut document, name, value)?;
+            continue;
+        }
         if let Some(monitor) = id.strip_prefix(SHOWN) {
             let shown = value.as_array();
             let is_hidden = |part: &&String| {
@@ -402,7 +420,12 @@ fn typefaces(config: &Config, usual: &Config) -> Page {
         .help("Sets them for GTK and KDE apps, zestfiles and zestterm. The sizes stay."),
     ];
     let note = "A font that is changed in one program afterwards stays until the font here is changed again. The login and lock screen have their own setting.";
-    Page::new("Fonts", vec![Group::new("", fields).note(note)])
+    let groups = vec![
+        pages::language(config),
+        Group::new("Fonts", fields).note(note),
+        pages::motion(config, usual),
+    ];
+    Page::new("General", groups)
 }
 
 fn idle(config: &Config, problem: Option<String>) -> Description {
@@ -448,9 +471,11 @@ fn idle(config: &Config, problem: Option<String>) -> Description {
         ),
         command.help("The program that locks the screen."),
     ];
-    let note = "Time without use of the mouse and keyboard. 0 turns it off. Using them brings the screens back. Keep awake in the control centre holds all three back, and so do most video players.";
+    let note = "Time without use of the mouse and keyboard. 0 turns it off. Using them brings the screens back. Keep awake in the quick settings and most video players hold these times back.";
     let groups = vec![
         Group::new("When nothing is used", times).note(note),
+        pages::sleep(config, &usual),
+        pages::awake(config, &usual),
         Group::new("Lock", locking),
     ];
     Description {
@@ -469,10 +494,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
         .map(|name| Choice::new(name.as_str(), title(&name)))
         .collect();
     let part = |id: &str, label: &str, value: &[String], usual: &[String]| {
-        let kind = Kind::Several {
-            options: parts.clone(),
-        };
-        field(id, label, "", json!(value), json!(usual), kind)
+        Field::list(id, label, value, usual, parts.clone(), "Add a part")
     };
     let text = |id: &str, label: &str, help: &str, value: &str, usual: &str| {
         field(id, label, help, json!(value), json!(usual), Kind::Text)
@@ -493,6 +515,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
             Page {
                 title: "Bar".into(),
                 groups: vec![
+                    pages::place(config, &usual),
                     Group::new(
                         "Size",
                         vec![
@@ -503,6 +526,14 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                                 json!(config.bar.height),
                                 json!(usual.bar.height),
                                 number(24.0, 96.0, 1.0, Some("px")),
+                            ),
+                            field(
+                                "bar.width",
+                                "Width at the left or right edge",
+                                "",
+                                json!(config.bar.width),
+                                json!(usual.bar.width),
+                                number(36.0, 120.0, 1.0, Some("px")),
                             ),
                             field(
                                 "bar.text-size",
@@ -534,35 +565,19 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             ),
                             part("bar.right", "Right", &config.bar.right, &usual.bar.right),
                         ],
-                    ),
+                    )
+                    .note("Shown in the bar in this order."),
                     Group::new(
-                        "Disks",
-                        vec![shown_disks(&config.system.disks, &usual.system.disks)],
-                    ),
-                    Group::new(
-                        "Clock",
+                        "System",
                         vec![
-                            text(
-                                "clock.format",
-                                "Format",
-                                "As in strftime.",
-                                &config.clock.format,
-                                &usual.clock.format,
-                            ),
-                            text(
-                                "clock.other-format",
-                                "Format after a right click",
-                                "",
-                                &config.clock.other_format,
-                                &usual.clock.other_format,
-                            ),
                             toggle(
-                                "clock.week-starts-on-sunday",
-                                "Weeks start on Sunday",
+                                "system.numbers",
+                                "Show numbers next to the rings",
                                 "",
-                                config.clock.week_starts_on_sunday,
-                                usual.clock.week_starts_on_sunday,
+                                config.system.numbers,
+                                usual.system.numbers,
                             ),
+                            shown_disks(&config.system.disks, &usual.system.disks),
                         ],
                     ),
                     Group::new(
@@ -583,6 +598,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                 ..Page::default()
             },
             screens(config),
+            pages::time(config, &usual),
             Page {
                 title: "Workspaces".into(),
                 groups: std::iter::once(Group {
@@ -606,6 +622,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                                     ("name", "Name of the workspace"),
                                     ("place", "Place on the monitor"),
                                     ("dots", "Dots"),
+                                    ("apps", "Icon of the last window"),
                                 ]),
                                 unset: None,
                             },
@@ -626,60 +643,65 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
             },
             Page {
                 title: "Notifications".into(),
-                groups: vec![Group {
-                    fields: vec![
-                        field(
-                            "notifications.seconds",
-                            "Time on the screen",
-                            "",
-                            json!(config.notifications.seconds),
-                            json!(usual.notifications.seconds),
-                            number(1.0, 120.0, 1.0, Some("s")),
-                        ),
-                        field(
-                            "notifications.low-seconds",
-                            "Time on the screen for unimportant ones",
-                            "",
-                            json!(config.notifications.low_seconds),
-                            json!(usual.notifications.low_seconds),
-                            number(1.0, 120.0, 1.0, Some("s")),
-                        ),
-                        field(
-                            "notifications.most",
-                            "Most at the same time",
-                            "",
-                            json!(config.notifications.most),
-                            json!(usual.notifications.most),
-                            number(1.0, 10.0, 1.0, None),
-                        ),
-                        field(
-                            "notifications.monitor",
-                            "Monitor",
-                            "",
-                            json!(config.notifications.monitor),
-                            Value::Null,
-                            Kind::Choice {
-                                options: monitors(config.notifications.monitor.as_slice()),
-                                unset: Some("The focused monitor".into()),
-                            },
-                        ),
-                        toggle(
-                            "osd.enabled",
-                            "Show volume changes on the screen",
-                            "",
-                            config.osd.enabled,
-                            usual.osd.enabled,
-                        ),
-                        toggle(
-                            "polkit.enabled",
-                            "Ask for administrator passwords",
-                            "Turn this off to use another polkit agent.",
-                            config.polkit.enabled,
-                            usual.polkit.enabled,
-                        ),
-                    ],
-                    ..Group::default()
-                }],
+                groups: vec![
+                    Group {
+                        fields: vec![
+                            field(
+                                "notifications.seconds",
+                                "Time on the screen",
+                                "",
+                                json!(config.notifications.seconds),
+                                json!(usual.notifications.seconds),
+                                number(1.0, 120.0, 1.0, Some("s")),
+                            ),
+                            field(
+                                "notifications.low-seconds",
+                                "Time on the screen for unimportant ones",
+                                "",
+                                json!(config.notifications.low_seconds),
+                                json!(usual.notifications.low_seconds),
+                                number(1.0, 120.0, 1.0, Some("s")),
+                            ),
+                            field(
+                                "notifications.most",
+                                "Most at the same time",
+                                "",
+                                json!(config.notifications.most),
+                                json!(usual.notifications.most),
+                                number(1.0, 10.0, 1.0, None),
+                            ),
+                            field(
+                                "notifications.monitor",
+                                "Monitor",
+                                "",
+                                json!(config.notifications.monitor),
+                                Value::Null,
+                                Kind::Choice {
+                                    options: monitors(config.notifications.monitor.as_slice()),
+                                    unset: Some("The focused monitor".into()),
+                                },
+                            ),
+                            toggle(
+                                "osd.enabled",
+                                "Show volume changes on the screen",
+                                "",
+                                config.osd.enabled,
+                                usual.osd.enabled,
+                            ),
+                            toggle(
+                                "polkit.enabled",
+                                "Ask for administrator passwords",
+                                "Turn this off to use another polkit agent.",
+                                config.polkit.enabled,
+                                usual.polkit.enabled,
+                            ),
+                        ],
+                        ..Group::default()
+                    },
+                    pages::quiet(config, &usual),
+                    pages::list(config, &usual),
+                    pages::apps(config, &heard()),
+                ],
                 ..Page::default()
             },
             Page {
@@ -737,6 +759,9 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                 }],
                 ..Page::default()
             },
+            pages::light(config, &usual),
+            pages::captures(config, &usual),
+            pages::launcher(config, &usual),
             Page {
                 title: "Programs".into(),
                 note: Some("Commands that the shell starts.".into()),
@@ -766,14 +791,14 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         text(
                             "programs.screenshot",
                             "Screenshot",
-                            "The button is hidden without a command.",
+                            "Without a command, the shell takes it.",
                             &optional(&config.programs.screenshot),
                             "",
                         ),
                         text(
                             "programs.recorder",
                             "Record the screen",
-                            "The button is hidden without a command.",
+                            "Without a command, the shell records with ffmpeg.",
                             &optional(&config.programs.recorder),
                             "",
                         ),
@@ -874,6 +899,20 @@ mod tests {
     }
 
     #[test]
+    fn the_parts_of_the_bar_keep_the_order_they_are_given() {
+        let before = "[bar]\nright = [\"tray\", \"quick\", \"notifications\"]\n";
+        let config = Config::read(before).unwrap();
+        let description = describe(&config, None);
+        let field = description.field("bar.right").unwrap();
+        assert!(matches!(field.kind, Kind::List { .. }));
+        assert_eq!(field.value, json!(["tray", "quick", "notifications"]));
+        let order = json!(["quick", "notifications", "tray"]);
+        let after = changed(before, &Changes::from([("bar.right".into(), order)])).unwrap();
+        let config = Config::read(&after).unwrap();
+        assert_eq!(config.bar.right, ["quick", "notifications", "tray"]);
+    }
+
+    #[test]
     fn parts_are_turned_off_and_on_for_one_monitor() {
         let before = "[bar]\nleft = [\"launcher\", \"system\"]\ncentre = []\nright = [\"clock\"]\n\n[bar.hidden]\nDP-8 = [\"clock\"]\nDP-9 = [\"system\"]\n\n[osd]\nenabled = false\n";
         let shown = |text: &str, monitor: &str| {
@@ -958,10 +997,72 @@ mod tests {
     }
 
     #[test]
+    fn a_program_gets_its_own_rule_for_notifications() {
+        let before =
+            "[notifications]\nseconds = 5\n\n[notifications.apps]\n\"org.x.Mail\" = \"list\"\n";
+        let description = describe(&Config::read(before).unwrap(), None);
+        assert_eq!(description.mistakes(), Vec::<String>::new());
+        let id = "notifications.apps.org.x.Mail";
+        assert_eq!(description.field(id).unwrap().value, json!("list"));
+        let change = |value: Value| {
+            let text = changed(before, &Changes::from([(id.into(), value)])).unwrap();
+            Config::read(&text).unwrap().notifications
+        };
+        let mail = "org.x.Mail".to_owned();
+        assert_eq!(change(json!("nothing")).apps[&mail].name(), "nothing");
+        for value in [json!("show"), Value::Null] {
+            let notes = change(value);
+            assert!(notes.apps.is_empty());
+            assert_eq!(notes.seconds, 5);
+        }
+    }
+
+    #[test]
+    fn every_setting_of_the_new_pages_is_written() {
+        let changes = Changes::from([
+            ("animations".into(), json!("short")),
+            ("language".into(), json!("de")),
+            ("bar.place".into(), json!("left")),
+            ("bar.style".into(), json!("solid")),
+            ("bar.width".into(), json!(60)),
+            ("system.numbers".into(), json!(true)),
+            (
+                "calendars.sources".into(),
+                json!("~/a, https://b.org/c.ics"),
+            ),
+            ("calendars.remind-minutes".into(), json!(5)),
+            ("notifications.quiet-in-fullscreen".into(), json!(false)),
+            ("notifications.kept".into(), json!(20)),
+            ("night.enabled".into(), json!(true)),
+            ("night.from".into(), json!("21:30")),
+            ("night.temperature".into(), json!(3000)),
+            ("brightness.monitors".into(), json!(false)),
+            ("batteries.low".into(), json!(20)),
+            ("captures.frames".into(), json!(30)),
+            ("launcher.folders".into(), json!("~/work")),
+            ("sleep.minutes".into(), json!(30)),
+            ("sleep.only-on-battery".into(), json!(true)),
+            ("screens.controllers-keep-awake".into(), json!(false)),
+        ]);
+        let config = Config::read(&changed("", &changes).unwrap()).unwrap();
+        assert!(config.bar.place.is_upright());
+        assert_eq!((config.bar.style.name(), config.bar.width), ("solid", 60));
+        assert_eq!(config.animations.name(), "short");
+        assert_eq!(config.language.as_deref(), Some("de"));
+        assert_eq!(config.calendars.sources, ["~/a", "https://b.org/c.ics"]);
+        assert_eq!(config.night.from, "21:30");
+        assert_eq!(config.launcher.folders, ["~/work"]);
+        assert_eq!((config.sleep.minutes, config.captures.frames), (30, 30));
+        assert!(!config.screens.controllers_keep_awake);
+        let wrong = Changes::from([("night.from".into(), json!("half past nine"))]);
+        assert!(changed("", &wrong).is_err());
+    }
+
+    #[test]
     fn the_fonts_are_written() {
         let before = "font = \"A\"\n[bar]\nheight = 40\n";
         let description = describe(&Config::read(before).unwrap(), None);
-        assert_eq!(description.pages[0].title, "Fonts");
+        assert_eq!(description.pages[0].title, "General");
         assert_eq!(description.field("fixed-font").unwrap().value, Value::Null);
         let changes = Changes::from([
             ("fixed-font".into(), json!("Fira Code")),

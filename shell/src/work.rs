@@ -56,14 +56,23 @@ fn keep(kept: &Kept) -> Result<(), String> {
     files::replace(&kept_file(), &text).map_err(|error| error.to_string())
 }
 
-pub fn start(words: &[&str]) {
-    let Ok(program) = process::own_program() else {
-        return;
-    };
-    let words: Vec<String> = std::iter::once(program.to_string_lossy().as_ref())
+fn quoted(words: &[&str]) -> Option<Vec<String>> {
+    let program = process::own_program().ok()?;
+    let words = std::iter::once(program.to_string_lossy().as_ref())
         .chain(words.iter().copied())
         .map(process::quote)
         .collect();
+    Some(words)
+}
+
+pub fn command(words: &[&str]) -> Option<String> {
+    quoted(words).map(|words| words.join(" "))
+}
+
+pub fn start(words: &[&str]) {
+    let Some(words) = quoted(words) else {
+        return;
+    };
     let command = format!(
         "problem=$({0} 2>&1 >/dev/null) || {1} problem \"$problem\"",
         words.join(" "),

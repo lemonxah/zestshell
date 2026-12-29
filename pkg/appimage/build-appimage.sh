@@ -25,6 +25,7 @@ done
 
 install -Dm644 LICENSE "$APPDIR/usr/share/doc/zestshell/LICENSE"
 install -Dm644 crates/ui/icons/LICENSE "$APPDIR/usr/share/doc/zestshell/LICENSE.lucide"
+install -Dm644 shell/data/LICENSE "$APPDIR/usr/share/doc/zestshell/LICENSE.unicode"
 install -m755 pkg/appimage/AppRun "$APPDIR/AppRun"
 install -m755 pkg/tarball/install.sh "$APPDIR/install.sh"
 install -m644 pkg/appimage/zestshell.desktop "$APPDIR/zestshell.desktop"

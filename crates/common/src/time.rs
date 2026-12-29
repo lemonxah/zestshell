@@ -1,3 +1,4 @@
+use crate::{lang, tr};
 use std::ffi::{CStr, CString};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -10,6 +11,58 @@ pub struct Day {
 
 #[derive(Clone, Copy)]
 pub struct Time(libc::tm, i64);
+
+fn weekday(at: i32) -> (&'static str, &'static str) {
+    match at {
+        0 => (tr!("Sunday"), tr!("Sun")),
+        1 => (tr!("Monday"), tr!("Mon")),
+        2 => (tr!("Tuesday"), tr!("Tue")),
+        3 => (tr!("Wednesday"), tr!("Wed")),
+        4 => (tr!("Thursday"), tr!("Thu")),
+        5 => (tr!("Friday"), tr!("Fri")),
+        _ => (tr!("Saturday"), tr!("Sat")),
+    }
+}
+
+fn month(at: i32) -> (&'static str, &'static str) {
+    match at {
+        0 => (tr!("January"), tr!("Jan")),
+        1 => (tr!("February"), tr!("Feb")),
+        2 => (tr!("March"), tr!("Mar")),
+        3 => (tr!("April"), tr!("Apr")),
+        4 => (tr!("May"), tr!("May")),
+        5 => (tr!("June"), tr!("Jun")),
+        6 => (tr!("July"), tr!("Jul")),
+        7 => (tr!("August"), tr!("Aug")),
+        8 => (tr!("September"), tr!("Sep")),
+        9 => (tr!("October"), tr!("Oct")),
+        10 => (tr!("November"), tr!("Nov")),
+        _ => (tr!("December"), tr!("Dec")),
+    }
+}
+
+fn named(format: &str, day: i32, at: i32) -> String {
+    let (day, month) = (weekday(day), month(at));
+    let mut full = String::with_capacity(format.len() + 16);
+    let mut letters = format.chars();
+    while let Some(letter) = letters.next() {
+        if letter != '%' {
+            full.push(letter);
+            continue;
+        }
+        match letters.next() {
+            Some('A') => full.push_str(day.0),
+            Some('a') => full.push_str(day.1),
+            Some('B') => full.push_str(month.0),
+            Some('b' | 'h') => full.push_str(month.1),
+            other => {
+                full.push('%');
+                full.extend(other);
+            }
+        }
+    }
+    full
+}
 
 pub fn seconds() -> i64 {
     SystemTime::now()
@@ -61,8 +114,17 @@ impl Time {
         }
     }
 
+    pub fn minute_of_day(&self) -> u32 {
+        (self.0.tm_hour * 60 + self.0.tm_min) as u32
+    }
+
     #[allow(unsafe_code)]
     pub fn format(&self, format: &str) -> String {
+        let format = if lang::is_chosen() {
+            named(format, self.0.tm_wday, self.0.tm_mon)
+        } else {
+            format.to_owned()
+        };
         let Ok(format) = CString::new(format) else {
             return String::new();
         };
@@ -142,6 +204,15 @@ mod tests {
         assert_eq!(Day::new(2026, 12, 9).months_later(1), Day::new(2027, 1, 1));
         assert_eq!(Day::new(2026, 1, 9).months_later(-1), Day::new(2025, 12, 1));
         assert_eq!(Day::new(2026, 12, 28).format("%a %d %b"), "Mon 28 Dec");
+    }
+
+    #[test]
+    fn a_chosen_language_names_the_days_and_months() {
+        assert_eq!(
+            named("%a %A, %d. %b %B", 1, 11),
+            "Mon Monday, %d. Dec December"
+        );
+        assert_eq!(named("100%% %H:%M %", 0, 0), "100%% %H:%M %");
     }
 
     #[test]

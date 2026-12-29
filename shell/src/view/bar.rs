@@ -1,272 +1,1093 @@
-use super::{SMALL_ICON, View, button, gibibytes, image, named, of_window, side, volume_icon};
-use crate::config::{Labels, MODULES};
+use super::words::{choice, device_words, tray_name, workspace_name, workspace_state};
+use super::{SMALL_ICON, View, gibibytes, image, named, of_window, side, volume_icon};
+use crate::config::{Edge, Labels, Style};
 use crate::launcher::Mode;
-use crate::message::{Message, Panel};
+use crate::message::{Message, Panel, Section};
 use crate::services::commands::Output;
 use crate::services::notes::Urgency;
 use crate::services::power::Battery;
 use crate::services::tray::Order as Tray;
+use crate::services::vpn::{self, Link};
 use crate::services::{Order, bluetooth, media, network};
 use crate::state::State;
 use crate::system::amount;
+use crate::timers;
 use zestshell_common::time::Time;
+use zestshell_common::{lang, tr};
 use zestshell_hue::Mode as Appearance;
 use zestshell_ui::{
-    Align, Colour, Fill, Icon, Length, Node, centred, icon, row, space, stack, text, thirds,
+    Align, Colour, Icon, Length, Node, Role, centred, column, icon, picture, row, space, stack,
+    text, thirds, thirds_down, wave,
 };
 
-const WELL: f32 = 30.0;
-const TOGETHER: [&str; 7] = [
-    "privacy",
-    "focus",
-    "theme",
-    "profile",
-    "sound",
-    "connections",
-    "battery",
-];
+const APART: f32 = 5.0;
+const PAD: f32 = 4.0;
+const SIDE: f32 = 8.0;
+const ROUND: f32 = 14.0;
+const SLOT: f32 = 30.0;
+const GAUGE: f32 = 22.0;
+const SIGN: f32 = 16.0;
+const SHIELD: f32 = 10.0;
+const COVER: f32 = 22.0;
+const RECORDING: Colour = Colour::new(0xff, 0x45, 0x4d, 0xff);
+const ALONE: [&str; 5] = ["title", "media", "clock", "activity", "privacy"];
+const FIRST: [&str; 1] = ["quick"];
 
-fn well(parts: Vec<View>, state: &State) -> View {
-    row(parts)
-        .gap(8.0)
-        .pad(0.0, 11.0)
-        .height(Length::Px(WELL))
-        .radius(11.0)
-        .fill(state.look.well())
+struct Strip<'a> {
+    state: &'a State,
+    monitor: &'a str,
+    is_upright: bool,
+    is_focused: bool,
+    room: f32,
 }
 
-fn label(words: impl Into<String>, state: &State, colour: Colour) -> View {
-    text(words, state.config.bar.text_size, colour).weight(600)
-}
-
-fn percent(part: f32, state: &State, colour: Colour) -> View {
-    label(format!("{:.0}%", part * 100.0), state, colour).room_for(["100%"])
-}
-
-fn dot(colour: Colour) -> View {
+fn dot(colour: Colour, size: f32) -> View {
     space()
-        .width(Length::Px(6.0))
-        .height(Length::Px(6.0))
-        .radius(3.0)
+        .width(Length::Px(size))
+        .height(Length::Px(size))
+        .radius(size / 2.0)
         .fill(colour)
-        .place(Align::End, Align::Start)
 }
 
-fn gauge(sign: Icon, part: f32, colour: Colour, state: &State) -> View {
-    stack([
-        Node::ring(part, 22.0, 2.5, colour, state.look.track()).place(Align::Middle, Align::Middle),
-        icon(sign, 11.0, state.look.text).place(Align::Middle, Align::Middle),
-    ])
-    .width(Length::Px(22.0))
-    .height(Length::Px(22.0))
-}
-
-fn system(state: &State) -> View {
-    let (look, system) = (&state.look, &state.system);
-    let mut parts = Vec::new();
-    let mut add = |sign, part, colour, words: View| {
-        parts.push(row([gauge(sign, part, colour, state), words]).gap(6.0));
-    };
-    let ink = look.text;
-    for disk in &system.disks {
-        let part = disk.used();
-        let words = label(amount(disk.free), state, ink).room_for(["000G", "0.0T"]);
-        add(disk.icon(), part, look.level(part, 0.8, 0.9), words);
-    }
-    let part = system.memory as f32 / system.memory_total.max(1) as f32;
-    let total = format!("{:.1}G", gibibytes(system.memory_total));
-    let words = label(format!("{:.1}G", gibibytes(system.memory)), state, ink).room_for([total]);
-    add(Icon::MemoryStick, part, look.level(part, 0.75, 0.85), words);
-    if let Some(degrees) = system.temperature {
-        let part = degrees / 100.0;
-        let hottest = state.config.system.hottest / 100.0;
-        let colour = look.level(part, hottest - 0.1, hottest);
-        let words = label(format!("{degrees:.0}°"), state, ink).room_for(["00°"]);
-        add(Icon::Thermometer, part, colour, words);
-    }
-    let colour = look.level(system.cpu, 0.75, 0.9);
-    add(
-        Icon::Cpu,
-        system.cpu,
-        colour,
-        percent(system.cpu, state, ink),
-    );
-    well(parts, state)
-        .gap(12.0)
-        .hover(look.raised)
-        .on(Message::Toggle(Panel::System))
-}
-
-fn title(state: &State, monitor: &str) -> Option<View> {
-    let (words, class) = state.desktop.title(monitor)?;
-    let sign = image(of_window(state, class, SMALL_ICON), SMALL_ICON, &state.look);
-    let words: String = words.chars().take(160).collect();
-    Some(
-        row([
-            sign,
-            text(words.clone(), state.config.bar.text_size, state.look.muted)
-                .weight(500)
-                .at_most(380.0),
-        ])
-        .gap(8.0)
-        .edges(0.0, 4.0, 0.0, 6.0)
-        .height(Length::Px(WELL))
-        .tip(words),
-    )
-}
-
-fn workspaces(state: &State, monitor: &str) -> View {
-    let look = &state.look;
-    let config = &state.config.workspaces;
-    let slots = state.desktop.slots(monitor, config);
-    let pills = slots.into_iter().map(|slot| {
-        let words = match config.labels {
-            Labels::Name => slot.name.clone(),
-            Labels::Place => slot.place.to_string(),
-            Labels::Dots => String::new(),
+impl<'a> Strip<'a> {
+    fn new(state: &'a State, monitor: &'a str) -> Self {
+        let bar = &state.config.bar;
+        let around = match bar.style {
+            Style::Islands => APART + 2.0 * PAD,
+            Style::Solid => 12.0,
         };
-        let ink = if slot.is_active {
-            look.on_accent
-        } else if slot.is_urgent {
-            look.background
-        } else if slot.is_used {
-            look.text
-        } else {
-            look.muted.fade(0.6)
-        };
-        let inside = if config.labels == Labels::Dots {
-            space()
-                .width(Length::Px(6.0))
-                .height(Length::Px(6.0))
-                .radius(3.0)
-                .fill(ink)
-        } else {
-            text(words, state.config.bar.text_size, ink).weight(700)
-        };
-        let is_long = slot.name.chars().count() > 2 && config.labels == Labels::Name;
-        let pill = centred(inside).height(Length::Px(22.0)).radius(11.0);
-        let pill = if is_long {
-            pill.pad(0.0, 10.0)
-        } else {
-            pill.width(Length::Px(30.0))
-        };
-        let pill = if slot.is_active {
-            pill.fill(look.glow())
-        } else if slot.is_urgent {
-            pill.fill(look.danger)
-        } else {
-            pill.hover(look.raised)
-        };
-        pill.on(Message::Workspace(slot.id))
-    });
-    row(pills.collect::<Vec<_>>())
-        .gap(3.0)
-        .pad(0.0, 4.0)
-        .height(Length::Px(WELL))
-        .radius(15.0)
-        .fill(look.well())
-        .on_wheel(
-            Message::NextWorkspace(monitor.to_owned(), -1),
-            Message::NextWorkspace(monitor.to_owned(), 1),
-        )
-}
-
-fn privacy(state: &State) -> View {
-    let look = &state.look;
-    let mut tips = Vec::new();
-    let mut sign = Icon::Eye;
-    if !state.sound.recorders.is_empty() {
-        sign = Icon::Mic;
-        let programs = state.sound.recorders.join(", ");
-        tips.push(format!("The microphone is used by {programs}"));
-    }
-    if state.desktop.casts > 0 {
-        sign = Icon::ScreenShare;
-        tips.push("The screen is shared".into());
-    }
-    if tips.is_empty() {
-        return button(sign, look.muted.fade(0.5), look)
-            .tip("The microphone and the screen are not in use");
-    }
-    button(sign, look.warning, look).tip(tips.join("\n"))
-}
-
-fn media(state: &State, monitor: &str) -> Option<View> {
-    let player = state.players.first()?;
-    let look = &state.look;
-    let words = if player.artist.is_empty() {
-        player.title.clone()
-    } else {
-        format!("{}  ·  {}", player.title, player.artist)
-    };
-    if words.is_empty() {
-        return None;
-    }
-    let sign = if player.is_playing {
-        Icon::Music
-    } else {
-        Icon::Pause
-    };
-    let order = |order| Message::Order(Order::Media(player.name.clone(), order));
-    let is_wide = state
-        .desktop
-        .monitor(monitor)
-        .is_none_or(|monitor| monitor.room() > 2200.0);
-    let most = if is_wide { 220.0 } else { 120.0 };
-    Some(
-        well(
-            vec![
-                icon(sign, 14.0, look.accent),
-                label(words.clone(), state, look.text).width(Length::Px(most)),
-            ],
+        let focused = state.desktop.focused();
+        Self {
             state,
-        )
-        .hover(look.raised)
-        .on(Message::Toggle(Panel::Media))
-        .on_middle(order(media::Order::PlayPause))
-        .on_wheel(order(media::Order::Previous), order(media::Order::Next))
-        .tip(words),
-    )
-}
+            monitor,
+            is_upright: bar.place.is_upright(),
+            is_focused: focused.is_some_and(|focused| focused.name == monitor),
+            room: (bar.thickness() as f32 - around).max(16.0),
+        }
+    }
 
-fn sound(state: &State) -> View {
-    let look = &state.look;
-    let speaker = state.sound.speaker();
-    let microphone = state.sound.microphone();
-    let is_quiet = speaker.is_none_or(|device| device.is_muted);
-    let ink = if is_quiet { look.muted } else { look.text };
-    let volume = match speaker {
-        Some(device) => percent(device.volume, state, ink),
-        None => label("", state, ink).room_for(["100%"]),
-    };
-    let output = row([icon(volume_icon(speaker), 16.0, ink), volume])
-        .gap(6.0)
-        .pad(0.0, 7.0)
-        .height(Length::Px(28.0))
-        .radius(9.0)
-        .hover(look.raised)
-        .on(Message::Toggle(Panel::Control))
-        .on_right(Message::OutputMute)
-        .on_middle(Message::Start(state.config.programs.sound.clone()))
-        .on_wheel(Message::OutputStep(1), Message::OutputStep(-1))
-        .tip(speaker.map_or("There is no sound output".into(), |device| {
-            device.title.clone()
-        }));
-    let is_off = microphone.is_none_or(|device| device.is_muted);
-    let (sign, ink) = if is_off {
-        (Icon::MicOff, look.danger)
-    } else {
-        (Icon::Mic, look.text)
-    };
-    let input = button(sign, ink, look)
-        .on(Message::InputMute)
-        .on_wheel(Message::InputStep(1), Message::InputStep(-1))
-        .tip(
-            microphone.map_or("There is no microphone".into(), |device| {
-                device.title.clone()
+    fn line(&self, parts: Vec<View>, gap: f32) -> View {
+        if self.is_upright {
+            let parts = parts.into_iter();
+            column(parts.map(|part| part.place(Align::Middle, Align::Middle))).gap(gap)
+        } else {
+            row(parts).gap(gap)
+        }
+    }
+
+    fn sized(&self, view: View, along: f32) -> View {
+        let (along, room) = (Length::Px(along), Length::Px(self.room));
+        if self.is_upright {
+            view.width(room).height(along)
+        } else {
+            view.width(along).height(room)
+        }
+    }
+
+    fn across(&self, view: View) -> View {
+        if self.is_upright {
+            view.width(Length::Px(self.room))
+        } else {
+            view.height(Length::Px(self.room))
+        }
+    }
+
+    fn padded(&self, view: View, by: f32) -> View {
+        if self.is_upright {
+            view.pad(by, 0.0)
+        } else {
+            view.pad(0.0, by)
+        }
+    }
+
+    fn part(&self, child: View, along: f32) -> View {
+        self.sized(centred(child), along)
+            .radius(10.0)
+            .hover(self.state.look.raised)
+    }
+
+    fn button(&self, sign: Icon, ink: Colour) -> View {
+        self.part(icon(sign, 16.0, ink), SLOT)
+    }
+
+    fn label(&self, words: impl Into<String>, colour: Colour) -> View {
+        text(words, self.state.config.bar.text_size, colour).weight(600)
+    }
+
+    fn percent(&self, part: f32, colour: Colour) -> View {
+        self.label(format!("{:.0}%", part * 100.0), colour)
+            .room_for(["100%"])
+    }
+
+    fn gauge(&self, sign: Icon, part: f32, colour: Colour) -> View {
+        let look = &self.state.look;
+        stack([
+            Node::ring(part, GAUGE, 2.5, colour, look.track()).place(Align::Middle, Align::Middle),
+            icon(sign, 11.0, look.text).place(Align::Middle, Align::Middle),
+        ])
+        .width(Length::Px(GAUGE))
+        .height(Length::Px(GAUGE))
+    }
+
+    fn launcher(&self) -> View {
+        let look = &self.state.look;
+        let is_open = self.state.is_open(Panel::Launcher);
+        let ink = if is_open { look.on_accent } else { look.accent };
+        let part = self
+            .button(Icon::LayoutGrid, ink)
+            .on(Message::Toggle(Panel::Launcher))
+            .on_right(Message::Launch(Mode::Run))
+            .name(tr!("Launcher"))
+            .opened(is_open);
+        if is_open {
+            part.fill(look.glow())
+        } else {
+            part
+        }
+    }
+
+    fn system(&self) -> View {
+        let (state, look, system) = (self.state, &self.state.look, &self.state.system);
+        let has_numbers = state.config.system.numbers && !self.is_upright;
+        let mut parts = Vec::new();
+        let mut tips = Vec::new();
+        let mut add = |sign, part, colour, words: View, tip: String| {
+            let gauge = self.gauge(sign, part, colour);
+            parts.push(if has_numbers {
+                row([gauge, words]).gap(6.0)
+            } else {
+                gauge
+            });
+            tips.push(tip);
+        };
+        let ink = look.text;
+        for disk in &system.disks {
+            let part = disk.used();
+            let free = amount(disk.free);
+            let tip = tr!("{}: {} of {} free", disk.path, free, amount(disk.total));
+            let words = self.label(free, ink).room_for(["000G", "0.0T"]);
+            add(disk.icon(), part, look.level(part, 0.8, 0.9), words, tip);
+        }
+        let part = system.memory as f32 / system.memory_total.max(1) as f32;
+        let used = format!("{:.1}G", gibibytes(system.memory));
+        let total = format!("{:.1}G", gibibytes(system.memory_total));
+        let tip = tr!("Memory: {} of {}", used, total);
+        let words = self.label(used, ink).room_for([total]);
+        let colour = look.level(part, 0.75, 0.85);
+        add(Icon::MemoryStick, part, colour, words, tip);
+        if let Some(degrees) = system.temperature {
+            let part = degrees / 100.0;
+            let hottest = state.config.system.hottest / 100.0;
+            let colour = look.level(part, hottest - 0.1, hottest);
+            let words = self.label(format!("{degrees:.0}°"), ink).room_for(["00°"]);
+            let tip = tr!("Temperature: {} °C", degrees.round());
+            add(Icon::Thermometer, part, colour, words, tip);
+        }
+        let colour = look.level(system.cpu, 0.75, 0.9);
+        let words = self.percent(system.cpu, ink);
+        let tip = tr!("Processor: {}%", (system.cpu * 100.0).round());
+        add(Icon::Cpu, system.cpu, colour, words, tip);
+        let gap = if has_numbers { 12.0 } else { 6.0 };
+        let inside = self.across(self.padded(self.line(parts, gap), 7.0));
+        inside
+            .radius(10.0)
+            .hover(look.raised)
+            .on(Message::Toggle(Panel::System))
+            .tip(tips.join("\n"))
+            .name(tr!("System"))
+            .opened(state.is_open(Panel::System))
+    }
+
+    fn title(&self) -> Option<View> {
+        let state = self.state;
+        let (words, class) = state.desktop.title(self.monitor)?;
+        let sign = image(of_window(state, class, SMALL_ICON), SMALL_ICON, &state.look);
+        let words: String = words.chars().take(160).collect();
+        if self.is_upright {
+            return Some(self.sized(centred(sign), SLOT).tip(words));
+        }
+        let label = text(words.clone(), state.config.bar.text_size, state.look.muted)
+            .weight(500)
+            .at_most(320.0);
+        Some(
+            self.across(row([sign, label]).gap(8.0))
+                .edges(0.0, 8.0, 0.0, 6.0)
+                .tip(words),
+        )
+    }
+
+    fn workspaces(&self) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let config = &state.config.workspaces;
+        let slots = state.desktop.slots(self.monitor, config);
+        let (mark, on_mark) = if self.is_focused {
+            (look.glow(), look.on_accent)
+        } else {
+            (look.muted.fade(0.28).into(), look.text)
+        };
+        let pills = slots.into_iter().map(|slot| {
+            let ink = if slot.is_active {
+                on_mark
+            } else if slot.is_urgent {
+                look.background
+            } else if slot.is_used {
+                look.text
+            } else {
+                look.muted.fade(0.55)
+            };
+            let words = match config.labels {
+                Labels::Name => slot.name.clone(),
+                Labels::Place => slot.place.to_string(),
+                Labels::Dots => String::new(),
+                Labels::Apps => slot.name.clone(),
+            };
+            let shows_app = config.labels == Labels::Apps && slot.is_used;
+            let inside = if config.labels == Labels::Dots {
+                dot(ink, 6.0)
+            } else if shows_app {
+                image(of_window(state, &slot.class, SMALL_ICON), SMALL_ICON, look)
+            } else {
+                text(words, state.config.bar.text_size, ink).weight(700)
+            };
+            let mut layers = Vec::new();
+            if slot.is_active {
+                let here = space()
+                    .width(Length::Fill(1.0))
+                    .height(Length::Fill(1.0))
+                    .radius(10.0)
+                    .fill(mark);
+                layers.push(if config.all_screens {
+                    here
+                } else {
+                    here.glides("workspace")
+                });
+            }
+            let is_long = slot.name.chars().count() > 2 && config.labels == Labels::Name;
+            let is_long = is_long && !self.is_upright;
+            let inside = inside.place(Align::Middle, Align::Middle);
+            layers.push(if is_long {
+                row([inside]).pad(0.0, 10.0)
+            } else {
+                inside
+            });
+            let pill = stack(layers).radius(10.0);
+            let pill = if is_long {
+                self.across(pill)
+            } else {
+                self.sized(pill, SLOT)
+            };
+            let pill = if slot.is_urgent && !slot.is_active {
+                pill.fill(look.danger)
+            } else if slot.is_active {
+                pill
+            } else {
+                pill.hover(look.raised)
+            };
+            choice(pill, slot.is_active)
+                .on(Message::Workspace(slot.id))
+                .name(workspace_name(&slot))
+                .about(workspace_state(&slot))
+                .key(format!("workspace {}", slot.id))
+        });
+        self.line(pills.collect(), 2.0)
+            .on_wheel(
+                Message::NextWorkspace(self.monitor.to_owned(), -1),
+                Message::NextWorkspace(self.monitor.to_owned(), 1),
+            )
+            .name(tr!("Workspaces"))
+            .role(Role::RadioGroup)
+    }
+
+    fn privacy(&self) -> Option<View> {
+        let (state, look) = (self.state, &self.state.look);
+        let mut parts = Vec::new();
+        if !state.sound.recorders.is_empty() {
+            let is_off = state.sound.microphone().is_none_or(|one| one.is_muted);
+            let (sign, ink) = if is_off {
+                (Icon::MicOff, look.muted)
+            } else {
+                (Icon::Mic, look.warning)
+            };
+            let programs = state.sound.recorders.join(", ");
+            let tip = if is_off {
+                tr!("The microphone is off and used by {}", programs)
+            } else {
+                tr!("The microphone is used by {}", programs)
+            };
+            parts.push(
+                self.button(sign, ink)
+                    .on(Message::InputMute)
+                    .tip(tip)
+                    .name(tr!("Microphone in use"))
+                    .toggled(!is_off),
+            );
+        }
+        if !state.cameras.is_empty() {
+            let programs = state.cameras.join(", ");
+            let part = self.button(Icon::Webcam, look.warning);
+            parts.push(part.tip(tr!("The camera is used by {}", programs)));
+        }
+        if state.desktop.casts > 0 {
+            let part = self.button(Icon::ScreenShare, look.warning);
+            parts.push(part.tip(tr!("The screen is shared")));
+        }
+        (!parts.is_empty()).then(|| self.line(parts, 0.0))
+    }
+
+    fn media(&self) -> Option<View> {
+        let (state, look) = (self.state, &self.state.look);
+        let player = state.players.first()?;
+        let words = if player.artist.is_empty() {
+            player.title.clone()
+        } else {
+            format!("{}  ·  {}", player.title, player.artist)
+        };
+        if words.is_empty() {
+            return None;
+        }
+        let art = state.art.as_ref().and_then(|(_, art)| art.clone());
+        let cover = match art {
+            Some(art) => picture(art, COVER, COVER).radius(7.0),
+            None => centred(icon(Icon::Music, 13.0, look.accent))
+                .width(Length::Px(COVER))
+                .height(Length::Px(COVER))
+                .radius(7.0)
+                .fill(look.well()),
+        };
+        let order = |order| Message::Order(Order::Media(player.name.clone(), order));
+        let bars = wave(15.0, 13.0, look.accent, player.is_playing);
+        let part = if self.is_upright {
+            self.sized(centred(cover), SLOT)
+        } else {
+            let is_wide = state
+                .desktop
+                .monitor(self.monitor)
+                .is_none_or(|monitor| monitor.room() > 2200.0);
+            let most = if is_wide { 190.0 } else { 110.0 };
+            let label = self.label(words.clone(), look.text).width(Length::Px(most));
+            self.across(row([cover, label, bars]).gap(9.0))
+                .edges(0.0, 9.0, 0.0, 4.0)
+        };
+        Some(
+            part.radius(10.0)
+                .hover(look.raised)
+                .on(Message::Toggle(Panel::Media))
+                .on_middle(order(media::Order::PlayPause))
+                .on_wheel(order(media::Order::Previous), order(media::Order::Next))
+                .tip(words)
+                .name(tr!("Media"))
+                .opened(state.is_open(Panel::Media)),
+        )
+    }
+
+    fn activity(&self) -> Option<View> {
+        let (state, look) = (self.state, &self.state.look);
+        let mut parts = Vec::new();
+        let words = |seconds: i64, ink: Colour| {
+            let room = if seconds >= 3600 { "0:00:00" } else { "00:00" };
+            self.label(timers::clock(seconds), ink).room_for([room])
+        };
+        if let Some(since) = state.recording {
+            let mut inside = vec![dot(RECORDING, 9.0)];
+            if !self.is_upright {
+                inside.push(words((state.now - since).max(0), look.text));
+            }
+            let part = self.across(self.padded(self.line(inside, 8.0), 9.0));
+            parts.push(
+                part.radius(10.0)
+                    .hover(look.raised)
+                    .on(Message::StopRecording)
+                    .tip(tr!("The screen is recorded. A click stops it"))
+                    .name(tr!("Stop the recording")),
+            );
+        }
+        if let Some(timer) = state.timers.all.first() {
+            let ring = self.gauge(Icon::Timer, timer.part(state.now), look.accent);
+            let mut inside = vec![ring];
+            if !self.is_upright {
+                inside.push(words(timer.left(state.now), look.text));
+            }
+            let end = Time::at(timer.end).format("%H:%M");
+            let name = if timer.title.is_empty() {
+                tr!("Timer")
+            } else {
+                &timer.title
+            };
+            let part = self.across(self.padded(self.line(inside, 7.0), 6.0));
+            parts.push(
+                part.radius(10.0)
+                    .hover(look.raised)
+                    .on(Message::ShowTimers)
+                    .tip(tr!("{}, until {}", name, end))
+                    .name(tr!("Timer")),
+            );
+        }
+        if let Some(event) = state.soon.first() {
+            let minutes = (event.start - state.now + 59) / 60;
+            let when = if minutes > 0 {
+                tr!("{} min", minutes)
+            } else {
+                tr!("now").into()
+            };
+            let mut inside = vec![icon(Icon::CalendarDays, 15.0, look.accent)];
+            if !self.is_upright {
+                inside.push(self.label(event.title.clone(), look.text).at_most(150.0));
+                inside.push(
+                    self.label(&when, look.muted)
+                        .room_for([tr!("{} min", "00").as_str(), tr!("now")]),
+                );
+            }
+            let from = Time::at(event.start).format("%H:%M");
+            let part = self.across(self.padded(self.line(inside, 8.0), 9.0));
+            parts.push(
+                part.radius(10.0)
+                    .hover(look.raised)
+                    .on(Message::ShowTimers)
+                    .tip(format!("{}, {from}\n{}", event.title, event.place)),
+            );
+        }
+        (!parts.is_empty()).then(|| self.line(parts, 2.0))
+    }
+
+    fn sound(&self) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let speaker = state.sound.speaker();
+        let microphone = state.sound.microphone();
+        let is_quiet = speaker.is_none_or(|device| device.is_muted);
+        let ink = if is_quiet { look.muted } else { look.text };
+        let mut parts = vec![icon(volume_icon(speaker), 16.0, ink)];
+        if !self.is_upright {
+            parts.push(match speaker {
+                Some(device) => self.percent(device.volume, ink),
+                None => self.label("", ink).room_for(["100%"]),
+            });
+        }
+        let output = self
+            .across(self.padded(self.line(parts, 6.0), 7.0))
+            .radius(10.0)
+            .hover(look.raised)
+            .on(Message::Control(Section::Outputs))
+            .on_right(Message::OutputMute)
+            .on_middle(Message::Start(state.config.programs.sound.clone()))
+            .on_wheel(Message::OutputStep(1), Message::OutputStep(-1))
+            .tip(
+                speaker.map_or(tr!("There is no sound output").into(), |device| {
+                    device.title.clone()
+                }),
+            )
+            .name(device_words(tr!("Volume"), speaker));
+        let is_off = microphone.is_none_or(|device| device.is_muted);
+        let (sign, ink) = if is_off {
+            (Icon::MicOff, look.danger)
+        } else {
+            (Icon::Mic, look.text)
+        };
+        let input = self
+            .button(sign, ink)
+            .on(Message::InputMute)
+            .on_wheel(Message::InputStep(1), Message::InputStep(-1))
+            .tip(
+                microphone.map_or(tr!("There is no microphone").into(), |device| {
+                    device.title.clone()
+                }),
+            )
+            .name(device_words(tr!("Microphone"), microphone));
+        self.line(vec![output, input], 0.0)
+    }
+
+    fn connections(&self) -> Option<View> {
+        let state = self.state;
+        let (network, bluetooth) = (&state.network, &state.bluetooth);
+        let mut parts = Vec::new();
+        if network.is_there {
+            let (sign, ink, tip) = network_state(state);
+            let sign = guarded(state, icon(sign, SIGN, ink), |ink| ink);
+            let part = self.part(sign, SLOT).tip(tip).name(tr!("Network"));
+            parts.push(if network.has_wifi {
+                part.on(Message::Control(Section::Wifi))
+                    .on_right(Message::Order(Order::Network(network::Order::Wifi(
+                        !network.wifi_is_on,
+                    ))))
+            } else {
+                part.on(Message::Control(Section::Vpn))
+            });
+        }
+        if bluetooth.is_there {
+            let (sign, ink, tip) = bluetooth_state(state);
+            parts.push(
+                self.button(sign, ink)
+                    .on(Message::Control(Section::Bluetooth))
+                    .on_right(Message::Order(Order::Bluetooth(bluetooth::Order::Power(
+                        !bluetooth.is_on,
+                    ))))
+                    .tip(tip)
+                    .name("Bluetooth"),
+            );
+        }
+        (!parts.is_empty()).then(|| self.line(parts, 0.0))
+    }
+
+    fn battery(&self) -> Option<View> {
+        let state = self.state;
+        let battery = state.battery.as_ref()?;
+        let ink = battery_ink(state, battery);
+        let mut parts = vec![icon(battery_icon(battery), 17.0, ink)];
+        if !self.is_upright {
+            parts.push(self.percent(battery.part, ink));
+        }
+        Some(
+            self.across(self.padded(self.line(parts, 6.0), 7.0))
+                .radius(10.0)
+                .hover(state.look.raised)
+                .on(Message::Control(Section::Devices))
+                .tip(battery_words(battery))
+                .name(tr!("Battery, {}%", (battery.part * 100.0).round())),
+        )
+    }
+
+    fn devices(&self) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let lowest = state
+            .devices
+            .iter()
+            .min_by(|one, other| one.part.total_cmp(&other.part));
+        let Some(lowest) = lowest else {
+            return self
+                .button(Icon::Mouse, look.muted.fade(0.5))
+                .tip(tr!("No device tells its battery level"));
+        };
+        let config = &state.config.batteries;
+        let part = |percent: u32| percent as f32 / 100.0;
+        let ink = if lowest.part <= part(config.critical) {
+            look.danger
+        } else if lowest.part <= part(config.low) {
+            look.warning
+        } else {
+            look.accent
+        };
+        let tips: Vec<String> = state.devices.iter().map(charge_words).collect();
+        self.part(
+            self.gauge(super::device_icon(lowest.kind), lowest.part, ink),
+            SLOT,
+        )
+        .on(Message::Control(Section::Devices))
+        .tip(tips.join("\n"))
+        .name(tr!("Batteries of devices"))
+    }
+
+    fn quick(&self) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let is_open = state.is_open(Panel::Control);
+        let on_glow = |ink: Colour| if is_open { look.on_accent } else { ink };
+        let mut signs = Vec::new();
+        let mut tips = Vec::new();
+        if state.network.is_there {
+            let (sign, ink, tip) = network_state(state);
+            signs.push(guarded(state, icon(sign, SIGN, on_glow(ink)), on_glow));
+            tips.push(tip);
+        }
+        if state.bluetooth.is_there {
+            let (sign, ink, tip) = bluetooth_state(state);
+            signs.push(icon(sign, 16.0, on_glow(ink)));
+            tips.push(tip);
+        }
+        let speaker = state.sound.speaker();
+        let is_quiet = speaker.is_none_or(|device| device.is_muted);
+        let ink = on_glow(if is_quiet { look.muted } else { look.text });
+        let volume = icon(volume_icon(speaker), 16.0, ink);
+        signs.push(if self.is_upright {
+            volume
+        } else {
+            let words = match speaker {
+                Some(device) => self.percent(device.volume, ink),
+                None => self.label("", ink).room_for(["100%"]),
+            };
+            row([volume, words]).gap(5.0)
+        });
+        tips.push(
+            speaker.map_or(tr!("There is no sound output").into(), |device| {
+                let percent = (device.volume * 100.0).round();
+                if device.is_muted {
+                    tr!("{}, {}%, muted", device.title, percent)
+                } else {
+                    format!("{}, {percent}%", device.title)
+                }
             }),
         );
-    row([output, input])
+        if let Some(battery) = &state.battery {
+            let ink = on_glow(battery_ink(state, battery));
+            signs.push(icon(battery_icon(battery), 17.0, ink));
+            let percent = (battery.part * 100.0).round();
+            tips.push(tr!("Battery: {}%, {}", percent, battery_words(battery)));
+        }
+        tips.extend(state.devices.iter().map(charge_words));
+        signs.push(icon(Icon::SlidersHorizontal, 15.0, on_glow(look.accent)));
+        let part = self
+            .across(self.padded(self.line(signs, 10.0), 10.0))
+            .radius(10.0)
+            .on(Message::Toggle(Panel::Control))
+            .on_right(Message::Start(state.config.programs.settings.clone()))
+            .on_middle(Message::OutputMute)
+            .on_wheel(Message::OutputStep(1), Message::OutputStep(-1))
+            .tip(tips.join("\n"))
+            .name(tr!("Quick settings"))
+            .opened(is_open);
+        if is_open {
+            part.fill(look.glow())
+        } else {
+            part.fill(look.accent.fade(0.16))
+                .hover(look.accent.fade(0.3))
+        }
+    }
+
+    fn profile(&self) -> Option<View> {
+        let active = &self.state.profiles.active;
+        (!active.is_empty()).then(|| {
+            self.button(profile_icon(active), self.state.look.text)
+                .on(Message::Profile)
+                .tip(tr!("Power profile: {}", profile_name(active)))
+                .name(tr!("Power profile"))
+        })
+    }
+
+    fn focus(&self) -> View {
+        let look = &self.state.look;
+        let (sign, ink, tip) = if self.state.desktop.click_to_focus {
+            (Icon::Focus, look.accent, tr!("A click focuses windows"))
+        } else {
+            (
+                Icon::MousePointer2,
+                look.text,
+                tr!("Windows under the pointer have the focus"),
+            )
+        };
+        self.button(sign, ink)
+            .on(Message::ClickToFocus)
+            .tip(tip)
+            .name(tr!("Click to focus"))
+            .toggled(self.state.desktop.click_to_focus)
+    }
+
+    fn theme(&self) -> View {
+        let (sign, tip) = match self.state.appearance {
+            Appearance::Dark => (Icon::Moon, tr!("Dark. A click changes to light")),
+            Appearance::Light => (Icon::Sun, tr!("Light. A click changes to dark")),
+        };
+        self.button(sign, self.state.look.text)
+            .on(Message::Appearance)
+            .on_right(Message::Toggle(Panel::Papers))
+            .tip(tip)
+            .name(tr!("Dark colours"))
+            .toggled(self.state.appearance == Appearance::Dark)
+    }
+
+    fn tray(&self) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let is_empty = state.tray.is_empty();
+        let sign = match (state.tray_is_open, self.is_upright) {
+            (true, false) => Icon::ChevronRight,
+            (false, false) => Icon::ChevronLeft,
+            (true, true) => Icon::ChevronDown,
+            (false, true) => Icon::ChevronUp,
+        };
+        let ink = look.muted.fade(if is_empty { 0.4 } else { 1.0 });
+        let mut layers = vec![icon(sign, 13.0, ink).place(Align::Middle, Align::Middle)];
+        if !state.tray_is_open && state.tray.iter().any(|item| item.needs_attention) {
+            layers.push(dot(look.accent, 6.0).place(Align::End, Align::Start));
+        }
+        let arrow = self.sized(stack(layers), 18.0).radius(8.0);
+        let mut parts = vec![if is_empty {
+            arrow.tip(tr!("There are no tray icons"))
+        } else {
+            arrow
+                .hover(look.raised)
+                .on(Message::TrayOpen)
+                .name(tr!("Tray icons"))
+                .opened(state.tray_is_open)
+        }];
+        let side = side(state, SMALL_ICON);
+        for item in state.tray.iter().filter(|_| state.tray_is_open) {
+            let picture = item
+                .picture
+                .clone()
+                .or_else(|| {
+                    state
+                        .icons
+                        .borrow_mut()
+                        .in_folder(&item.icon_folder, &item.icon, side)
+                })
+                .or_else(|| named(state, &item.icon, SMALL_ICON))
+                .or_else(|| named(state, &item.id, SMALL_ICON));
+            let order = |order| Message::Order(Order::Tray(order));
+            let address = || item.address.clone();
+            let part = self
+                .part(image(picture, SMALL_ICON, look), 28.0)
+                .on(order(Tray::Click(address(), 0, 0)))
+                .on_middle(order(Tray::MiddleClick(address(), 0, 0)))
+                .on_right(order(Tray::OpenMenu(address())))
+                .on_wheel(
+                    order(Tray::Scroll(address(), -120)),
+                    order(Tray::Scroll(address(), 120)),
+                )
+                .tip(item.title.clone())
+                .name(tray_name(item))
+                .key(format!("tray {}", item.address))
+                .appears(format!("tray {}", item.address));
+            parts.push(if item.needs_attention {
+                part.fill(look.accent.fade(0.25))
+            } else {
+                part
+            });
+        }
+        self.line(parts, 0.0)
+    }
+
+    fn clock(&self) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let now = Time::at(state.now);
+        let inside = if self.is_upright {
+            let big = |format: &str| {
+                text(now.format(format), 16.0, look.text)
+                    .weight(700)
+                    .align(Align::Middle)
+                    .width(Length::Px(self.room))
+            };
+            let day = text(now.format("%d %b"), 9.5, look.muted)
+                .align(Align::Middle)
+                .width(Length::Px(self.room));
+            column([big("%H"), big("%M"), day]).pad(5.0, 0.0)
+        } else {
+            let format = if state.other_clock {
+                &state.config.clock.other_format
+            } else {
+                &state.config.clock.format
+            };
+            let words = self
+                .label(now.format(format), look.text)
+                .weight(700)
+                .align(Align::Middle)
+                .room_for(&state.clock_samples);
+            self.across(row([words])).pad(0.0, 12.0)
+        };
+        inside
+            .radius(10.0)
+            .hover(look.raised)
+            .on(Message::Toggle(Panel::Calendar))
+            .on_right(Message::ClockFormat)
+            .name(now.format(tr!("%H:%M, %A, %d %B")))
+            .opened(state.is_open(Panel::Calendar))
+    }
+
+    fn notifications(&self) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let count = state.notes.history.len();
+        let is_critical = state
+            .notes
+            .history
+            .iter()
+            .any(|note| note.urgency == Urgency::Critical);
+        let why_quiet = state.why_quiet();
+        let (sign, ink) = if why_quiet.is_some() {
+            (Icon::BellOff, look.muted)
+        } else if count > 0 {
+            let ink = if is_critical {
+                look.danger
+            } else {
+                look.accent
+            };
+            (Icon::Bell, ink)
+        } else {
+            (Icon::Bell, look.text)
+        };
+        let mut layers = vec![icon(sign, 16.0, ink).place(Align::Middle, Align::Middle)];
+        if count > 0 {
+            let words = if count > 9 {
+                "9+".into()
+            } else {
+                count.to_string()
+            };
+            let badge = centred(text(words, 9.0, look.background).weight(700))
+                .width(Length::Px(if count > 9 { 17.0 } else { 13.0 }))
+                .height(Length::Px(13.0))
+                .radius(6.5)
+                .fill(ink);
+            layers.push(
+                row([badge])
+                    .edges(1.0, 1.0, 0.0, 0.0)
+                    .place(Align::End, Align::Start),
+            );
+        }
+        let words = match count {
+            0 => tr!("There are no notifications").into(),
+            1 => tr!("1 notification").into(),
+            _ => tr!("{} notifications", count),
+        };
+        self.sized(stack(layers), 36.0)
+            .radius(10.0)
+            .hover(look.raised)
+            .on(Message::Toggle(Panel::Notes))
+            .on_right(Message::Quiet)
+            .tip(why_quiet.map_or(words.clone(), |why| format!("{words}\n{why}")))
+            .name(tr!("Notifications"))
+            .opened(state.is_open(Panel::Notes))
+    }
+
+    fn apps(&self) -> Option<View> {
+        let (state, look) = (self.state, &self.state.look);
+        let pinned = &state.config.apps.pinned;
+        let parts = pinned.iter().map(|id| {
+            let (name, sign) = state.pinned.get(id).map_or_else(
+                || (id.clone(), id.clone()),
+                |app| (app.name.clone(), app.icon.clone()),
+            );
+            self.part(image(named(state, &sign, 20.0), 20.0, look), SLOT)
+                .on(Message::StartApp(id.clone()))
+                .tip(name)
+        });
+        (!pinned.is_empty()).then(|| self.line(parts.collect(), 1.0))
+    }
+
+    fn command(&self, name: &str) -> Option<View> {
+        let state = self.state;
+        let command = state.config.commands.get(name)?;
+        let nothing = Output::default();
+        let output = state.outputs.get(name).unwrap_or(&nothing);
+        let is_empty = output.text.is_empty() && output.alt.is_empty();
+        if is_empty && command.longest.is_none() {
+            return None;
+        }
+        let look = &state.look;
+        let has = |class: &str| output.classes.iter().any(|known| known == class);
+        let ink = if is_empty {
+            look.muted.fade(0.5)
+        } else if has("critical") || has("urgent") {
+            look.danger
+        } else if has("warning") {
+            look.warning
+        } else if has("charging") || has("active") {
+            look.accent
+        } else {
+            look.text
+        };
+        let mut parts = Vec::new();
+        if let Some(sign) = &command.icon {
+            let sign = match Icon::named(sign) {
+                Some(sign) => match output.part {
+                    Some(part) => self.gauge(sign, part, ink),
+                    None => icon(sign, 16.0, ink),
+                },
+                None => match named(state, sign, SMALL_ICON) {
+                    Some(found) => image(Some(found), SMALL_ICON, look),
+                    None => self.label(sign.clone(), ink),
+                },
+            };
+            parts.push(if command.longest.is_some() {
+                centred(sign)
+                    .width(Length::Px(GAUGE))
+                    .height(Length::Px(GAUGE))
+            } else {
+                sign
+            });
+        }
+        let has_words = !output.text.is_empty() || command.longest.is_some();
+        if has_words && !(self.is_upright && command.icon.is_some()) {
+            let words = self.label(output.text.clone(), ink).at_most(260.0);
+            parts.push(words.room_for(&command.longest));
+        }
+        let mut part = self
+            .across(self.padded(self.line(parts, 6.0), 7.0))
+            .radius(10.0)
+            .hover(look.raised)
+            .tip(output.tip.clone())
+            .name(format!("{name} {}", output.text.trim()).trim_end());
+        if let Some(click) = &command.click {
+            part = part.on(Message::Start(click.clone()));
+        }
+        if let Some(click) = &command.right_click {
+            part = part.on_right(Message::Start(click.clone()));
+        }
+        Some(part)
+    }
+
+    fn module(&self, name: &str) -> Option<View> {
+        let look = &self.state.look;
+        Some(match name {
+            "launcher" => self.launcher(),
+            "apps" => self.apps()?,
+            "system" => self.system(),
+            "title" => self.title()?,
+            "workspaces" => self.workspaces(),
+            "privacy" => self.privacy()?,
+            "media" => self.media()?,
+            "focus" => self.focus(),
+            "theme" => self.theme(),
+            "profile" => self.profile()?,
+            "sound" => self.sound(),
+            "connections" => self.connections()?,
+            "battery" => self.battery()?,
+            "devices" => self.devices(),
+            "quick" => self.quick(),
+            "activity" => self.activity()?,
+            "tray" => self.tray(),
+            "clock" => self.clock(),
+            "notifications" => self.notifications(),
+            "power" => self
+                .button(Icon::Power, look.text)
+                .on(Message::Toggle(Panel::Power))
+                .name(tr!("Power"))
+                .opened(self.state.is_open(Panel::Power)),
+            _ => self.command(name)?,
+        })
+    }
+
+    fn island(&self, name: &str, parts: Vec<View>) -> View {
+        let look = &self.state.look;
+        let bar = &self.state.config.bar;
+        let inside = self.line(parts, 4.0);
+        let island = if bar.style == Style::Islands {
+            inside
+                .pad(PAD, PAD)
+                .radius(ROUND)
+                .fill(look.background.fade(bar.opacity))
+                .border(look.line(), 1.0)
+                .glass()
+        } else {
+            inside
+        };
+        if ALONE.contains(&name) && name != "clock" {
+            island.appears(name)
+        } else if name == "clock" {
+            island.pivot().glides(name)
+        } else {
+            island.glides(name)
+        }
+    }
+
+    fn islands(&self, names: &[&str]) -> View {
+        let mut islands = Vec::new();
+        let mut open: Option<(&str, Vec<View>)> = None;
+        let mut was_alone = true;
+        for name in names {
+            let Some(part) = self.module(name) else {
+                continue;
+            };
+            let is_alone = ALONE.contains(name);
+            let is_new = is_alone || was_alone || FIRST.contains(name);
+            if is_new && let Some((first, parts)) = open.take() {
+                islands.push(self.island(first, parts));
+            }
+            open.get_or_insert_with(|| (name, Vec::new())).1.push(part);
+            was_alone = is_alone;
+        }
+        if let Some((first, parts)) = open {
+            islands.push(self.island(first, parts));
+        }
+        self.line(islands, 6.0)
+    }
+}
+
+fn guarded(state: &State, sign: View, ink: impl Fn(Colour) -> Colour) -> View {
+    let look = &state.look;
+    let mut layers = vec![sign.place(Align::Middle, Align::Middle)];
+    let mut links = vpn::active(&state.network.vpns).peekable();
+    if links.peek().is_some() {
+        let is_on = links.any(|vpn| vpn.link == Link::On);
+        let colour = ink(if is_on { look.accent } else { look.muted });
+        let shield = stack([
+            icon(Icon::Shield, SHIELD, colour).place(Align::Middle, Align::Middle),
+            space()
+                .width(Length::Px(SHIELD * 0.6))
+                .height(Length::Px(SHIELD * 0.6))
+                .radius(2.0)
+                .fill(colour)
+                .place(Align::Middle, Align::Middle),
+        ]);
+        let corner = SIGN + 3.0;
+        layers.push(
+            stack([shield
+                .width(Length::Px(SHIELD))
+                .height(Length::Px(SHIELD))
+                .place(Align::End, Align::End)])
+            .width(Length::Px(corner))
+            .height(Length::Px(corner)),
+        );
+    }
+    stack(layers)
+        .width(Length::Px(SIGN))
+        .height(Length::Px(SIGN))
+}
+
+fn network_state(state: &State) -> (Icon, Colour, String) {
+    let (sign, ink, mut tip) = link_state(state);
+    for vpn in vpn::active(&state.network.vpns) {
+        let line = if vpn.link == Link::On {
+            format!("\nVPN: {}", vpn.name)
+        } else {
+            format!("\nVPN: {}, {}", vpn.name, tr!("connecting"))
+        };
+        tip.push_str(&line);
+    }
+    (sign, ink, tip)
+}
+
+fn link_state(state: &State) -> (Icon, Colour, String) {
+    let (look, network) = (&state.look, &state.network);
+    if let Some(wired) = &network.wired {
+        let tip = tr!("{} is connected", wired);
+        (Icon::EthernetPort, look.text, tip)
+    } else if let Some(point) = &network.wifi {
+        let tip = format!("{}, {}%", point.name, point.strength);
+        (wifi_icon(point.strength), look.text, tip)
+    } else if network.is_connecting {
+        (Icon::WifiLow, look.muted, tr!("Connecting").into())
+    } else {
+        (Icon::WifiOff, look.muted, tr!("Not connected").into())
+    }
+}
+
+fn bluetooth_state(state: &State) -> (Icon, Colour, String) {
+    let (look, bluetooth) = (&state.look, &state.bluetooth);
+    let names: Vec<String> = bluetooth
+        .connected()
+        .map(|device| match device.battery {
+            Some(battery) => format!("{}, {battery}%", device.name),
+            None => device.name.clone(),
+        })
+        .collect();
+    if !bluetooth.is_on {
+        (
+            Icon::BluetoothOff,
+            look.muted,
+            tr!("Bluetooth is off").into(),
+        )
+    } else if names.is_empty() {
+        let tip = tr!("No Bluetooth device is connected").into();
+        (Icon::Bluetooth, look.text, tip)
+    } else {
+        (Icon::BluetoothConnected, look.accent, names.join("\n"))
+    }
+}
+
+fn charge_words(device: &crate::services::power::Charge) -> String {
+    let percent = (device.part * 100.0).round();
+    if device.is_charging {
+        tr!("{}: {}%, charging", device.name, percent)
+    } else {
+        format!("{}: {percent}%", device.name)
+    }
+}
+
+fn battery_ink(state: &State, battery: &Battery) -> Colour {
+    let look = &state.look;
+    if battery.is_charging {
+        look.success
+    } else if battery.part <= 0.15 {
+        look.danger
+    } else if battery.part <= 0.3 {
+        look.warning
+    } else {
+        look.text
+    }
 }
 
 pub fn wifi_icon(strength: u8) -> Icon {
@@ -276,66 +1097,6 @@ pub fn wifi_icon(strength: u8) -> Icon {
         46..=70 => Icon::WifiHigh,
         _ => Icon::Wifi,
     }
-}
-
-fn connections(state: &State) -> Option<View> {
-    let look = &state.look;
-    let (network, bluetooth) = (&state.network, &state.bluetooth);
-    let mut parts = Vec::new();
-    if network.is_there {
-        let (sign, ink, tip) = if let Some(wired) = &network.wired {
-            (
-                Icon::EthernetPort,
-                look.text,
-                format!("{wired} is connected"),
-            )
-        } else if let Some(point) = &network.wifi {
-            (
-                wifi_icon(point.strength),
-                look.text,
-                format!("{}, {}%", point.name, point.strength),
-            )
-        } else if network.is_connecting {
-            (Icon::WifiLow, look.muted, "Connecting".into())
-        } else {
-            (Icon::WifiOff, look.muted, "Not connected".into())
-        };
-        let part = button(sign, ink, look)
-            .on(Message::Toggle(Panel::Control))
-            .tip(tip);
-        parts.push(if network.has_wifi {
-            part.on_right(Message::Order(Order::Network(network::Order::Wifi(
-                !network.wifi_is_on,
-            ))))
-        } else {
-            part
-        });
-    }
-    if bluetooth.is_there {
-        let names: Vec<String> = bluetooth
-            .connected()
-            .map(|device| match device.battery {
-                Some(battery) => format!("{}, {battery}%", device.name),
-                None => device.name.clone(),
-            })
-            .collect();
-        let (sign, ink, tip) = if !bluetooth.is_on {
-            (Icon::BluetoothOff, look.muted, "Bluetooth is off".into())
-        } else if names.is_empty() {
-            (Icon::Bluetooth, look.text, "No device is connected".into())
-        } else {
-            (Icon::BluetoothConnected, look.accent, names.join("\n"))
-        };
-        parts.push(
-            button(sign, ink, look)
-                .on(Message::Toggle(Panel::Control))
-                .on_right(Message::Order(Order::Bluetooth(bluetooth::Order::Power(
-                    !bluetooth.is_on,
-                ))))
-                .tip(tip),
-        );
-    }
-    (!parts.is_empty()).then(|| row(parts))
 }
 
 pub fn battery_icon(battery: &Battery) -> Icon {
@@ -356,45 +1117,18 @@ pub fn battery_words(battery: &Battery) -> String {
     let minutes = battery.seconds / 60;
     let time = format!("{}:{:02} h", minutes / 60, minutes % 60);
     if battery.is_full {
-        "Full".into()
+        tr!("Full").into()
     } else if battery.seconds <= 0 {
         if battery.is_charging {
-            "Charging".into()
+            tr!("Charging").into()
         } else {
-            "On battery".into()
+            tr!("On battery").into()
         }
     } else if battery.is_charging {
-        format!("Full in {time}")
+        tr!("Full in {}", time)
     } else {
-        format!("{time} left")
+        tr!("{} left", time)
     }
-}
-
-fn battery(state: &State) -> Option<View> {
-    let battery = state.battery.as_ref()?;
-    let look = &state.look;
-    let ink = if battery.is_charging {
-        look.success
-    } else if battery.part <= 0.15 {
-        look.danger
-    } else if battery.part <= 0.3 {
-        look.warning
-    } else {
-        look.text
-    };
-    Some(
-        row([
-            icon(battery_icon(battery), 17.0, ink),
-            percent(battery.part, state, ink),
-        ])
-        .gap(6.0)
-        .pad(0.0, 7.0)
-        .height(Length::Px(28.0))
-        .radius(9.0)
-        .hover(look.raised)
-        .on(Message::Toggle(Panel::Control))
-        .tip(battery_words(battery)),
-    )
 }
 
 pub fn profile_icon(name: &str) -> Icon {
@@ -408,370 +1142,49 @@ pub fn profile_icon(name: &str) -> Icon {
 pub fn profile_name(name: &str) -> String {
     let name = name.replace('-', " ");
     let mut letters = name.chars();
-    letters.next().map_or_else(String::new, |first| {
+    let name: String = letters.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(letters).collect()
-    })
-}
-
-fn profile(state: &State) -> Option<View> {
-    let active = &state.profiles.active;
-    let look = &state.look;
-    (!active.is_empty()).then(|| {
-        button(profile_icon(active), look.text, look)
-            .on(Message::Profile)
-            .tip(format!("Power profile: {}", profile_name(active)))
-    })
-}
-
-fn focus(state: &State) -> View {
-    let look = &state.look;
-    let (sign, ink, tip) = if state.desktop.click_to_focus {
-        (Icon::Focus, look.accent, "A click focuses windows")
-    } else {
-        (
-            Icon::MousePointer2,
-            look.text,
-            "Windows under the pointer have the focus",
-        )
-    };
-    button(sign, ink, look).on(Message::ClickToFocus).tip(tip)
-}
-
-fn theme(state: &State) -> View {
-    let (sign, tip) = match state.appearance {
-        Appearance::Dark => (Icon::Moon, "Dark. A click changes to light"),
-        Appearance::Light => (Icon::Sun, "Light. A click changes to dark"),
-    };
-    button(sign, state.look.text, &state.look)
-        .on(Message::Appearance)
-        .on_right(Message::Toggle(Panel::Papers))
-        .tip(tip)
-}
-
-fn tray(state: &State) -> View {
-    let look = &state.look;
-    let is_empty = state.tray.is_empty();
-    let sign = if state.tray_is_open {
-        Icon::ChevronRight
-    } else {
-        Icon::ChevronLeft
-    };
-    let ink = look.muted.fade(if is_empty { 0.4 } else { 1.0 });
-    let mut layers = vec![icon(sign, 13.0, ink).place(Align::Middle, Align::Middle)];
-    if !state.tray_is_open && state.tray.iter().any(|item| item.needs_attention) {
-        layers.push(dot(look.accent));
-    }
-    let arrow = stack(layers)
-        .width(Length::Px(16.0))
-        .height(Length::Px(26.0))
-        .radius(8.0);
-    let mut parts = vec![if is_empty {
-        arrow.tip("There are no tray icons")
-    } else {
-        arrow.hover(look.raised).on(Message::TrayOpen)
-    }];
-    let side = side(state, SMALL_ICON);
-    for item in state.tray.iter().filter(|_| state.tray_is_open) {
-        let picture = item
-            .picture
-            .clone()
-            .or_else(|| {
-                state
-                    .icons
-                    .borrow_mut()
-                    .in_folder(&item.icon_folder, &item.icon, side)
-            })
-            .or_else(|| named(state, &item.icon, SMALL_ICON))
-            .or_else(|| named(state, &item.id, SMALL_ICON));
-        let order = |order| Message::Order(Order::Tray(order));
-        let address = || item.address.clone();
-        let part = centred(image(picture, SMALL_ICON, look))
-            .width(Length::Px(28.0))
-            .height(Length::Px(26.0))
-            .radius(8.0)
-            .hover(look.raised)
-            .on(order(Tray::Click(address(), 0, 0)))
-            .on_middle(order(Tray::MiddleClick(address(), 0, 0)))
-            .on_right(order(Tray::OpenMenu(address())))
-            .on_wheel(
-                order(Tray::Scroll(address(), -120)),
-                order(Tray::Scroll(address(), 120)),
-            )
-            .tip(item.title.clone());
-        parts.push(if item.needs_attention {
-            part.fill(look.accent.fade(0.25))
-        } else {
-            part
-        });
-    }
-    row(parts)
-        .gap(1.0)
-        .pad(0.0, 4.0)
-        .height(Length::Px(WELL))
-        .radius(11.0)
-        .fill(look.well())
-}
-
-fn clock(state: &State) -> View {
-    let look = &state.look;
-    let format = if state.other_clock {
-        &state.config.clock.other_format
-    } else {
-        &state.config.clock.format
-    };
-    let words = Time::at(state.now).format(format);
-    let words = label(words, state, look.text)
-        .weight(700)
-        .align(Align::Middle)
-        .room_for(&state.clock_samples);
-    row([words])
-        .pad(0.0, 11.0)
-        .height(Length::Px(WELL))
-        .radius(11.0)
-        .fill(look.well())
-        .hover(look.raised)
-        .on(Message::Toggle(Panel::Calendar))
-        .on_right(Message::ClockFormat)
-}
-
-fn notifications(state: &State) -> View {
-    let look = &state.look;
-    let count = state.notes.history.len();
-    let is_critical = state
-        .notes
-        .history
-        .iter()
-        .any(|note| note.urgency == Urgency::Critical);
-    let (sign, ink) = if state.notes.is_quiet {
-        (Icon::BellOff, look.muted)
-    } else if count > 0 {
-        (
-            Icon::Bell,
-            if is_critical {
-                look.danger
-            } else {
-                look.accent
-            },
-        )
-    } else {
-        (Icon::Bell, look.text)
-    };
-    let mut layers = vec![icon(sign, 16.0, ink).place(Align::Middle, Align::Middle)];
-    if count > 0 {
-        let words = if count > 9 {
-            "9+".into()
-        } else {
-            count.to_string()
-        };
-        let badge = centred(text(words, 9.0, look.background).weight(700))
-            .width(Length::Px(if count > 9 { 17.0 } else { 13.0 }))
-            .height(Length::Px(13.0))
-            .radius(6.5)
-            .fill(ink);
-        layers.push(
-            row([badge])
-                .edges(2.0, 2.0, 0.0, 0.0)
-                .place(Align::End, Align::Start),
-        );
-    }
-    stack(layers)
-        .width(Length::Px(38.0))
-        .height(Length::Px(WELL))
-        .radius(11.0)
-        .fill(look.well())
-        .hover(look.raised)
-        .on(Message::Toggle(Panel::Notes))
-        .on_right(Message::Quiet)
-        .tip(if state.notes.is_quiet {
-            "Do not disturb is on".into()
-        } else {
-            match count {
-                0 => "There are no notifications".into(),
-                1 => "1 notification".into(),
-                _ => format!("{count} notifications"),
-            }
-        })
-}
-
-fn apps(state: &State) -> Option<View> {
-    let look = &state.look;
-    let pinned = &state.config.apps.pinned;
-    if pinned.is_empty() {
-        return None;
-    }
-    let parts = pinned.iter().map(|id| {
-        let (name, sign) = state.pinned.get(id).map_or_else(
-            || (id.clone(), id.clone()),
-            |app| (app.name.clone(), app.icon.clone()),
-        );
-        centred(image(named(state, &sign, 20.0), 20.0, look))
-            .width(Length::Px(30.0))
-            .height(Length::Px(26.0))
-            .radius(8.0)
-            .hover(look.raised)
-            .on(Message::StartApp(id.clone()))
-            .tip(name)
     });
-    Some(
-        row(parts.collect::<Vec<_>>())
-            .gap(1.0)
-            .pad(0.0, 4.0)
-            .height(Length::Px(WELL))
-            .radius(11.0)
-            .fill(look.well()),
-    )
-}
-
-fn single(sign: Icon, ink: Colour, state: &State) -> View {
-    centred(icon(sign, 16.0, ink))
-        .width(Length::Px(36.0))
-        .height(Length::Px(WELL))
-        .radius(11.0)
-        .fill(state.look.well())
-        .hover(state.look.raised)
-}
-
-fn command(state: &State, name: &str) -> Option<View> {
-    let command = state.config.commands.get(name)?;
-    let nothing = Output::default();
-    let output = state.outputs.get(name).unwrap_or(&nothing);
-    let is_empty = output.text.is_empty() && output.alt.is_empty();
-    if is_empty && command.longest.is_none() {
-        return None;
-    }
-    let look = &state.look;
-    let has = |class: &str| output.classes.iter().any(|known| known == class);
-    let ink = if is_empty {
-        look.muted.fade(0.5)
-    } else if has("critical") || has("urgent") {
-        look.danger
-    } else if has("warning") {
-        look.warning
-    } else if has("charging") || has("active") {
-        look.accent
-    } else {
-        look.text
-    };
-    let mut parts = Vec::new();
-    if let Some(sign) = &command.icon {
-        let sign = match Icon::named(sign) {
-            Some(sign) => match output.part {
-                Some(part) => gauge(sign, part, ink, state),
-                None => icon(sign, 16.0, ink),
-            },
-            None => match named(state, sign, SMALL_ICON) {
-                Some(found) => image(Some(found), SMALL_ICON, look),
-                None => label(sign.clone(), state, ink),
-            },
-        };
-        parts.push(if command.longest.is_some() {
-            centred(sign).width(Length::Px(22.0))
-        } else {
-            sign
-        });
-    }
-    if !output.text.is_empty() || command.longest.is_some() {
-        let words = label(output.text.clone(), state, ink).at_most(260.0);
-        parts.push(words.room_for(&command.longest));
-    }
-    let mut part = well(parts, state)
-        .gap(6.0)
-        .hover(look.raised)
-        .tip(output.tip.clone());
-    if let Some(click) = &command.click {
-        part = part.on(Message::Start(click.clone()));
-    }
-    if let Some(click) = &command.right_click {
-        part = part.on_right(Message::Start(click.clone()));
-    }
-    Some(part)
-}
-
-fn module(state: &State, name: &str, monitor: &str) -> Option<View> {
-    let look = &state.look;
-    Some(match name {
-        "launcher" => single(Icon::LayoutGrid, look.accent, state)
-            .on(Message::Toggle(Panel::Launcher))
-            .on_right(Message::Launch(Mode::Run)),
-        "apps" => apps(state)?,
-        "system" => system(state),
-        "title" => title(state, monitor)?,
-        "workspaces" => workspaces(state, monitor),
-        "privacy" => privacy(state),
-        "media" => media(state, monitor)?,
-        "focus" => focus(state),
-        "theme" => theme(state),
-        "profile" => profile(state)?,
-        "sound" => sound(state),
-        "connections" => connections(state)?,
-        "battery" => battery(state)?,
-        "tray" => tray(state),
-        "clock" => clock(state),
-        "notifications" => notifications(state),
-        "power" => single(Icon::Power, look.text, state).on(Message::Toggle(Panel::Power)),
-        _ => command(state, name)?,
-    })
-}
-
-fn modules(state: &State, names: &[String], monitor: &str) -> View {
-    let mut parts: Vec<View> = Vec::new();
-    let mut together: Vec<View> = Vec::new();
-    let close = |together: &mut Vec<View>, parts: &mut Vec<View>| {
-        if !together.is_empty() {
-            parts.push(
-                row(std::mem::take(together))
-                    .pad(0.0, 3.0)
-                    .height(Length::Px(WELL))
-                    .radius(11.0)
-                    .fill(state.look.well()),
-            );
-        }
-    };
-    let is_shown = |name: &&String| state.config.bar.shows(name, monitor);
-    for name in names.iter().filter(is_shown) {
-        let is_small = TOGETHER.contains(&name.as_str()) && MODULES.contains(&name.as_str());
-        if !is_small {
-            close(&mut together, &mut parts);
-        }
-        if let Some(part) = module(state, name, monitor) {
-            if is_small {
-                together.push(part);
-            } else {
-                parts.push(part);
-            }
-        }
-    }
-    close(&mut together, &mut parts);
-    row(parts).gap(7.0)
+    lang::known(&name).map_or(name, str::to_owned)
 }
 
 pub fn bar(state: &State, monitor: &str) -> View {
     let look = &state.look;
     let config = &state.config.bar;
-    let is_focused = state
-        .desktop
-        .focused()
-        .is_some_and(|focused| focused.name == monitor);
-    let strength = if is_focused { 0.9 } else { 0.25 };
-    let line = Fill::Across(look.accent.fade(strength), look.second.fade(strength));
-    stack([
-        thirds(
-            modules(state, &config.left, monitor),
-            modules(state, &config.centre, monitor),
-            modules(state, &config.right, monitor),
-        )
-        .gap(14.0)
-        .edges(0.0, 10.0, 1.0, 10.0),
-        space()
-            .wide()
-            .height(Length::Px(if is_focused { 2.0 } else { 1.0 }))
-            .fill(line)
-            .place(Align::Start, Align::End),
-    ])
-    .wide()
-    .height(Length::Px(config.height as f32))
-    .fill(look.background.fade(config.opacity))
-    .glass()
+    let strip = Strip::new(state, monitor);
+    let mut known: Vec<&str> = Vec::new();
+    let mut lists = [&config.centre, &config.left, &config.right].map(|names| {
+        let names: Vec<&str> = names
+            .iter()
+            .map(String::as_str)
+            .filter(|name| config.shows(name, monitor) && !known.contains(name))
+            .collect();
+        known.extend(&names);
+        strip.islands(&names)
+    });
+    let [centre, first, last] = &mut lists;
+    let take = |view: &mut View| std::mem::replace(view, space());
+    let parts = [take(first), take(centre), take(last)];
+    let is_solid = config.style == Style::Solid;
+    let apart = if is_solid { 0.0 } else { APART };
+    let [first, centre, last] = parts;
+    let whole = if strip.is_upright {
+        thirds_down(first, centre, last)
+    } else {
+        thirds(first, centre, last)
+    };
+    let (top, right, bottom, left) = match config.place {
+        Edge::Top => (apart, SIDE, 0.0, SIDE),
+        Edge::Bottom => (0.0, SIDE, apart, SIDE),
+        Edge::Left => (SIDE, 0.0, SIDE, apart),
+        Edge::Right => (SIDE, apart, SIDE, 0.0),
+    };
+    let whole = whole.gap(12.0).edges(top, right, bottom, left);
+    if is_solid {
+        whole.fill(look.background.fade(config.opacity)).glass()
+    } else {
+        whole
+    }
 }
 
 #[cfg(test)]
@@ -788,18 +1201,22 @@ mod tests {
     use crate::system::Disk;
     use zestshell_ui::{Board, Canvas, Fonts, Rect, Size};
 
-    const SIZE: Size = Size::new(2560.0, 42.0);
-
     fn device() -> Device {
         let mut device = Device::default();
         device.volume = 0.07;
         device
     }
 
-    fn state() -> State {
-        let text = "[bar]\nright = [\"media\", \"tray\", \"privacy\", \"focus\", \"theme\", \"profile\", \"sound\", \"pad\", \"battery\", \"clock\", \"notifications\", \"power\"]\n[commands.pad]\nrun = \"a\"\nicon = \"gamepad-2\"\nclick = \"b\"\nlongest = \"100%\"\n";
+    const PAD_COMMAND: &str =
+        "[commands.pad]\nrun = \"a\"\nicon = \"gamepad-2\"\nclick = \"b\"\nlongest = \"100%\"\n";
+    const MODERN: &str = "[bar]\nright = [\"privacy\", \"tray\", \"system\", \"pad\", \"devices\", \"quick\", \"notifications\", \"power\"]\n";
+    const UPRIGHT: &str = "[bar]\nplace = \"left\"\nright = [\"privacy\", \"tray\", \"system\", \"pad\", \"quick\", \"notifications\"]\n";
+    const PARTED: &str = "[bar]\nstyle = \"solid\"\ncentre = [\"workspaces\"]\nleft = [\"launcher\", \"system\"]\nright = [\"media\", \"tray\", \"focus\", \"theme\", \"profile\", \"sound\", \"pad\", \"battery\", \"clock\", \"notifications\"]\n[system]\nnumbers = true\n";
+
+    fn state(text: &str) -> State {
+        let text = format!("{text}{PAD_COMMAND}");
         let (orders, _) = tokio::sync::mpsc::unbounded_channel();
-        let mut state = State::bare(Config::read(text).unwrap(), Look::default(), orders);
+        let mut state = State::bare(Config::read(&text).unwrap(), Look::default(), orders);
         let named = |id: i64| Named {
             id,
             name: id.to_string(),
@@ -842,11 +1259,18 @@ mod tests {
     }
 
     fn places(state: &State, fonts: &mut Fonts) -> Vec<(String, Rect)> {
-        let mut data = vec![0; SIZE.width as usize * SIZE.height as usize * 4];
-        let mut canvas = Canvas::new(&mut data, 2560, 42, 1.0).unwrap();
+        let is_upright = state.config.bar.place.is_upright();
+        let size = if is_upright {
+            Size::new(52.0, 1440.0)
+        } else {
+            Size::new(2560.0, 42.0)
+        };
+        let mut data = vec![0; size.width as usize * size.height as usize * 4];
+        let (width, height) = (size.width as u32, size.height as u32);
+        let mut canvas = Canvas::new(&mut data, width, height, 1.0).unwrap();
         let mut board = Board::default();
         board.show(bar(state, "A"));
-        board.draw(&mut canvas, SIZE, fonts, state.look.text);
+        board.draw(&mut canvas, size, fonts, state.look.text);
         let parts = [
             Message::Toggle(Panel::Launcher),
             Message::Toggle(Panel::System),
@@ -857,27 +1281,93 @@ mod tests {
             Message::Appearance,
             Message::Profile,
             Message::Toggle(Panel::Control),
+            Message::Control(Section::Outputs),
+            Message::Control(Section::Devices),
             Message::InputMute,
             Message::Start("b".into()),
             Message::Toggle(Panel::Calendar),
             Message::Toggle(Panel::Notes),
             Message::Toggle(Panel::Power),
         ];
-        parts
+        let places: Vec<(String, Rect)> = parts
             .into_iter()
-            .map(|message| {
-                let place = board.place_of(&message);
-                let name = format!("{message:?}");
-                let place = place.unwrap_or_else(|| panic!("{name} is not shown"));
-                (name, place)
-            })
-            .collect()
+            .filter_map(|message| Some((format!("{message:?}"), board.place_of(&message)?)))
+            .collect();
+        assert!(places.len() >= 8, "{places:?}");
+        places
+    }
+
+    #[test]
+    fn the_clock_is_in_the_middle_of_the_monitor() {
+        let mut fonts = Fonts::new("sans-serif");
+        for (text, middle) in [(MODERN, 1280.0), (UPRIGHT, 720.0)] {
+            let mut state = state(text);
+            state.players = vec![Player {
+                title: "Song".into(),
+                ..Player::default()
+            }];
+            let places = places(&state, &mut fonts);
+            let name = format!("{:?}", Message::Toggle(Panel::Calendar));
+            let clock = places.iter().find(|(known, _)| *known == name).unwrap().1;
+            let at = if text == UPRIGHT {
+                clock.y + clock.height / 2.0
+            } else {
+                clock.x + clock.width / 2.0
+            };
+            assert!((at - middle).abs() <= 1.0, "{clock:?}");
+        }
+    }
+
+    #[test]
+    fn one_button_opens_the_quick_settings() {
+        let state = state(MODERN);
+        let mut board = Board::default();
+        board.show(bar(&state, "A"));
+        let mut data = vec![0; 2560 * 42 * 4];
+        let mut canvas = Canvas::new(&mut data, 2560, 42, 1.0).unwrap();
+        let size = Size::new(2560.0, 42.0);
+        let fonts = &mut Fonts::new("sans-serif");
+        board.draw(&mut canvas, size, fonts, state.look.text);
+        let place = board.place_of(&Message::Toggle(Panel::Control)).unwrap();
+        assert!(place.width > 90.0 && place.height >= 28.0, "{place:?}");
+        for at in 0..(place.width as usize) {
+            board.point(place.x + at as f32, place.y + 14.0);
+            board.press(zestshell_ui::Button::Left);
+            let told = board.release(zestshell_ui::Button::Left);
+            let wanted = zestshell_ui::Told::Do(Message::Toggle(Panel::Control));
+            assert_eq!(told, [wanted]);
+        }
+    }
+
+    #[test]
+    fn a_vpn_moves_nothing_and_is_named_in_the_tip() {
+        let mut fonts = Fonts::new(&Config::default().font);
+        for text in [MODERN, UPRIGHT, PARTED] {
+            let mut state = state(text);
+            state.network.is_there = true;
+            state.network.has_wifi = true;
+            state.network.wired = Some("Wired".into());
+            let mut vpn = vpn::Vpn {
+                name: "Work".into(),
+                ..vpn::Vpn::default()
+            };
+            state.network.vpns = vec![vpn.clone()];
+            let before = places(&state, &mut fonts);
+            assert_eq!(network_state(&state).2, "Wired is connected");
+            for (link, words) in [(Link::Connecting, "Work, connecting"), (Link::On, "Work")] {
+                vpn.link = link;
+                state.network.vpns = vec![vpn.clone()];
+                assert_eq!(places(&state, &mut fonts), before);
+                let tip = format!("Wired is connected\nVPN: {words}");
+                assert_eq!(network_state(&state).2, tip);
+            }
+        }
     }
 
     #[test]
     fn nothing_moves_when_a_value_changes() {
         type Change = (&'static str, fn(&mut State));
-        let changes: [Change; 18] = [
+        let changes: [Change; 23] = [
             ("a notification", |state| {
                 state.notes.history = vec![Note::default()];
             }),
@@ -916,6 +1406,24 @@ mod tests {
                     ..Player::default()
                 }];
             }),
+            ("a recording and a timer", |state| {
+                state.recording = Some(state.now - 4000);
+                state.timers.add("tea", state.now + 90, state.now).unwrap();
+            }),
+            ("a camera", |state| state.cameras = vec!["obs".into()]),
+            ("a low mouse", |state| {
+                state.devices = vec![crate::services::power::Charge {
+                    part: 0.04,
+                    ..Default::default()
+                }];
+            }),
+            ("the open quick settings", |state| {
+                state.open(Panel::Control, Some("A".into()), None);
+            }),
+            ("a game over the whole screen", |state| {
+                state.config.notifications.quiet_in_fullscreen = true;
+                state.notes.is_quiet = false;
+            }),
             ("a tray icon", |state| {
                 state.tray = vec![Item {
                     needs_attention: true,
@@ -928,17 +1436,25 @@ mod tests {
             }),
         ];
         let mut fonts = Fonts::new(&Config::default().font);
-        let mut state = state();
-        let before = places(&state, &mut fonts);
-        for (name, change) in changes {
-            change(&mut state);
-            assert_eq!(places(&state, &mut fonts), before, "{name}");
+        for text in [MODERN, UPRIGHT, PARTED] {
+            let mut state = state(text);
+            let before = places(&state, &mut fonts);
+            let places = |state: &State, fonts: &mut Fonts| {
+                let mut now = places(state, fonts);
+                now.retain(|(name, _)| before.iter().any(|(known, _)| known == name));
+                now
+            };
+            for (name, change) in changes {
+                change(&mut state);
+                assert_eq!(places(&state, &mut fonts), before, "{name}, {text}");
+            }
+            for days in 0..9 {
+                state.now += days * 86_400 + 4_271;
+                state.timers.all[0].end = state.now + 50;
+                assert_eq!(places(&state, &mut fonts), before, "day {days}");
+            }
+            state.other_clock = true;
+            assert_eq!(places(&state, &mut fonts), before, "the other clock");
         }
-        for days in 0..9 {
-            state.now += days * 86_400 + 4_271;
-            assert_eq!(places(&state, &mut fonts), before, "day {days}");
-        }
-        state.other_clock = true;
-        assert_eq!(places(&state, &mut fonts), before, "the other clock");
     }
 }

@@ -1,5 +1,6 @@
 use crate::canvas::Canvas;
 use crate::colour::Colour;
+use crate::emoji;
 use crate::node::{Align, Size};
 use cosmic_text::fontdb::{Database, Source};
 use cosmic_text::{
@@ -47,6 +48,7 @@ pub struct Fonts {
     system: FontSystem,
     images: SwashCache,
     family: String,
+    emoji: Option<String>,
     shaped: HashMap<Key, Shaped>,
     tried: HashSet<char>,
     files: HashSet<PathBuf>,
@@ -115,6 +117,7 @@ impl Fonts {
             system: FontSystem::new_with_locale_and_db(locale, database),
             images: SwashCache::new(),
             family: name,
+            emoji: None,
             shaped: HashMap::new(),
             tried: HashSet::new(),
             files,
@@ -176,7 +179,22 @@ impl Fonts {
         }
     }
 
+    fn load_emoji(&mut self) {
+        if self.emoji.is_some() {
+            return;
+        }
+        let (file, family) = matching("emoji").unwrap_or_default();
+        if !family.is_empty() && self.files.insert(file.clone()) {
+            self.system.db_mut().load_font_source(Source::File(file));
+        }
+        self.emoji = Some(family);
+    }
+
     fn shape_once(&mut self, key: &Key) -> Buffer {
+        let parts = emoji::parts(&key.text);
+        if parts.iter().any(|(_, is_emoji)| *is_emoji) {
+            self.load_emoji();
+        }
         let size = f32::from_bits(key.size);
         let mut buffer = Buffer::new(
             &mut self.system,
@@ -207,12 +225,15 @@ impl Fonts {
             Align::Middle => cosmic_text::Align::Center,
             Align::End => cosmic_text::Align::Right,
         };
-        buffer.set_text(
-            &key.text,
-            &attributes,
-            Shaping::Advanced,
-            width.map(|_| align),
-        );
+        let family = self.emoji.as_deref().filter(|family| !family.is_empty());
+        let coloured = attributes
+            .clone()
+            .family(Family::Name(family.unwrap_or(&self.family)));
+        let spans = parts.into_iter().map(|(part, is_emoji)| {
+            let own = if is_emoji { &coloured } else { &attributes };
+            (part, own.clone())
+        });
+        buffer.set_rich_text(spans, &attributes, Shaping::Advanced, width.map(|_| align));
         buffer.shape_until_scroll(&mut self.system, false);
         buffer
     }
@@ -280,8 +301,8 @@ impl Fonts {
         &mut self,
         canvas: &mut Canvas<'_>,
         text: &Text,
-        x: f32,
-        y: f32,
+        ink: Colour,
+        (x, y): (f32, f32),
         width: f32,
     ) {
         let scale = canvas.scale();
@@ -299,7 +320,7 @@ impl Fonts {
             .collect();
         for glyph in glyphs {
             if let Some(image) = self.images.get_image(&mut self.system, glyph.cache_key) {
-                canvas.glyph(image, glyph.x, glyph.y, text.colour);
+                canvas.glyph(image, glyph.x, glyph.y, ink);
             }
         }
     }

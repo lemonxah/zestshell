@@ -1,10 +1,10 @@
 # zestshell
 
-A shell for Hyprland: bar, launcher, notifications, control centre, wallpaper and settings. It takes the place of waybar, rofi, swaync and hyprpaper.
+A shell for Hyprland and zestwm: bar, launcher, notifications, quick settings, wallpaper and settings. It takes the place of waybar, rofi, swaync and hyprpaper.
 
 | Program | Task |
 | --- | --- |
-| `zestshell` | Bar, tray, launcher, notifications, control centre, media, calendar, power menu, wallpaper picker, colours. See [docs/shell.md](docs/shell.md) |
+| `zestshell` | Bar, tray, launcher, notifications, quick settings, media, calendar, timers, night light, screenshots, recordings, networks, Bluetooth, power menu, wallpaper picker, colours. See [docs/shell.md](docs/shell.md) |
 | `zsctl` | Starts, stops and restarts `zestshell` and `zestwall`, and takes all commands of `zestshell`. See [docs/shell.md](docs/shell.md#zsctl) |
 | `zestwall` | Background of the monitors: pictures, GIFs, videos and effects that react to the pointer. See [docs/wallpaper.md](docs/wallpaper.md) |
 | `zestshell-settings` | Settings app. It shows the settings of every program that registers |
@@ -62,13 +62,17 @@ These programs are used when they are there:
 
 | Program | Without it |
 | --- | --- |
-| `ffmpeg` and `bwrap` | No videos as wallpaper |
+| `ffmpeg` and `bwrap` | No videos as wallpaper. Without `ffmpeg` no recordings |
 | `pactl` | The volume cannot be changed |
+| NetworkManager, BlueZ | No networks, VPN and Bluetooth in the quick settings |
 | `nmcli`, `bluetoothctl` | No Wi-Fi and Bluetooth in the settings app |
-| `cliphist` and `wl-clipboard` | No clipboard history |
+| `cliphist` and `wl-clipboard` | No clipboard history. Without `wl-clipboard` screenshots are not copied |
 | Papirus icons | Folders do not get the colour of the wallpaper |
 | adw-gtk-theme | GTK 3 programs use Adwaita |
-| `curl` | No covers of songs that are on the internet |
+| `curl` | No covers of songs and no calendars that are on the internet |
+| `pw-play` | No sound when a timer ends |
+| UPower | No batteries |
+| The kernel module `i2c-dev` | External monitors get a darker picture instead of less light |
 | xdg-desktop-portal | No file chooser in the settings app |
 
 Ubuntu 24.04 does not let `bwrap` work for normal users, so GIFs and videos do not play as wallpaper. Ubuntu has a profile that allows it:
@@ -92,11 +96,24 @@ The app has no settings of its own. Each program describes its settings and appl
 
 | Program | Settings |
 | --- | --- |
-| Shell | Fonts for all programs, parts of the bar, workspaces, clock, notifications, colours, programs |
+| Shell | Language, fonts for all programs, animations, place and parts of the bar, workspaces, clock and calendars, notifications, colours, night light, idle and sleep, batteries, screenshots, launcher, programs |
 | Wallpaper | Backgrounds, effects |
 | System | Monitors, sound, network, Bluetooth, power, time, windows, keyboard, pointer, default programs |
 | [zestterm](https://github.com/lemonxah/zestterm) | Font, theme, window, cursor, status line, sessions, clipboard. Shown when zestterm is installed. See [docs/system-settings.md](docs/system-settings.md#zestterm) |
 | [zestlogin](https://github.com/lemonxah/zestlogin) | Login and lock screen: background, effects, colours, picture, monitors, keyboard, users |
+
+The programs are listed at the left, with the pages of the open program below its name. In a window that is narrower than 720 pixels, the button at the top left opens this list.
+
+The search field finds settings of all programs in the list, also of those that are not open. It looks at the names of settings, groups, pages and programs, at the help texts and at the options to choose from. Every word must be found. Capitals and accents do not matter. A program whose settings cannot be read is left out, and the results name it.
+
+| Key | Action |
+| --- | --- |
+| Ctrl+F | Go to the search field |
+| Up, Down, Page Up, Page Down | Mark another result |
+| Enter | Open the page of the marked result and mark the setting for a moment |
+| Escape | Clear the search |
+
+A dot marks each setting, page and program with changes that are not applied. Changes of one program are kept while another program is open. They are lost when the window is closed.
 
 Changes are kept until Apply is pressed. If a change is for all users, the program asks for the password of an administrator through polkit.
 
@@ -140,4 +157,4 @@ The tests need `dbus-daemon`. With `PICTURES=<folder>` they also save pictures o
 
 ## Licence
 
-MIT. The icons are from [Lucide](https://lucide.dev), ISC licence, in [crates/ui/icons](crates/ui/icons/LICENSE).
+MIT. The icons are from [Lucide](https://lucide.dev), ISC licence, in [crates/ui/icons](crates/ui/icons/LICENSE). The list of emoji is from [Unicode](https://www.unicode.org/license.txt), Unicode licence, in [shell/data](shell/data/LICENSE).

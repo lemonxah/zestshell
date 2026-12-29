@@ -16,6 +16,7 @@ pub struct Canvas<'a> {
     height: u32,
     top: u32,
     scale: f32,
+    alpha: f32,
 }
 
 fn rounded(rect: Rect, radius: f32) -> Option<Path> {
@@ -86,11 +87,24 @@ impl<'a> Canvas<'a> {
             height,
             top: 0,
             scale,
+            alpha: 1.0,
         })
     }
 
     pub fn scale(&self) -> f32 {
         self.scale
+    }
+
+    pub(crate) fn set_alpha(&mut self, alpha: f32) {
+        self.alpha = alpha.clamp(0.0, 1.0);
+    }
+
+    fn faded(&self, colour: Colour) -> Colour {
+        if self.alpha < 1.0 {
+            colour.fade(self.alpha)
+        } else {
+            colour
+        }
     }
 
     pub fn clear(&mut self) {
@@ -114,6 +128,7 @@ impl<'a> Canvas<'a> {
             height: last - first,
             top: self.top + first,
             scale: self.scale,
+            alpha: self.alpha,
         })
     }
 
@@ -149,6 +164,11 @@ impl<'a> Canvas<'a> {
                 Transform::identity(),
             )
             .unwrap_or_else(|| Shader::SolidColor(one.skia()))
+        };
+        let fill = if self.alpha < 1.0 {
+            fill.fade(self.alpha)
+        } else {
+            fill
         };
         let shader = match fill {
             Fill::Plain(colour) if colour.alpha == 0 => return,
@@ -197,7 +217,7 @@ impl<'a> Canvas<'a> {
 
     fn line(&mut self, path: &Path, colour: Colour, width: f32, transform: Transform) {
         let paint = Paint {
-            shader: Shader::SolidColor(colour.skia()),
+            shader: Shader::SolidColor(self.faded(colour).skia()),
             anti_alias: true,
             ..Paint::default()
         };
@@ -209,6 +229,24 @@ impl<'a> Canvas<'a> {
         };
         if let Some(mut pixels) = self.pixels() {
             pixels.stroke_path(path, &paint, &stroke, transform, None);
+        }
+    }
+
+    pub fn trail(&mut self, points: &[(f32, f32)], colour: Colour, width: f32) {
+        let place = |(x, y): (f32, f32)| (x * self.scale, y * self.scale - self.top as f32);
+        let Some((x, y)) = points.first().copied().map(place) else {
+            return;
+        };
+        let mut path = PathBuilder::new();
+        path.move_to(x, y);
+        if points.len() == 1 {
+            path.line_to(x + 0.01, y);
+        }
+        for (x, y) in points[1..].iter().copied().map(place) {
+            path.line_to(x, y);
+        }
+        if let Some(path) = path.finish() {
+            self.line(&path, colour, width * self.scale, Transform::identity());
         }
     }
 
@@ -275,7 +313,7 @@ impl<'a> Canvas<'a> {
                 picture.pixels(),
                 SpreadMode::Pad,
                 quality,
-                1.0,
+                self.alpha,
                 Transform::from_row(scale, 0.0, 0.0, scale, x, y),
             ),
             blend_mode: BlendMode::SourceOver,
@@ -305,6 +343,7 @@ impl<'a> Canvas<'a> {
             SwashContent::Mask => 1,
             _ => 4,
         };
+        let colour = self.faded(colour);
         let ink = [colour.red, colour.green, colour.blue].map(u32::from);
         for row in 0..image.placement.height as i32 {
             let line = top + row;

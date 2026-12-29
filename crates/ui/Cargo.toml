@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+accesskit = "0.25.2"
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 resvg = { version = "0.51.0", default-features = false }
@@ -20,4 +21,5 @@ tiny-skia = "0.12.0"
 usvg = { version = "0.51.0", default-features = false }
 
 [dev-dependencies]
+accesskit_consumer = "0.39.3"
 tempfile.workspace = true

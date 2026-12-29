@@ -1,4 +1,5 @@
 use crate::launcher::Mode;
+use crate::links::Step;
 use crate::services::Order;
 use crate::services::notes::Reason;
 
@@ -23,6 +24,9 @@ pub enum Section {
     Wifi,
     Bluetooth,
     Profiles,
+    Lights,
+    Devices,
+    Vpn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,12 +44,20 @@ pub enum Message {
     Close,
     Capture(String),
     Toggle(Panel),
+    Control(Section),
+    ShowTimers,
+    AddTimer(i64),
+    StopTimer(u32),
+    StopRecording,
     Launch(Mode),
     Workspace(i64),
     NextWorkspace(String, i64),
     ClickToFocus,
     Appearance,
     KeepAwake,
+    Night,
+    Brightness(String),
+    BrightnessStep(String, i32),
     Quiet,
     ClockFormat,
     TrayOpen,
@@ -62,7 +74,10 @@ pub enum Message {
     InputMute,
     Expand(Section),
     AskPassword(String),
+    Join(Option<String>),
+    Link(Step),
     Month(i32),
+    PickDay(u32),
     ClearNotes,
     CloseNote(u32, Reason),
     ActNote(u32, String),

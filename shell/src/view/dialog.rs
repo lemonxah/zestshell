@@ -1,10 +1,14 @@
-use super::{BODY, SMALL, View, chip, quiet, sheet};
+use super::words::choice;
+use super::{BODY, SMALL, View, chip, links, quiet, sheet};
 use crate::dialog::Dialog;
 use crate::look::Look;
 use crate::message::Message;
 use crate::services::polkit::Login;
 use crate::state::State;
-use zestshell_ui::{Align, Icon, Length, Node, centred, column, icon, row, space, stack, text};
+use zestshell_common::{lang, tr};
+use zestshell_ui::{
+    Align, Icon, Length, Live, Node, Role, centred, column, icon, row, space, stack, text,
+};
 
 const WIDTH: f32 = 440.0;
 const EDGE: f32 = 22.0;
@@ -17,6 +21,14 @@ pub fn dialog(state: &State, dialog: Dialog) -> View {
     let parts = match dialog {
         Dialog::Confirm => confirm(state),
         Dialog::Login => login(state),
+        Dialog::Pairing => links::pairing(state),
+        Dialog::Secrets => links::secrets(state),
+        Dialog::Join => links::join(state),
+    };
+    let width = if dialog == Dialog::Join {
+        links::WIDTH
+    } else {
+        WIDTH
     };
     let Some(parts) = parts else {
         return space();
@@ -24,11 +36,11 @@ pub fn dialog(state: &State, dialog: Dialog) -> View {
     let inside = column(parts)
         .gap(16.0)
         .pad(EDGE, EDGE)
-        .width(Length::Px(WIDTH));
+        .width(Length::Px(width));
     sheet(&state.look, inside).radius(24.0)
 }
 
-fn button(label: &str, is_main: bool, press: Option<Message>, look: &Look) -> View {
+pub fn button(label: &str, is_main: bool, press: Option<Message>, look: &Look) -> View {
     let ink = match (&press, is_main) {
         (None, _) => look.muted.fade(0.5),
         (_, true) => look.on_accent,
@@ -39,13 +51,13 @@ fn button(label: &str, is_main: bool, press: Option<Message>, look: &Look) -> Vi
         .height(Length::Px(42.0))
         .radius(13.0);
     match press {
-        None => button.fill(look.well()),
+        None => button.fill(look.well()).role(Role::Button),
         Some(message) if is_main => button.fill(look.glow()).on(message),
         Some(message) => button.fill(look.well()).hover(look.raised).on(message),
     }
 }
 
-fn head(sign: View, title: &str, words: &str, look: &Look) -> View {
+pub fn head(sign: View, title: &str, words: &str, look: &Look) -> View {
     let mut lines = vec![text(title, 17.0, look.text).weight(700).lines(2).wide()];
     if !words.is_empty() {
         lines.push(text(words, BODY, look.muted).lines(5).wide());
@@ -58,7 +70,7 @@ fn head(sign: View, title: &str, words: &str, look: &Look) -> View {
     .wide()
 }
 
-fn tile(sign: Icon, look: &Look) -> View {
+pub fn tile(sign: Icon, look: &Look) -> View {
     centred(icon(sign, 24.0, look.accent))
         .width(Length::Px(SIGN))
         .height(Length::Px(SIGN))
@@ -74,7 +86,9 @@ fn confirm(state: &State) -> Option<Vec<View>> {
         tile(Icon::Info, look)
     } else {
         let part = confirm.left as f32 / about.seconds as f32;
-        let number = text(confirm.left.to_string(), 17.0, look.text).weight(700);
+        let number = text(confirm.left.to_string(), 17.0, look.text)
+            .weight(700)
+            .name(tr!("{} seconds left", confirm.left));
         stack([
             Node::ring(part, SIGN, 4.0, look.accent, look.track()),
             centred(number)
@@ -84,13 +98,13 @@ fn confirm(state: &State) -> Option<Vec<View>> {
         .width(Length::Px(SIGN))
         .height(Length::Px(SIGN))
     };
-    let choice = |label: &str, is_yes: bool| {
+    let answer = |label: &str, is_yes: bool| {
         let is_chosen = confirm.is_yes == is_yes;
-        button(label, is_chosen, Some(Message::Decide(is_yes)), look)
+        button(label, is_chosen, Some(Message::Decide(is_yes)), look).focused(is_chosen)
     };
     Some(vec![
         head(sign, &about.question, &about.text, look),
-        row([choice(&about.no, false), choice(&about.yes, true)])
+        row([answer(&about.no, false), answer(&about.yes, true)])
             .gap(10.0)
             .wide(),
     ])
@@ -114,6 +128,7 @@ fn entry(state: &State, login: &Login) -> View {
     let mut parts: Vec<View> = Vec::new();
     if state.secret.is_empty() {
         let words = login.prompt.as_ref().map_or("", |prompt| &prompt.text);
+        let words = lang::known(words).unwrap_or(words);
         parts.push(cursor());
         parts.push(text(words, 14.0, look.muted.fade(0.7)).wide());
     } else if is_shown {
@@ -148,18 +163,31 @@ fn entry(state: &State, login: &Login) -> View {
     .radius(14.0)
     .fill(look.well())
     .border(look.accent.fade(if can_type { 0.7 } else { 0.25 }), 1.0)
+    .role(if is_shown {
+        Role::TextInput
+    } else {
+        Role::PasswordInput
+    })
+    .name(login.prompt.as_ref().map_or(tr!("Password"), |it| &it.text))
+    .value(if is_shown {
+        state.secret.text().to_owned()
+    } else {
+        "•".repeat(state.secret.letters().min(DOTS))
+    })
+    .focused(can_type)
 }
 
 fn status(state: &State, login: &Login) -> View {
     let look = &state.look;
     let (words, colour) = match &login.remark {
-        _ if login.is_checking => ("Checking", look.muted),
+        _ if login.is_checking => (tr!("Checking"), look.muted),
         Some(remark) if remark.is_error => (remark.text.as_str(), look.danger),
         Some(remark) => (remark.text.as_str(), look.text),
-        None if state.caps_lock => ("Caps lock is on", look.warning),
+        None if state.caps_lock => (tr!("Caps lock is on"), look.warning),
         None => ("", look.muted),
     };
-    row([text(words, SMALL, colour).lines(2).wide()])
+    let words = text(words, SMALL, colour).lines(2).wide();
+    row([words.live(Live::Assertive)])
         .height(Length::Px(STATUS))
         .wide()
 }
@@ -169,9 +197,9 @@ fn login(state: &State) -> Option<Vec<View>> {
     let login = state.login.as_ref()?;
     let user = login.users.get(login.user)?;
     let title = if user.id == state.user {
-        "Your password is needed".to_owned()
+        tr!("Your password is needed").to_owned()
     } else {
-        format!("The password of {} is needed", user.label)
+        tr!("The password of {} is needed", user.label)
     };
     let mut parts = vec![head(tile(Icon::Lock, look), &title, &login.message, look)];
     let words = [login.program.as_str(), login.action.as_str()];
@@ -182,7 +210,7 @@ fn login(state: &State) -> Option<Vec<View>> {
     if login.users.len() > 1 {
         let users = login.users.iter().enumerate().take(4);
         let chips = users.map(|(at, user)| {
-            chip(&user.label, at == login.user, look)
+            choice(chip(&user.label, at == login.user, look), at == login.user)
                 .at_most(180.0)
                 .on(Message::Account(at))
         });
@@ -195,13 +223,13 @@ fn login(state: &State) -> Option<Vec<View>> {
     );
     let can = login.is_stopped || login.prompt.is_some() && !login.is_checking;
     let label = if login.is_stopped {
-        "Try again"
+        tr!("Try again")
     } else {
-        "Allow"
+        tr!("Allow")
     };
     parts.push(
         row([
-            button("Cancel", false, Some(Message::Decide(false)), look),
+            button(tr!("Cancel"), false, Some(Message::Decide(false)), look),
             button(label, true, can.then_some(Message::Decide(true)), look),
         ])
         .gap(10.0)

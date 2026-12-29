@@ -1,9 +1,10 @@
 use iced::{Size, window};
 use std::io::Write;
 use std::process::ExitCode;
+use zestshell_common::tr;
 use zestshell_settings::app::App;
 use zestshell_settings::palette::{self, Palette};
-use zestshell_settings::{bus, fonts, view};
+use zestshell_settings::{bus, fonts, translate, view};
 use zestshell_settings_protocol::{Registration, folders};
 
 const HELP: &str = "Settings of zestshell and of the programs that add theirs.
@@ -27,6 +28,7 @@ fn wait<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
 }
 
 fn show(wanted: Option<String>) -> Result<(), String> {
+    translate::use_language();
     let palette = palette::file().map_or_else(Palette::default, |file| Palette::load(&file));
     if let Some(family) = fonts::overall(&fonts::file()) {
         fonts::wear(&family);
@@ -36,13 +38,13 @@ fn show(wanted: Option<String>) -> Result<(), String> {
         App::update,
         view::view,
     )
-    .title("Settings")
+    .title(tr!("Settings"))
     .theme(|app: &App| app.palette.theme())
     .style(App::style)
     .subscription(App::subscription)
     .window(window::Settings {
         size: Size::new(1040.0, 760.0),
-        min_size: Some(Size::new(760.0, 480.0)),
+        min_size: Some(Size::new(480.0, 420.0)),
         platform_specific: window::settings::PlatformSpecific {
             application_id: "zestshell-settings".to_owned(),
             ..Default::default()

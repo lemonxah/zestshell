@@ -16,6 +16,7 @@ cp -a "$STAGED/share/applications" "$STAGED/share/dbus-1" "$STAGED/share/zestshe
 install -m755 pkg/tarball/install.sh "$TREE/install.sh"
 install -m644 LICENSE README.md "$TREE/"
 install -m644 crates/ui/icons/LICENSE "$TREE/LICENSE.lucide"
+install -m644 shell/data/LICENSE "$TREE/LICENSE.unicode"
 
 tar -C "$WORK" --sort=name --owner=0 --group=0 --numeric-owner -cf - "$NAME" | xz -T0 -6 > "$OUT/$NAME.tar.xz"
 echo "$OUT/$NAME.tar.xz"

@@ -1,5 +1,7 @@
 use crate::colour::{Colour, Fill};
 use crate::icon::Icon;
+use crate::meaning::Meaning;
+use crate::motion::Motion;
 use crate::picture::Picture;
 use crate::text::{Fonts, Text};
 
@@ -79,7 +81,7 @@ pub(crate) enum What<M> {
     Row(Vec<Node<M>>, f32),
     Column(Vec<Node<M>>, f32),
     Stack(Vec<Node<M>>),
-    Thirds(Box<[Node<M>; 3]>, f32),
+    Thirds(Box<[Node<M>; 3]>, f32, bool),
     Text(Text),
     Icon(Icon, Colour, f32),
     Picture(Picture, bool),
@@ -94,6 +96,7 @@ pub(crate) enum What<M> {
         back: Colour,
         width: f32,
     },
+    Wave(Colour, bool),
     Scroll(&'static str, Box<Node<M>>),
 }
 
@@ -142,6 +145,9 @@ pub struct Node<M> {
     pub(crate) actions: Actions<M>,
     pub(crate) wanted: bool,
     pub(crate) glass: bool,
+    pub(crate) motion: Option<(Motion, String)>,
+    pub(crate) is_pivot: bool,
+    pub(crate) meaning: Option<Box<Meaning>>,
 }
 
 fn node<M>(what: What<M>) -> Node<M> {
@@ -159,6 +165,9 @@ fn node<M>(what: What<M>) -> Node<M> {
         actions: Actions::NONE,
         wanted: false,
         glass: false,
+        motion: None,
+        is_pivot: false,
+        meaning: None,
     }
 }
 
@@ -176,9 +185,24 @@ pub fn stack<M>(children: impl IntoIterator<Item = Node<M>>) -> Node<M> {
 
 pub fn thirds<M>(left: Node<M>, middle: Node<M>, right: Node<M>) -> Node<M> {
     let right = right.place(Align::End, Align::Middle);
-    node(What::Thirds(Box::new([left, middle, right]), 0.0))
+    node(What::Thirds(Box::new([left, middle, right]), 0.0, false))
         .width(Length::Fill(1.0))
         .height(Length::Fill(1.0))
+}
+
+pub fn thirds_down<M>(top: Node<M>, middle: Node<M>, bottom: Node<M>) -> Node<M> {
+    let top = top.place(Align::Middle, Align::Start);
+    let middle = middle.place(Align::Middle, Align::Start);
+    let bottom = bottom.place(Align::Middle, Align::End);
+    node(What::Thirds(Box::new([top, middle, bottom]), 0.0, true))
+        .width(Length::Fill(1.0))
+        .height(Length::Fill(1.0))
+}
+
+pub fn wave<M>(width: f32, height: f32, colour: Colour, is_moving: bool) -> Node<M> {
+    node(What::Wave(colour, is_moving))
+        .width(Length::Px(width))
+        .height(Length::Px(height))
 }
 
 pub fn centred<M>(child: Node<M>) -> Node<M> {
@@ -279,7 +303,7 @@ impl<M> Node<M> {
     }
 
     pub fn gap(mut self, by: f32) -> Self {
-        if let What::Row(_, gap) | What::Column(_, gap) | What::Thirds(_, gap) = &mut self.what {
+        if let What::Row(_, gap) | What::Column(_, gap) | What::Thirds(_, gap, _) = &mut self.what {
             *gap = by;
         }
         self
@@ -351,6 +375,21 @@ impl<M> Node<M> {
         self
     }
 
+    pub fn glides(mut self, key: impl Into<String>) -> Self {
+        self.motion = Some((Motion::Glides, key.into()));
+        self
+    }
+
+    pub fn appears(mut self, key: impl Into<String>) -> Self {
+        self.motion = Some((Motion::Appears, key.into()));
+        self
+    }
+
+    pub fn pivot(mut self) -> Self {
+        self.is_pivot = true;
+        self
+    }
+
     pub fn weight(mut self, weight: u16) -> Self {
         if let What::Text(text) = &mut self.what {
             text.weight = weight;
@@ -393,12 +432,50 @@ impl<M> Node<M> {
         self
     }
 
+    pub(crate) fn children(&self) -> &[Self] {
+        match &self.what {
+            What::Row(children, _) | What::Column(children, _) | What::Stack(children) => children,
+            What::Thirds(children, ..) => &**children,
+            What::Scroll(_, child) => std::slice::from_ref(child),
+            _ => &[],
+        }
+    }
+
     fn across(&self) -> f32 {
         self.edges.left + self.edges.right
     }
 
     fn up(&self) -> f32 {
         self.edges.top + self.edges.bottom
+    }
+
+    fn middle(&self, size: Size, is_down: bool, fonts: &mut Fonts, scale: f32) -> f32 {
+        let half = if is_down { size.height } else { size.width } / 2.0;
+        match &self.what {
+            What::Row(children, gap) if !is_down => {
+                let mut x = self.edges.left;
+                for child in children {
+                    let width = child.measure(size, fonts, scale).width;
+                    if child.is_pivot {
+                        return x + width / 2.0;
+                    }
+                    x += width + gap;
+                }
+                half
+            }
+            What::Column(children, gap) if is_down => {
+                let mut y = self.edges.top;
+                for child in children {
+                    let height = child.measure(size, fonts, scale).height;
+                    if child.is_pivot {
+                        return y + height / 2.0;
+                    }
+                    y += height + gap;
+                }
+                half
+            }
+            _ => half,
+        }
     }
 
     pub(crate) fn measure(&self, room: Size, fonts: &mut Fonts, scale: f32) -> Size {
@@ -437,7 +514,11 @@ impl<M> Node<M> {
 
     fn content(&self, room: Size, fonts: &mut Fonts, scale: f32) -> Size {
         match &self.what {
-            What::Space | What::Icon(..) | What::Ring { .. } | What::Picture(..) => Size::default(),
+            What::Space
+            | What::Icon(..)
+            | What::Ring { .. }
+            | What::Picture(..)
+            | What::Wave(..) => Size::default(),
             What::Slider { .. } => Size::new(40.0_f32.min(room.width), 0.0),
             What::Text(text) => fonts.room(text, room.width, scale),
             What::Row(children, gap) => {
@@ -463,10 +544,16 @@ impl<M> Node<M> {
                 let used = child.measure(room, fonts, scale);
                 Size::new(size.width.max(used.width), size.height.max(used.height))
             }),
-            What::Thirds(children, _) => children.iter().fold(Size::default(), |size, child| {
-                let used = child.measure(room, fonts, scale);
-                Size::new(size.width + used.width, size.height.max(used.height))
-            }),
+            What::Thirds(children, _, is_down) => {
+                children.iter().fold(Size::default(), |size, child| {
+                    let used = child.measure(room, fonts, scale);
+                    if *is_down {
+                        Size::new(size.width.max(used.width), size.height + used.height)
+                    } else {
+                        Size::new(size.width + used.width, size.height.max(used.height))
+                    }
+                })
+            }
             What::Scroll(_, child) => {
                 let used = child.measure(Size::new(room.width, f32::MAX), fonts, scale);
                 Size::new(used.width, used.height.min(room.height))
@@ -512,6 +599,14 @@ pub(crate) struct Placed<'a, M> {
     pub rect: Rect,
     pub inner: Rect,
     pub band: Option<(f32, f32)>,
+    pub group: Option<usize>,
+}
+
+pub(crate) struct Group<'a> {
+    pub motion: Motion,
+    pub key: &'a str,
+    pub rect: Rect,
+    pub parent: Option<usize>,
 }
 
 pub(crate) struct Scrolled {
@@ -529,6 +624,9 @@ pub(crate) struct Arrangement<'a, 'f, M> {
     pub placed: Vec<Placed<'a, M>>,
     pub scrolled: Vec<Scrolled>,
     pub band: Option<(f32, f32)>,
+    pub groups: Vec<Group<'a>>,
+    pub group: Option<usize>,
+    pub is_whole: bool,
 }
 
 impl<'a, M> Arrangement<'a, '_, M> {
@@ -552,10 +650,10 @@ impl<'a, M> Arrangement<'a, '_, M> {
     }
 
     pub fn arrange(&mut self, node: &'a Node<M>, rect: Rect) {
-        if self
+        let is_outside = self
             .band
-            .is_some_and(|(from, to)| rect.y >= to || rect.y + rect.height <= from)
-        {
+            .is_some_and(|(from, to)| rect.y >= to || rect.y + rect.height <= from);
+        if is_outside && !self.is_whole {
             if node.wanted {
                 self.want(rect);
             }
@@ -570,12 +668,28 @@ impl<'a, M> Arrangement<'a, '_, M> {
         if node.wanted {
             self.want(rect);
         }
+        let before = self.group;
+        if let Some((motion, key)) = &node.motion {
+            self.groups.push(Group {
+                motion: *motion,
+                key,
+                rect,
+                parent: before,
+            });
+            self.group = Some(self.groups.len() - 1);
+        }
         self.placed.push(Placed {
             node,
             rect,
             inner,
             band: self.band,
+            group: self.group,
         });
+        self.children(node, inner);
+        self.group = before;
+    }
+
+    fn children(&mut self, node: &'a Node<M>, inner: Rect) {
         match &node.what {
             What::Row(children, gap) => {
                 let room = Size::new(inner.width, inner.height);
@@ -592,37 +706,36 @@ impl<'a, M> Arrangement<'a, '_, M> {
                     self.one(child, inner);
                 }
             }
-            What::Thirds(children, gap) => {
+            What::Thirds(children, gap, is_down) => {
                 let room = Size::new(inner.width, inner.height);
-                let [left, middle, right] = &**children;
-                let width = middle.measure(room, self.fonts, self.scale).width;
-                let needed = right.measure(room, self.fonts, self.scale).width;
-                let last = inner.width - needed - gap - width;
-                let start = inner.x + ((inner.width - width) / 2.0).min(last).max(0.0).round();
-                self.one(
-                    middle,
-                    Rect {
-                        x: start,
-                        width,
-                        ..inner
-                    },
-                );
-                self.one(
-                    left,
-                    Rect {
-                        width: (start - inner.x - gap).max(0.0),
-                        ..inner
-                    },
-                );
-                let from = start + width + gap;
-                self.one(
-                    right,
-                    Rect {
-                        x: from,
-                        width: (inner.x + inner.width - from).max(0.0),
-                        ..inner
-                    },
-                );
+                let along = |size: Size| if *is_down { size.height } else { size.width };
+                let part = |from: f32, length: f32| {
+                    if *is_down {
+                        Rect {
+                            y: inner.y + from,
+                            height: length.max(0.0),
+                            ..inner
+                        }
+                    } else {
+                        Rect {
+                            x: inner.x + from,
+                            width: length.max(0.0),
+                            ..inner
+                        }
+                    }
+                };
+                let whole = along(room);
+                let [first, middle, last] = &**children;
+                let size = middle.measure(room, self.fonts, self.scale);
+                let centre = middle.middle(size, *is_down, self.fonts, self.scale);
+                let length = along(size);
+                let needed = along(last.measure(room, self.fonts, self.scale));
+                let most = whole - needed - gap - length;
+                let start = (whole / 2.0 - centre).min(most).max(0.0).round();
+                self.one(middle, part(start, length));
+                self.one(first, part(0.0, start - gap));
+                let from = start + length + gap;
+                self.one(last, part(from, whole - from));
             }
             What::Scroll(name, child) => {
                 let whole = child.measure(Size::new(inner.width, f32::MAX), self.fonts, self.scale);

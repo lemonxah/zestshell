@@ -1,6 +1,7 @@
 use super::{BODY, View, sheet};
 use crate::message::{Message, Session};
 use crate::state::State;
+use zestshell_common::lang;
 use zestshell_ui::{Icon, Length, centred, column, icon, row, text};
 
 pub const SESSIONS: [(Session, Icon, &str); 5] = [
@@ -21,14 +22,15 @@ pub fn power(state: &State) -> View {
             let ink = if is_chosen { look.on_accent } else { look.text };
             let inside = column([
                 centred(icon(sign, 30.0, ink)).width(Length::Px(96.0)),
-                centred(text(name, BODY, ink).weight(600)).width(Length::Px(96.0)),
+                centred(text(lang::tr(name), BODY, ink).weight(600)).width(Length::Px(96.0)),
             ])
             .gap(14.0);
             let tile = centred(inside)
                 .width(Length::Px(116.0))
                 .height(Length::Px(116.0))
                 .radius(20.0)
-                .on(Message::Session(session));
+                .on(Message::Session(session))
+                .focused(is_chosen);
             if is_chosen {
                 tile.fill(look.glow())
             } else {

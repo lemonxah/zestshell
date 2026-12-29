@@ -1,0 +1,86 @@
+[
+  {"id": "shell", "name": "Shell", "description": {"protocol": 1, "pages": [
+    {"title": "Bar", "groups": [
+      {"title": "Size", "fields": [
+        {"id": "bar.height", "label": "Height", "type": "number", "min": 24, "max": 64, "step": 1, "unit": "px", "value": 36, "usual": 36},
+        {"id": "bar.opacity", "label": "Opacity", "help": "The wallpaper is seen through the bar", "type": "number", "min": 0, "max": 100, "step": 5, "unit": "%", "value": 90, "usual": 90},
+        {"id": "bar.hidden", "label": "Hide the bar when a window is full screen", "type": "toggle", "value": true, "usual": true}
+      ]},
+      {"title": "Parts", "note": "Parts are shown in this order.", "fields": [
+        {"id": "bar.left", "label": "Left", "type": "list", "add": "Add a part", "value": ["menu", "workspaces"], "usual": ["menu", "workspaces"], "options": [
+          {"value": "menu", "label": "Menu"}, {"value": "workspaces", "label": "Workspaces"}, {"value": "clock", "label": "Clock"}, {"value": "tray", "label": "Tray icons"}]}
+      ]}
+    ]},
+    {"title": "Workspaces", "groups": [{"fields": [
+      {"id": "workspaces.all", "label": "Show the workspaces of all monitors on every bar", "type": "toggle", "value": false, "usual": false}
+    ]}]},
+    {"title": "Clock", "groups": [{"title": "Format", "fields": [
+      {"id": "clock.format", "label": "Format", "help": "%H is the hour and %M is the minute", "type": "text", "value": "%H:%M", "usual": "%H:%M"},
+      {"id": "clock.week", "label": "First day of the week", "type": "choice", "value": "mon", "usual": "mon", "options": [
+        {"value": "mon", "label": "Monday"}, {"value": "sun", "label": "Sunday"}]}
+    ]}]},
+    {"title": "Notifications", "groups": [{"title": "On the screen", "fields": [
+      {"id": "notifications.time", "label": "Time on the screen", "type": "number", "min": 1, "max": 30, "step": 1, "unit": "s", "value": 5, "usual": 5},
+      {"id": "notifications.place", "label": "Monitor", "type": "choice", "value": null, "usual": null, "unset": "The focused monitor", "options": [{"value": "DP-1", "label": "DP-1"}]}
+    ]}]},
+    {"title": "Colours", "groups": [{"title": "Theme", "note": "Used by all programs.", "fields": [
+      {"id": "colours.accent", "label": "Accent", "type": "colour", "value": "#8cc4ff", "usual": "#8cc4ff"},
+      {"id": "colours.text", "label": "Text", "type": "colour", "value": "#e8eaee", "usual": "#e8eaee"},
+      {"id": "colours.wallpaper", "label": "Take the colours from the wallpaper", "type": "toggle", "value": false, "usual": false}
+    ]}]},
+    {"title": "Fonts", "groups": [{"fields": [
+      {"id": "fonts.all", "label": "All programs", "type": "font", "value": "Fira Sans", "usual": "Fira Sans"},
+      {"id": "fonts.fixed", "label": "Fixed width", "type": "font", "fixed": true, "value": "Fira Mono", "usual": "Fira Mono"}
+    ]}]}
+  ]}},
+  {"id": "system", "name": "System", "description": {"protocol": 1, "pages": [
+    {"title": "Displays", "groups": [{"title": "Arrangement", "fields": [
+      {"id": "displays.night", "label": "Night light", "help": "Warmer colours in the evening", "type": "toggle", "value": false, "usual": false},
+      {"id": "displays.scale", "label": "Scale", "type": "number", "min": 1, "max": 3, "step": 0.25, "value": 1, "usual": 1}
+    ]}]},
+    {"title": "Sound", "groups": [{"title": "Output", "fields": [
+      {"id": "sound.volume", "label": "Volume", "type": "number", "min": 0, "max": 100, "step": 1, "unit": "%", "value": 40, "usual": 40},
+      {"id": "sound.output", "label": "Output device", "type": "choice", "value": "a", "options": [{"value": "a", "label": "Speakers"}, {"value": "b", "label": "Headphones"}]}
+    ]}]},
+    {"title": "Keyboard", "groups": [
+      {"title": "Layout", "admin": true, "fields": [
+        {"id": "keyboard.layout", "label": "Layout", "type": "choice", "value": "us", "usual": "us", "options": [
+          {"value": "us", "label": "English (US)"}, {"value": "fr", "label": "Français"}, {"value": "de", "label": "Deutsch"}]},
+        {"id": "keyboard.options", "label": "Caps Lock", "type": "choice", "value": null, "usual": null, "unset": "Caps Lock", "options": [{"value": "escape", "label": "Escape"}]}
+      ]},
+      {"title": "Typing", "fields": [
+        {"id": "keyboard.delay", "label": "Delay before a key repeats", "type": "number", "min": 100, "max": 1000, "step": 50, "unit": "ms", "value": 600, "usual": 600},
+        {"id": "keyboard.rate", "label": "Speed of the repeat", "type": "number", "min": 1, "max": 100, "step": 1, "value": 25, "usual": 25}
+      ]},
+      {"title": "Input", "fields": [
+        {"id": "keyboard.num", "label": "Num Lock at the start", "type": "toggle", "value": false, "usual": false},
+        {"id": "keyboard.compose", "label": "Compose key", "type": "toggle", "value": false, "usual": false},
+        {"id": "keyboard.each", "label": "A layout for each window", "type": "toggle", "value": false, "usual": false},
+        {"id": "keyboard.show", "label": "Show the layout on the bar", "type": "toggle", "value": false, "usual": false},
+        {"id": "keyboard.sticky", "label": "Sticky keys", "type": "toggle", "value": false, "usual": false},
+        {"id": "keyboard.slow", "label": "Slow keys", "type": "toggle", "value": false, "usual": false}
+      ]}
+    ]},
+    {"title": "Power", "groups": [{"title": "Battery", "fields": [
+      {"id": "power.mode", "label": "Power mode", "type": "choice", "value": "a", "options": [{"value": "a", "label": "Balanced"}, {"value": "b", "label": "Power saver"}]}
+    ]}]},
+    {"title": "About", "groups": [{"fields": [
+      {"id": "about.name", "label": "Name of the computer", "type": "text", "value": "desk", "usual": "desk"}
+    ]}]}
+  ]}},
+  {"id": "wallpaper", "name": "Wallpaper", "description": {"protocol": 1, "pages": [
+    {"title": "Background", "groups": [{"title": "Pictures", "fields": [
+      {"id": "wallpaper.file", "label": "Background", "help": "A picture, GIF or video", "type": "file", "value": null},
+      {"id": "wallpaper.sound", "label": "Play the sound of a video", "type": "toggle", "value": false, "usual": false}
+    ]}]},
+    {"title": "Effects", "groups": [{"fields": [
+      {"id": "effects.blur", "label": "Blur", "type": "number", "min": 0, "max": 40, "step": 1, "value": 0, "usual": 0}
+    ]}]}
+  ]}},
+  {"id": "zestterm", "name": "zestterm", "description": {"protocol": 1, "pages": [
+    {"title": "Look", "groups": [{"title": "Window", "fields": [
+      {"id": "look.opacity", "label": "Opacity", "type": "number", "min": 0, "max": 100, "step": 5, "unit": "%", "value": 85, "usual": 100},
+      {"id": "look.font", "label": "Font", "type": "font", "fixed": true, "sized": true, "value": "Fira Mono 11", "usual": "Fira Mono 11"}
+    ]}]}
+  ]}}
+]

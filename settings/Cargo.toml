@@ -11,6 +11,8 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+accesskit = "0.25.2"
+accesskit_unix = "0.24.2"
 futures-util = { version = "0.3.31", default-features = false }
 iced = { version = "0.14.0", default-features = false, features = ["advanced", "crisp", "image-without-codecs", "tiny-skia", "tokio", "wayland", "web-colors", "x11"] }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
@@ -24,6 +26,7 @@ zestshell-settings-protocol = { path = "../crates/settings-protocol", features =
 zestshell-ui = { path = "../crates/ui" }
 
 [dev-dependencies]
+accesskit_consumer = "0.39.3"
 iced_test = "0.14.0"
 tempfile.workspace = true
 tokio = { version = "1.55.0", features = ["macros", "process"] }

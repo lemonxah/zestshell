@@ -1,6 +1,7 @@
 use super::{BODY, View, gibibytes, heading, quiet};
 use crate::state::State;
-use zestshell_ui::{Colour, Icon, Length, column, icon, row, space, stack, text};
+use zestshell_common::tr;
+use zestshell_ui::{Colour, Icon, Length, Role, column, icon, row, space, stack, text};
 
 fn meter(state: &State, sign: Icon, name: &str, words: String, part: f32, ink: Colour) -> View {
     let look = &state.look;
@@ -29,15 +30,16 @@ fn meter(state: &State, sign: Icon, name: &str, words: String, part: f32, ink: C
     ])
     .gap(6.0)
     .wide()
+    .role(Role::Label)
 }
 
 pub fn system(state: &State) -> Vec<View> {
     let (look, system) = (&state.look, &state.system);
-    let mut parts = vec![heading("System", look)];
+    let mut parts = vec![heading(tr!("System"), look)];
     parts.push(meter(
         state,
         Icon::Cpu,
-        "Processor",
+        tr!("Processor"),
         format!("{:.0}%", system.cpu * 100.0),
         system.cpu,
         look.level(system.cpu, 0.75, 0.9),
@@ -48,7 +50,7 @@ pub fn system(state: &State) -> Vec<View> {
         parts.push(meter(
             state,
             Icon::Thermometer,
-            "Temperature",
+            tr!("Temperature"),
             format!("{degrees:.0} °C"),
             part,
             look.level(part, hottest - 0.1, hottest),
@@ -58,11 +60,11 @@ pub fn system(state: &State) -> Vec<View> {
     parts.push(meter(
         state,
         Icon::MemoryStick,
-        "Memory",
-        format!(
-            "{:.1} of {:.1} GiB",
-            gibibytes(system.memory),
-            gibibytes(system.memory_total)
+        tr!("Memory"),
+        tr!(
+            "{} of {} GiB",
+            format!("{:.1}", gibibytes(system.memory)),
+            format!("{:.1}", gibibytes(system.memory_total))
         ),
         part,
         look.level(part, 0.75, 0.85),
@@ -73,10 +75,10 @@ pub fn system(state: &State) -> Vec<View> {
             state,
             disk.icon(),
             &disk.path,
-            format!(
-                "{:.0} of {:.0} GiB free",
-                gibibytes(disk.free),
-                gibibytes(disk.total)
+            tr!(
+                "{} of {} GiB free",
+                gibibytes(disk.free).round(),
+                gibibytes(disk.total).round()
             ),
             part,
             look.level(part, 0.8, 0.9),

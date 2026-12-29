@@ -1,8 +1,11 @@
 use crate::config::Config;
 use crate::desktop::{self, Desktop};
 use crate::dialog::{Confirm, Confirmation, Dialog};
+use crate::events::{self, Days, Shown};
+use crate::gamma::{self, Shade};
 use crate::icons::{self, Icons};
 use crate::launcher::{Action, Launcher, Mode, Question};
+use crate::links::{Form, Links};
 use crate::look::Look;
 use crate::message::{Message, Panel, Section, Session};
 use crate::notes::Notes;
@@ -10,22 +13,25 @@ use crate::papers::{self, Papers};
 use crate::secret::Secret;
 use crate::services::bluetooth::Bluetooth;
 use crate::services::commands::Output;
+use crate::services::find;
+use crate::services::light::{self, Light, Way};
 use crate::services::media::Player;
 use crate::services::network::{self, Network};
-use crate::services::notes as note_service;
+use crate::services::notes::{self as note_service, Note, Urgency};
 use crate::services::polkit;
-use crate::services::power::{Battery, Profiles};
+use crate::services::power::{Battery, Charge, Kind, Profiles, Warned};
 use crate::services::sound::{self, Sound};
 use crate::services::tray::{self, Item};
 use crate::services::{Event, Order};
 use crate::spaces::{self, Keep};
 use crate::system::System;
+use crate::timers::Timers;
 use crate::walls::Walls;
 use crate::work;
 use serde::{Deserialize, Serialize};
 use smithay_client_toolkit::seat::keyboard::Keysym;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -33,12 +39,19 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::UnboundedSender;
 use zeroize::Zeroizing;
 use zestshell_common::apps::{self, App};
+use zestshell_common::time::{Day, Time};
+use zestshell_common::tr;
 use zestshell_common::{files, hyprland, process, time, zestwm};
 use zestshell_hue::Mode as Appearance;
 use zestshell_ui::{Icon, Picture};
 
 const SHOWN: Duration = Duration::from_millis(1400);
 const FRAMES: Duration = Duration::from_millis(50);
+const ACTIVE: Duration = Duration::from_secs(20);
+const OWN: &str = files::NAME;
+const LATE: i64 = 300;
+const BELL: &str = "for one in 1 2 3; do pw-play /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga || break; done";
+const OWN_BATTERY: &str = "battery";
 pub const STEP: f32 = 0.05;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -104,9 +117,22 @@ pub struct State {
     pub other_clock: bool,
     pub clock_samples: Vec<String>,
     pub month: i32,
+    pub picked_day: u32,
+    pub days: Days,
+    pub soon: Vec<Shown>,
+    events: Vec<events::Event>,
+    reminded: BTreeSet<(String, i64)>,
     pub section: Option<Section>,
     pub password: Option<(String, String)>,
     pub is_awake: bool,
+    pub awake_programs: Vec<String>,
+    pub active_until: Option<Instant>,
+    pub cameras: Vec<String>,
+    pub devices: Vec<Charge>,
+    pub lights: Vec<Light>,
+    pub has_gamma: bool,
+    pub timers: Timers,
+    pub recording: Option<i64>,
     pub is_dim: bool,
     pub launcher: Option<Launcher>,
     pub papers: Option<Papers>,
@@ -114,15 +140,19 @@ pub struct State {
     pub icons: RefCell<Icons>,
     pub pinned: BTreeMap<String, App>,
     pub scale: f32,
-    pub shapes_changed: bool,
     pub confirm: Option<Confirm>,
     pub login: Option<polkit::Login>,
     pub secret: Secret,
+    pub links: Links,
     pub caps_lock: bool,
     pub user: u32,
     orders: UnboundedSender<Order>,
     asker: Option<UnixStream>,
     heard_sound: bool,
+    saves: bool,
+    night: Option<bool>,
+    night_was_due: bool,
+    warned: Warned,
     popups: u32,
     confirms: u32,
     pub capture: Option<(Instant, String)>,
@@ -130,6 +160,14 @@ pub struct State {
 
 fn kept_file() -> PathBuf {
     files::state().join("shell.json")
+}
+
+fn timers_file() -> PathBuf {
+    files::state().join("timers.json")
+}
+
+fn notes_file() -> PathBuf {
+    files::state().join("notifications.json")
 }
 
 fn report(done: Result<(), String>) {
@@ -164,9 +202,22 @@ impl State {
             now: time::seconds(),
             other_clock: false,
             month: 0,
+            picked_day: 0,
+            days: Days::new(),
+            soon: Vec::new(),
+            events: Vec::new(),
+            reminded: BTreeSet::new(),
             section: None,
             password: None,
             is_awake: false,
+            awake_programs: Vec::new(),
+            active_until: None,
+            cameras: Vec::new(),
+            devices: Vec::new(),
+            lights: Vec::new(),
+            has_gamma: false,
+            timers: Timers::default(),
+            recording: None,
             is_dim: false,
             launcher: None,
             papers: None,
@@ -174,15 +225,19 @@ impl State {
             icons: RefCell::default(),
             pinned: BTreeMap::new(),
             scale: 1.0,
-            shapes_changed: false,
             confirm: None,
             login: None,
             secret: Secret::default(),
+            links: Links::default(),
             caps_lock: false,
             user: rustix::process::getuid().as_raw(),
             orders,
             asker: None,
             heard_sound: false,
+            saves: false,
+            night: None,
+            night_was_due: false,
+            warned: Warned::default(),
             popups: 0,
             confirms: 0,
             capture: None,
@@ -198,7 +253,16 @@ impl State {
             .unwrap_or_default();
         let mut state = Self::bare(config, look, orders);
         state.appearance = work::mode();
+        state.saves = true;
         state.notes.is_quiet = kept.quiet;
+        if state.config.notifications.remember {
+            let saved = std::fs::read_to_string(notes_file()).unwrap_or_default();
+            let most = state.config.notifications.kept;
+            state.notes.restore(&saved, most);
+        }
+        let timers = std::fs::read_to_string(timers_file()).unwrap_or_default();
+        state.timers.restore(&timers);
+        state.follow_night();
         state.use_icons();
         state.load_pinned();
         state.load_desktop(Keep::Screens);
@@ -269,6 +333,9 @@ impl State {
     }
 
     fn keep(&self) {
+        if !self.saves {
+            return;
+        }
         let kept = Kept {
             quiet: self.notes.is_quiet,
             click_to_focus: self.desktop.click_to_focus,
@@ -282,6 +349,307 @@ impl State {
 
     fn order(&self, order: Order) {
         let _ = self.orders.send(order);
+    }
+
+    fn keep_notes(&self) {
+        if !self.saves {
+            return;
+        }
+        if !self.config.notifications.remember {
+            let _ = std::fs::remove_file(notes_file());
+            return;
+        }
+        let text = self.notes.saved();
+        if let Err(error) = files::replace_private(&notes_file(), &text) {
+            eprintln!("zestshell: the list of notifications: {error}");
+        }
+    }
+
+    fn keep_timers(&self) {
+        if self.saves
+            && let Err(error) = files::replace_private(&timers_file(), &self.timers.saved())
+        {
+            eprintln!("zestshell: the timers: {error}");
+        }
+    }
+
+    pub fn add_timer(&mut self, title: &str, end: i64) -> Result<(), String> {
+        self.now = time::seconds();
+        self.timers.add(title, end, self.now)?;
+        self.keep_timers();
+        Ok(())
+    }
+
+    pub fn shown_month(&self) -> Day {
+        Time::at(self.now).day().months_later(self.month)
+    }
+
+    fn show_month(&mut self, month: i32) {
+        self.month = month;
+        self.picked_day = if month == 0 {
+            Time::at(self.now).day().day
+        } else {
+            1
+        };
+        self.load_month();
+    }
+
+    fn load_month(&mut self) {
+        self.days = events::month(&self.events, self.shown_month());
+    }
+
+    fn follow_events(&mut self) {
+        let minutes = self.config.calendars.remind_minutes;
+        if self.events.is_empty() || minutes == 0 {
+            self.soon.clear();
+            return;
+        }
+        self.soon = events::soon(&self.events, self.now, i64::from(minutes) * 60);
+        let is_now = |event: &Shown| event.start > self.now - LATE;
+        self.soon.retain(is_now);
+        let news: Vec<Shown> = self
+            .soon
+            .iter()
+            .filter(|event| event.start > self.now)
+            .filter(|event| !self.reminded.contains(&(event.id.clone(), event.start)))
+            .cloned()
+            .collect();
+        self.reminded
+            .retain(|(_, start)| *start > self.now - 86_400);
+        for event in news {
+            let minutes = (event.start - self.now + 59) / 60;
+            let from = Time::at(event.start).format("%H:%M");
+            let to = Time::at(event.end).format("%H:%M");
+            let mut body = tr!("In {} min, {} – {}", minutes, from, to);
+            if !event.place.is_empty() {
+                body = format!("{body}\n{}", event.place);
+            }
+            let tag = format!("event {} {}", event.id, event.start);
+            self.reminded.insert((event.id, event.start));
+            self.say(&tag, "calendar-days", event.title, body, Urgency::Normal);
+        }
+    }
+
+    fn ring_timers(&mut self) {
+        let over = self.timers.over(self.now);
+        if over.is_empty() {
+            return;
+        }
+        self.keep_timers();
+        for timer in over {
+            let title = if timer.title.is_empty() {
+                tr!("Timer").to_owned()
+            } else {
+                timer.title
+            };
+            let body = tr!(
+                "The time is up ({})",
+                crate::timers::clock(timer.end - timer.start)
+            );
+            let tag = format!("timer {}", timer.id);
+            self.say(&tag, "timer", title, body, Urgency::Critical);
+        }
+        report(process::start(BELL));
+    }
+
+    pub fn stays_awake(&self) -> bool {
+        self.is_awake
+            || self.active_until.is_some()
+            || (self.config.screens.programs_keep_awake && !self.awake_programs.is_empty())
+    }
+
+    pub fn may_sleep(&self) -> bool {
+        let is_on_battery = self
+            .battery
+            .as_ref()
+            .is_some_and(|battery| !battery.is_charging && !battery.is_full);
+        is_on_battery || !self.config.sleep.only_on_battery
+    }
+
+    pub fn notes_monitor(&self) -> Option<&str> {
+        let chosen = self.config.notifications.monitor.as_deref();
+        let is_there = |name: &&str| self.desktop.monitor(name).is_some();
+        chosen
+            .filter(is_there)
+            .or_else(|| self.desktop.focused().map(|monitor| monitor.name.as_str()))
+    }
+
+    pub fn why_quiet(&self) -> Option<&'static str> {
+        let config = &self.config.notifications;
+        let is_filled = || {
+            self.notes_monitor()
+                .is_some_and(|monitor| self.desktop.is_filled(monitor))
+        };
+        if self.notes.is_quiet {
+            Some(tr!("Do not disturb is on"))
+        } else if config.quiet_while_sharing && (self.desktop.casts > 0 || self.recording.is_some())
+        {
+            Some(tr!("Do not disturb is on while the screen is shared"))
+        } else if config.quiet_in_fullscreen && is_filled() {
+            Some(tr!("Do not disturb is on while an app fills the screen"))
+        } else {
+            None
+        }
+    }
+
+    pub fn say(&mut self, tag: &str, icon: &str, title: String, body: String, urgency: Urgency) {
+        let known = self
+            .notes
+            .history
+            .iter()
+            .find(|note| note.app == OWN && note.tag.as_deref() == Some(tag))
+            .map(|note| note.id);
+        let id = known.unwrap_or_else(|| self.notes.own_id());
+        self.add_note(Note {
+            id,
+            app: OWN.into(),
+            icon: icon.into(),
+            title,
+            body,
+            urgency,
+            milliseconds: -1,
+            time: time::seconds(),
+            tag: Some(tag.into()),
+            ..Note::default()
+        });
+    }
+
+    pub fn say_file(&mut self, note: Note, file: Option<PathBuf>) {
+        let actions = [
+            ("default", tr!("Open the file")),
+            ("folder", tr!("Open the folder")),
+        ];
+        let actions = actions.map(|(key, label)| (key.to_owned(), label.to_owned()));
+        let id = self.notes.own_id();
+        self.add_note(Note {
+            id,
+            app: OWN.into(),
+            actions: file.as_ref().map_or_else(Vec::new, |_| actions.to_vec()),
+            milliseconds: -1,
+            time: time::seconds(),
+            file,
+            ..note
+        });
+    }
+
+    fn add_note(&mut self, note: Note) {
+        let is_busy = self.why_quiet().is_some();
+        let config = &self.config.notifications;
+        self.notes.add(note, config, is_busy, Instant::now());
+        self.keep_notes();
+    }
+
+    pub fn is_night(&self) -> bool {
+        self.night.unwrap_or(self.night_was_due)
+    }
+
+    fn follow_night(&mut self) {
+        let minute = Time::at(self.now).minute_of_day();
+        let is_due = self.config.night.is_due(minute);
+        if is_due != self.night_was_due {
+            self.night_was_due = is_due;
+            self.night = None;
+        }
+    }
+
+    pub fn shade(&self, monitor: &str) -> Shade {
+        let light = self
+            .lights
+            .iter()
+            .find(|light| light.monitor == monitor && light.way == Way::Drawn);
+        Shade {
+            temperature: if self.is_night() {
+                self.config.night.temperature as f32
+            } else {
+                gamma::PLAIN
+            },
+            light: light.map_or(1.0, |light| light.part),
+        }
+    }
+
+    pub fn look_for_lights(&self, monitors: Vec<String>) {
+        let asks = self.config.brightness.monitors;
+        self.order(Order::Light(light::Order::Look(asks, monitors)));
+    }
+
+    fn use_lights(&mut self, mut found: Vec<Light>) {
+        if self.has_gamma {
+            for monitor in &self.desktop.monitors {
+                if found.iter().any(|light| light.monitor == monitor.name) {
+                    continue;
+                }
+                let known = self
+                    .lights
+                    .iter()
+                    .find(|light| light.monitor == monitor.name && light.way == Way::Drawn);
+                found.push(Light {
+                    monitor: monitor.name.clone(),
+                    part: known.map_or(1.0, |light| light.part),
+                    way: Way::Drawn,
+                });
+            }
+        }
+        let place = |light: &Light| {
+            let same = |monitor: &desktop::Monitor| monitor.name == light.monitor;
+            self.desktop.monitors.iter().position(same)
+        };
+        found.sort_by_key(place);
+        self.lights = found;
+    }
+
+    fn set_light(&mut self, monitor: &str, part: f32) {
+        let part = part.clamp(0.0, 1.0);
+        if let Some(light) = self
+            .lights
+            .iter_mut()
+            .find(|light| light.monitor == monitor)
+        {
+            light.part = part;
+            if light.way != Way::Drawn {
+                let order = light::Order::Set(monitor.to_owned(), part);
+                self.order(Order::Light(order));
+            }
+        }
+    }
+
+    fn tell_battery(&mut self, id: &str, name: &str, icon: &str, part: f32, is_charging: bool) {
+        let config = &self.config.batteries;
+        let levels = (config.low, config.critical);
+        if !self.warned.is_news(id, part, is_charging, levels) {
+            return;
+        }
+        let percent = (part * 100.0).round();
+        let is_own = id == OWN_BATTERY;
+        let urgency = if is_own && percent <= f32::from(levels.1 as u16) {
+            Urgency::Critical
+        } else {
+            Urgency::Normal
+        };
+        let title = tr!("{}: {}% left", name, percent);
+        self.say(id, icon, title, tr!("The battery is low").into(), urgency);
+    }
+
+    fn use_devices(&mut self, devices: Vec<Charge>) {
+        for device in &devices {
+            let icon = match device.kind {
+                Kind::Mouse => "mouse",
+                Kind::Keyboard => "keyboard",
+                Kind::Headset => "headphones",
+                Kind::Controller => "gamepad-2",
+                Kind::Phone => "smartphone",
+                Kind::Other => "battery-low",
+            };
+            self.tell_battery(
+                &device.id,
+                &device.name,
+                icon,
+                device.part,
+                device.is_charging,
+            );
+        }
+        self.warned
+            .keep(|id| id == OWN_BATTERY || devices.iter().any(|device| device.id == id));
+        self.devices = devices;
     }
 
     pub fn is_open(&self, panel: Panel) -> bool {
@@ -311,10 +679,39 @@ impl State {
 
     pub fn dialog(&self) -> Option<Dialog> {
         let confirm = self.confirm.as_ref().map(|_| Dialog::Confirm);
-        confirm.or(self.login.as_ref().map(|_| Dialog::Login))
+        let login = self.login.as_ref().map(|_| Dialog::Login);
+        confirm.or(login).or_else(|| self.links.dialog())
+    }
+
+    fn hear_link(&mut self, event: Event) {
+        let had_one = self.links.dialog().is_some();
+        match event {
+            Event::Pairing(pairing) => self.links.hear_pairing(pairing),
+            Event::Secrets(asked) => {
+                let order = self.links.hear_secrets(asked.map(|asked| *asked));
+                self.order_link(order);
+            }
+            Event::Connected(outcome) => {
+                if let Some(problem) = self.links.hear_outcome(outcome) {
+                    self.problem(problem);
+                }
+            }
+            _ => {}
+        }
+        if !had_one && self.links.dialog().is_some() {
+            self.close();
+            self.tip = None;
+        }
+    }
+
+    fn order_link(&self, order: Option<Order>) {
+        if let Some(order) = order {
+            self.order(order);
+        }
     }
 
     pub fn confirm(&mut self, about: Confirmation, asker: UnixStream) -> u32 {
+        let about = about.translated();
         self.close();
         self.tip = None;
         self.confirms = self.confirms.wrapping_add(1);
@@ -347,7 +744,8 @@ impl State {
             return;
         }
         let Some(login) = &mut self.login else {
-            return;
+            let order = self.links.decide(is_yes);
+            return self.order_link(order);
         };
         let id = login.id;
         let order = if !is_yes {
@@ -390,7 +788,7 @@ impl State {
                     self.order(Order::Network(network::Order::Scan));
                 }
             }
-            Panel::Calendar => self.month = 0,
+            Panel::Calendar => self.show_month(0),
             Panel::Power => self.power = 0,
             _ => {}
         }
@@ -406,7 +804,9 @@ impl State {
 
     pub fn close(&mut self) {
         self.popup = None;
-        self.launcher = None;
+        if self.launcher.take().is_some() {
+            self.order(Order::Find(find::Order::Stop));
+        }
         self.papers = None;
         self.menu = None;
         self.menu_path.clear();
@@ -433,6 +833,35 @@ impl State {
         self.open(Panel::Launcher, monitor, None);
         if self.popup.is_some() {
             self.launcher = Some(launcher);
+            self.look_for_items();
+        }
+    }
+
+    fn look_for_items(&self) {
+        let Some(launcher) = &self.launcher else {
+            return;
+        };
+        let side = (crate::view::WIDE_ICON * self.scale).ceil() as u32;
+        match launcher.mode {
+            Mode::Files => {
+                let places = self.config.launcher.places();
+                self.order(Order::Find(find::Order::Open(places)));
+                self.look_for_files();
+            }
+            Mode::Clipboard => {
+                let images = launcher.images();
+                self.order(Order::Find(find::Order::Pictures(images, side)));
+            }
+            _ => self.order(Order::Find(find::Order::Stop)),
+        }
+    }
+
+    fn look_for_files(&self) {
+        if let Some(launcher) = &self.launcher
+            && launcher.mode == Mode::Files
+        {
+            let query = launcher.query.clone();
+            self.order(Order::Find(find::Order::Search(query)));
         }
     }
 
@@ -445,6 +874,7 @@ impl State {
             } else {
                 launcher.query.clear();
                 launcher.fill(mode, &self.config.programs.terminal);
+                self.look_for_items();
             }
             return;
         }
@@ -458,10 +888,26 @@ impl State {
                 self.tell_sound(&sound);
                 self.sound = sound;
             }
-            Event::Battery(battery) => self.battery = battery,
+            Event::Battery(battery) => {
+                if let Some(battery) = &battery {
+                    let is_safe = battery.is_charging || battery.is_full;
+                    let name = tr!("Battery");
+                    self.tell_battery(OWN_BATTERY, name, "battery-low", battery.part, is_safe);
+                }
+                self.battery = battery;
+            }
+            Event::Devices(devices) => self.use_devices(devices),
+            Event::Lights(lights) => self.use_lights(lights),
+            Event::Camera(programs) => self.cameras = programs,
+            Event::Awake(programs) => self.awake_programs = programs,
+            Event::Controller if !self.config.screens.controllers_keep_awake => {}
+            Event::Active | Event::Controller => {
+                self.active_until = Some(Instant::now() + ACTIVE);
+            }
             Event::Profiles(profiles) => self.profiles = profiles,
             Event::Network(network) => self.network = network,
             Event::Bluetooth(bluetooth) => self.bluetooth = bluetooth,
+            Event::Connected(_) | Event::Pairing(_) | Event::Secrets(_) => self.hear_link(event),
             Event::Media(players) => {
                 let wanted = players.first().and_then(|player| player.art.as_ref());
                 if self.art.as_ref().map(|(url, _)| url) != wanted {
@@ -478,6 +924,24 @@ impl State {
                     self.art = Some((url, picture));
                 }
             }
+            Event::Found(query, files, is_all) => {
+                if let Some(launcher) = &mut self.launcher
+                    && launcher.mode == Mode::Files
+                    && launcher.query == query
+                {
+                    launcher.use_files(files, is_all);
+                }
+            }
+            Event::Copy(id, picture) => {
+                if let Some(launcher) = &mut self.launcher {
+                    launcher.pictures.insert(id, picture);
+                }
+            }
+            Event::Events(events) => {
+                self.events = events;
+                self.load_month();
+                self.follow_events();
+            }
             Event::Tray(tray) => self.tray = tray,
             Event::Menu(menu) => {
                 if let Some(popup) = &self.popup
@@ -491,12 +955,11 @@ impl State {
                     }
                 }
             }
-            Event::Note(note) => {
-                self.notes
-                    .add(*note, &self.config.notifications, Instant::now());
-            }
+            Event::Note(note) => self.add_note(*note),
             Event::NoteClosed(id) => {
-                self.notes.remove(id);
+                if self.notes.remove(id) {
+                    self.keep_notes();
+                }
             }
             Event::Command(name, output) => {
                 self.outputs.insert(name, output);
@@ -523,7 +986,7 @@ impl State {
             let is_other = old_output.is_some_and(|(old, _, _)| old != *name);
             let title = match new.speaker() {
                 Some(device) if is_other => device.title.clone(),
-                _ if *is_muted => "Muted".into(),
+                _ if *is_muted => tr!("Muted").into(),
                 _ => format!("{}%", (volume * 100.0).round()),
             };
             let part = if *is_muted { 0.0 } else { *volume };
@@ -533,9 +996,9 @@ impl State {
             && old_input.is_some_and(|(_, _, before)| before != is_muted)
         {
             let (icon, title) = if is_muted {
-                (Icon::MicOff, "Microphone off")
+                (Icon::MicOff, tr!("Microphone off"))
             } else {
-                (Icon::Mic, "Microphone on")
+                (Icon::Mic, tr!("Microphone on"))
             };
             self.show_osd(icon, title.into(), None);
         }
@@ -565,6 +1028,7 @@ impl State {
                 }
                 self.order(Order::Sound(sound::Order::AppVolume(*index, part)));
             }
+            Message::Brightness(monitor) => self.set_light(monitor, part),
             _ => {}
         }
     }
@@ -574,7 +1038,8 @@ impl State {
             Message::Nothing
             | Message::OutputVolume
             | Message::InputVolume
-            | Message::AppVolume(_) => {}
+            | Message::AppVolume(_)
+            | Message::Brightness(_) => {}
             Message::Close => self.close(),
             Message::Toggle(Panel::Launcher) => {
                 self.launch(Mode::Apps, monitor.map(str::to_owned));
@@ -586,6 +1051,30 @@ impl State {
                     self.open(panel, monitor.map(str::to_owned), x);
                 }
             }
+            Message::Control(section) => {
+                let is_same = self.section == Some(section);
+                if self.is_open(Panel::Control) && is_same {
+                    self.close();
+                } else {
+                    if !self.is_open(Panel::Control) {
+                        self.open(Panel::Control, monitor.map(str::to_owned), x);
+                    }
+                    self.section = None;
+                    self.handle(Message::Expand(section), monitor, x);
+                }
+            }
+            Message::ShowTimers => {
+                self.handle(Message::Toggle(Panel::Calendar), monitor, x);
+            }
+            Message::AddTimer(seconds) => {
+                report(self.add_timer("", time::seconds() + seconds));
+            }
+            Message::StopTimer(id) => {
+                if self.timers.stop(id) {
+                    self.keep_timers();
+                }
+            }
+            Message::StopRecording => work::start(&["record", "stop"]),
             Message::Launch(mode) => self.launch(mode, monitor.map(str::to_owned)),
             Message::Workspace(id) => report(desktop::go_to(id)),
             Message::NextWorkspace(monitor, step) => {
@@ -611,7 +1100,18 @@ impl State {
             }
             Message::KeepAwake => {
                 self.is_awake = !self.is_awake;
-                self.shapes_changed = true;
+            }
+            Message::Night => self.night = Some(!self.is_night()),
+            Message::BrightnessStep(monitor, steps) => {
+                let known = self.lights.iter().find(|light| light.monitor == monitor);
+                if let Some(light) = known {
+                    let part = (light.part + steps as f32 * STEP).clamp(0.0, 1.0);
+                    self.set_light(&monitor, part);
+                    if !self.is_open(Panel::Control) {
+                        let title = format!("{}%", (part * 100.0).round());
+                        self.show_osd(Icon::Sun, title, Some(part));
+                    }
+                }
             }
             Message::Quiet => {
                 self.notes.is_quiet = !self.notes.is_quiet;
@@ -672,17 +1172,26 @@ impl State {
                 }
             }
             Message::AskPassword(name) => self.password = Some((name, String::new())),
-            Message::Month(step) => {
-                self.month = if step == 0 { 0 } else { self.month + step };
+            Message::Join(name) => {
+                self.close();
+                self.tip = None;
+                self.links.form = Some(Form::new(name));
             }
+            Message::Link(step) => self.links.take(step),
+            Message::Month(step) => {
+                self.show_month(if step == 0 { 0 } else { self.month + step });
+            }
+            Message::PickDay(day) => self.picked_day = day,
             Message::ClearNotes => {
                 for id in self.notes.clear() {
                     self.tell_closed(id);
                 }
+                self.keep_notes();
             }
             Message::CloseNote(id, _) => {
                 if self.notes.remove(id) {
                     self.tell_closed(id);
+                    self.keep_notes();
                 }
             }
             Message::ActNote(id, key) => self.act_note(id, key),
@@ -761,7 +1270,7 @@ impl State {
         if !self.is_open(Panel::Control) {
             let icon = crate::view::volume_icon(self.sound.speaker());
             let title = if is_muted {
-                "Muted".into()
+                tr!("Muted").into()
             } else {
                 format!("{}%", (volume * 100.0).round())
             };
@@ -801,10 +1310,18 @@ impl State {
 
     fn act_note(&mut self, id: u32, key: String) {
         let stays = self.notes.find(id).is_some_and(|note| note.stays);
-        self.order(Order::Note(note_service::Order::Act(id, key)));
+        let file = self.notes.find(id).and_then(|note| note.file.as_deref());
+        if let Some(file) = file {
+            let place = if key == "folder" { file.parent() } else { None };
+            let place = process::quote(&place.unwrap_or(file).to_string_lossy());
+            report(process::start(&format!("xdg-open {place}")));
+        } else {
+            self.order(Order::Note(note_service::Order::Act(id, key)));
+        }
         if !stays {
             self.notes.remove(id);
             self.tell_closed(id);
+            self.keep_notes();
         }
         if self.is_open(Panel::Notes) {
             self.close();
@@ -830,6 +1347,11 @@ impl State {
         if self.osd.as_ref().is_some_and(|osd| osd.until <= now) {
             self.osd = None;
         }
+        self.active_until.take_if(|until| *until <= now);
+        self.now = time::seconds();
+        self.ring_timers();
+        self.follow_events();
+        self.follow_night();
         if let Some(confirm) = self.confirm.take_if(|confirm| confirm.is_over(now)) {
             confirm.answer(false);
         }
@@ -884,6 +1406,11 @@ impl State {
         self.close();
         match action {
             Action::Start(command) => self.run(&command),
+            Action::Open(path) => {
+                let place = path.parent().filter(|_| whole_query);
+                let path = place.unwrap_or(&path).to_string_lossy().into_owned();
+                self.run(&format!("xdg-open {}", process::quote(&path)));
+            }
             Action::Window(address) => {
                 if let Err(error) = desktop::focus_window(&address) {
                     self.problem(error);
@@ -898,7 +1425,7 @@ impl State {
             Action::Copy(text) => {
                 let text = process::quote(&text);
                 report(process::start(&format!("wl-copy -- {text}")));
-                self.show_osd(Icon::Clipboard, "Copied".into(), None);
+                self.show_osd(Icon::Clipboard, tr!("Copied").into(), None);
             }
             Action::Answer(_) => {}
         }
@@ -924,6 +1451,10 @@ impl State {
     }
 
     fn key_dialog(&mut self, key: Keysym, text: Option<&str>, held: Held) {
+        if self.confirm.is_none() && self.login.is_none() {
+            let order = self.links.key(key, text, held);
+            return self.order_link(order);
+        }
         match key {
             Keysym::Escape => return self.decide(false),
             Keysym::Return | Keysym::KP_Enter => {
@@ -944,22 +1475,11 @@ impl State {
         let Some(login) = self.login.as_ref().filter(|login| !login.is_checking) else {
             return;
         };
-        let secret = &mut self.secret;
-        match key {
-            Keysym::Tab if login.users.len() > 1 => {
-                let next = (login.user + 1) % login.users.len();
-                self.handle(Message::Account(next), None, None);
-            }
-            Keysym::BackSpace if held.ctrl => *secret = Secret::default(),
-            Keysym::u | Keysym::w if held.ctrl => *secret = Secret::default(),
-            Keysym::v if held.ctrl => {
-                let copied = process::output("wl-paste", &["-n", "-t", "text"]);
-                secret.add(&Zeroizing::new(copied.unwrap_or_default()));
-            }
-            Keysym::BackSpace => secret.remove_last(),
-            _ if held.ctrl || held.alt => {}
-            _ => secret.add(text.unwrap_or_default()),
+        if key == Keysym::Tab && login.users.len() > 1 {
+            let next = (login.user + 1) % login.users.len();
+            return self.handle(Message::Account(next), None, None);
         }
+        edit_secret(&mut self.secret, key, text, held);
     }
 
     pub fn key(&mut self, key: Keysym, text: Option<&str>, held: Held) {
@@ -1003,9 +1523,9 @@ impl State {
                 }
             }
             Panel::Calendar => match key {
-                Keysym::Left | Keysym::Page_Up => self.month -= 1,
-                Keysym::Right | Keysym::Page_Down => self.month += 1,
-                Keysym::Home => self.month = 0,
+                Keysym::Left | Keysym::Page_Up => self.show_month(self.month - 1),
+                Keysym::Right | Keysym::Page_Down => self.show_month(self.month + 1),
+                Keysym::Home => self.show_month(0),
                 _ => {}
             },
             _ => {}
@@ -1018,17 +1538,25 @@ impl State {
         };
         match key {
             _ if is_enter => self.accept(held.ctrl),
-            Keysym::Up => launcher.step(-1),
-            Keysym::Down => launcher.step(1),
-            Keysym::p | Keysym::k if held.ctrl => launcher.step(-1),
-            Keysym::n | Keysym::j if held.ctrl => launcher.step(1),
-            Keysym::Page_Up => launcher.step(-(crate::launcher::ROWS as i32)),
-            Keysym::Page_Down => launcher.step(crate::launcher::ROWS as i32),
+            Keysym::Up => launcher.step_down(-1),
+            Keysym::Down => launcher.step_down(1),
+            Keysym::Left if launcher.columns() > 1 => launcher.step(-1),
+            Keysym::Right if launcher.columns() > 1 => launcher.step(1),
+            Keysym::p | Keysym::k if held.ctrl => launcher.step_down(-1),
+            Keysym::n | Keysym::j if held.ctrl => launcher.step_down(1),
+            Keysym::Page_Up => launcher.page(-1),
+            Keysym::Page_Down => launcher.page(1),
             Keysym::Home => launcher.choose(0),
             Keysym::End => launcher.choose(usize::MAX),
             Keysym::Delete => {
                 if let Some(address) = launcher.window() {
                     report(desktop::close_window(address));
+                    launcher.remove();
+                } else if let Some(id) = launcher.copy() {
+                    let id = process::quote(id);
+                    report(process::start(&format!(
+                        "printf '%s\\t' {id} | cliphist delete"
+                    )));
                     launcher.remove();
                 }
             }
@@ -1038,11 +1566,16 @@ impl State {
                 } else {
                     let mode = launcher.mode.other(if held.shift { -1 } else { 1 });
                     launcher.fill(mode, &self.config.programs.terminal);
+                    self.look_for_items();
                 }
             }
             _ => {
                 if edit(&mut launcher.query, key, text, held) {
-                    launcher.search();
+                    if launcher.mode == Mode::Files {
+                        self.look_for_files();
+                    } else {
+                        launcher.search();
+                    }
                 }
             }
         }
@@ -1084,7 +1617,20 @@ fn without_last_word(text: &str) -> &str {
         .map_or("", |at| &text[..=at])
 }
 
-fn edit(line: &mut String, key: Keysym, text: Option<&str>, held: Held) -> bool {
+pub fn edit_secret(secret: &mut Secret, key: Keysym, text: Option<&str>, held: Held) {
+    match key {
+        Keysym::BackSpace | Keysym::u | Keysym::w if held.ctrl => *secret = Secret::default(),
+        Keysym::v if held.ctrl => {
+            let copied = process::output("wl-paste", &["-n", "-t", "text"]);
+            secret.add(&Zeroizing::new(copied.unwrap_or_default()));
+        }
+        Keysym::BackSpace => secret.remove_last(),
+        _ if held.ctrl || held.alt => {}
+        _ => secret.add(text.unwrap_or_default()),
+    }
+}
+
+pub fn edit(line: &mut String, key: Keysym, text: Option<&str>, held: Held) -> bool {
     let before = line.len();
     match key {
         Keysym::BackSpace if held.ctrl => {
@@ -1213,6 +1759,34 @@ mod tests {
         assert_eq!(heard.try_recv().unwrap(), cancel);
         state.hear(Event::Login(None));
         assert_eq!(state.dialog(), None);
+    }
+
+    #[test]
+    fn an_event_is_told_once_before_it_starts() {
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        state.now = 1_800_000_000;
+        let start = jiff::Timestamp::from_second(state.now + 540).unwrap();
+        let text = format!(
+            "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nSUMMARY:Tea\nDTSTART:{}\nDURATION:PT30M\nEND:VEVENT\nEND:VCALENDAR\n",
+            start.strftime("%Y%m%dT%H%M%SZ")
+        );
+        let told = |state: &State| {
+            let history = state.notes.history.iter();
+            history.filter(|note| note.title == "Tea").count()
+        };
+        state.hear(Event::Events(events::read(&text)));
+        assert_eq!((state.soon.len(), told(&state)), (1, 1));
+        state.now += 60;
+        state.follow_events();
+        assert_eq!((state.soon.len(), told(&state)), (1, 1));
+        state.now += 480 + LATE;
+        state.follow_events();
+        assert_eq!(state.soon.len(), 0);
+        state.now -= 480 + LATE;
+        state.config.calendars.remind_minutes = 0;
+        state.follow_events();
+        assert_eq!(state.soon.len(), 0);
     }
 
     #[test]

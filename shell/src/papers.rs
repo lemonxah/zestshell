@@ -3,6 +3,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zestshell_common::files;
+use zestshell_common::tr;
 use zestshell_ui::Picture;
 
 pub const COLUMNS: usize = 4;
@@ -111,6 +112,7 @@ pub fn list(folders: &[PathBuf]) -> Vec<Paper> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
+    folder: String,
     pub title: String,
     pub count: usize,
 }
@@ -138,17 +140,20 @@ impl Papers {
         names.dedup();
         let mut groups = vec![
             Group {
-                title: "Newest".into(),
+                folder: String::new(),
+                title: tr!("Newest").into(),
                 count: papers.len().min(NEWEST),
             },
             Group {
-                title: "All".into(),
+                folder: String::new(),
+                title: tr!("All").into(),
                 count: papers.len(),
             },
         ];
         groups.extend(names.into_iter().map(|name| Group {
+            folder: name.to_owned(),
             title: if name.is_empty() {
-                "Other".into()
+                tr!("Other").into()
             } else {
                 name.to_owned()
             },
@@ -174,7 +179,7 @@ impl Papers {
     pub fn search(&mut self) {
         let query = self.query.to_lowercase();
         let words: Vec<&str> = query.split_whitespace().collect();
-        let title = self.groups[self.group].title.clone();
+        let folder = &self.groups[self.group].folder;
         self.found = self
             .papers
             .iter()
@@ -182,8 +187,7 @@ impl Papers {
             .filter(|(at, paper)| match self.group {
                 0 => *at < NEWEST,
                 1 => true,
-                _ if paper.group.is_empty() => title == "Other",
-                _ => paper.group == title,
+                _ => paper.group == *folder,
             })
             .filter(|(_, paper)| {
                 let name = paper.name().to_lowercase();

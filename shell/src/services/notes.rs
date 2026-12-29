@@ -2,7 +2,7 @@ use super::commands::plain;
 use super::{Event, Tell};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio::sync::mpsc::UnboundedReceiver;
 use zbus::as_variant::optional;
@@ -42,6 +42,7 @@ pub struct Note {
     pub stays: bool,
     pub time: i64,
     pub tag: Option<String>,
+    pub file: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,6 +239,7 @@ impl Server {
             stays: hints.resident.unwrap_or(false),
             time: time::seconds(),
             tag,
+            file: None,
         })));
         id
     }

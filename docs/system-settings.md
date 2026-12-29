@@ -56,7 +56,37 @@ The settings and their defaults come from `zestterm --default-config`, so only t
 
 Keys, single colours, the shell and the text console can only be set in the file.
 
+## Keyboard and screen readers
+
+These keys work on all pages of the settings app:
+
+| Key | |
+| --- | --- |
+| Tab, Shift+Tab | The next or previous control. The list of programs and pages counts as one |
+| Up, Down | The next or previous control, also in the list of programs and pages |
+| Left, Right | Change a slider by one step, with Shift by ten. Move the cursor in a text. Otherwise the same as Up and Down |
+| Enter, Space | Press a button, turn a switch, open a list, go to a page |
+| Page Up, Page Down | Scroll the page, or a long error while Close has the keyboard |
+| Ctrl+F | Search. Up, Down and Enter choose a result |
+| Escape | Close a list, the search or the menu of a narrow window |
+
+In an open list, Up and Down mark a line, Enter or Space takes it, and Tab closes the list without a change. After a result is chosen with the keyboard, its control has the keyboard.
+
+A ring shows the control that has the keyboard. It is drawn on top and does not move anything. A click with the mouse removes it, and Tab goes on from the place of the click.
+
+Screen readers such as Orca read the settings app over AT-SPI:
+
+- Each control has a name, a role, a state, a value, its help text and its place in the window. The reader can press a control, focus it and set a slider
+- The value of a list is part of its name, such as "Layout, German". A setting that is changed or not complete has this in its description
+- The number of results, the number of changes, "Saving" and "Saved" are announced. Errors interrupt the reader
+- A page behind the search or behind the menu of a narrow window is not read
+
+The tree is made only while a reader is active, see [Keyboard and screen readers](shell.md#keyboard-and-screen-readers) of the shell.
+
 ## Limits
 
-- Joining Wi-Fi networks and connecting Bluetooth devices is in the control centre of `zestshell`
+- Joining Wi-Fi networks and connecting Bluetooth devices is in the quick settings of `zestshell`
 - Settings of the whole computer, such as the time zone, need a polkit agent. `zestshell` is one, see [Administrator passwords](shell.md#administrator-passwords)
+- A screen reader is not told that a list is open. The library that is used for AT-SPI does not pass this on
+- A screen reader can read a text field but not write to it. Text is typed with the keyboard
+- The window for choosing a file belongs to the desktop. Its keys are not those of the settings app

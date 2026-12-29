@@ -1,5 +1,5 @@
 use super::power::proxy;
-use super::{Event, Tell, until};
+use super::{Event, Tell, is_from, owner, until};
 use crate::secret::Secret;
 use futures_util::StreamExt;
 use std::collections::{HashMap, VecDeque};
@@ -14,6 +14,7 @@ use tokio::sync::oneshot;
 use tokio::time::Instant;
 use zbus::message::Header;
 use zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy, Variant};
+use zestshell_common::lang;
 
 const NAME: &str = "org.freedesktop.PolicyKit1";
 const PATH: &str = "/org/freedesktop/PolicyKit1/Authority";
@@ -100,18 +101,6 @@ fn dismissed() -> Refused {
     Refused::Cancelled("The dialog was dismissed".into())
 }
 
-async fn owner(bus: &Connection) -> Option<String> {
-    let names = zbus::fdo::DBusProxy::new(bus).await.ok()?;
-    let name = NAME.try_into().ok()?;
-    let owner = names.get_name_owner(name).await.ok()?;
-    Some(owner.as_str().to_owned())
-}
-
-async fn is_from_polkit(bus: &Connection, header: &Header<'_>) -> bool {
-    let owner = owner(bus).await;
-    owner.is_some() && header.sender().map(|sender| sender.as_str()) == owner.as_deref()
-}
-
 fn program(details: &HashMap<String, String>) -> String {
     let read = |id: &String| {
         let id: u32 = id.parse().ok()?;
@@ -144,7 +133,7 @@ impl Agent {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &Connection,
     ) -> Result<(), Refused> {
-        if !is_from_polkit(bus, &header).await {
+        if !is_from(NAME, bus, &header).await {
             return Err(Refused::NotAuthorized("Only polkit can ask".into()));
         }
         let user = |(kind, about): &(String, HashMap<String, OwnedVariant>)| {
@@ -169,7 +158,7 @@ impl Agent {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &Connection,
     ) -> Result<(), Refused> {
-        if !is_from_polkit(bus, &header).await {
+        if !is_from(NAME, bus, &header).await {
             return Err(Refused::NotAuthorized("Only polkit can ask".into()));
         }
         let _ = self.0.send(Call::Cancel(cookie));
@@ -230,7 +219,7 @@ impl Checker {
             .spawn()
             .map_err(|error| format!("{}: {error}", program.display()))?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(BROKEN.into());
+            return Err(lang::tr(BROKEN).into());
         };
         let output: Box<dyn AsyncBufRead + Unpin> = Box::new(BufReader::new(output));
         let mut checker = Self {
@@ -357,7 +346,7 @@ impl Talk {
         self.has_answered = false;
         self.has_remarked = false;
         self.login.prompt = Some(Prompt {
-            text: PASSWORD.into(),
+            text: lang::tr(PASSWORD).into(),
             is_shown: false,
         });
         self.login.is_checking = false;
@@ -372,7 +361,7 @@ impl Talk {
         self.login.is_stopped = true;
         if !self.has_remarked {
             self.login.remark = Some(Remark {
-                text: BROKEN.into(),
+                text: lang::tr(BROKEN).into(),
                 is_error: true,
             });
         }
@@ -586,7 +575,7 @@ impl Desk {
             Said::Refuses if talk.has_answered => {
                 if !talk.has_remarked {
                     talk.login.remark = Some(Remark {
-                        text: WRONG.into(),
+                        text: lang::tr(WRONG).into(),
                         is_error: true,
                     });
                 }
@@ -689,7 +678,7 @@ async fn follow(
             }
             () = until(due) => match register(&bus, &authority).await {
                 Ok(()) => {
-                    registered = owner(&bus).await;
+                    registered = owner(&bus, NAME).await;
                     due = None;
                     problem.clear();
                 }
@@ -718,7 +707,7 @@ pub fn is_a_password(prompt: &Prompt) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use smithay_client_toolkit::reexports::calloop::channel::{Channel, channel};
     use std::io::BufRead;
@@ -769,13 +758,13 @@ mod tests {
         assert_eq!(known, [(1000, "ann", "Ann Lee"), (0, "root", "root")]);
     }
 
-    struct Daemon {
+    pub struct Daemon {
         child: std::process::Child,
         address: String,
     }
 
     impl Daemon {
-        fn new() -> Self {
+        pub fn new() -> Self {
             let mut child = std::process::Command::new("dbus-daemon")
                 .args(["--session", "--nofork", "--print-address"])
                 .stdout(Stdio::piped())
@@ -791,7 +780,7 @@ mod tests {
             }
         }
 
-        fn connect(&self) -> Builder<'_> {
+        pub fn connect(&self) -> Builder<'_> {
             Builder::address(self.address.as_str())
         }
     }

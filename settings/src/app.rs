@@ -2,17 +2,21 @@ use crate::bus::{self, Listed};
 use crate::desk::{self, Towards};
 use crate::fonts::{self, Fonts};
 use crate::palette::{self, Palette};
+use crate::reveal::{keep_in_view, reveal};
+use crate::search::{self, Entry, Hit, Search};
 use crate::thumbnail;
+use crate::walk::{self, Act, Walk};
 use iced::advanced::widget::Id;
 use iced::theme::{self, Style};
 use iced::widget::image::Handle;
-use iced::widget::operation::{AbsoluteOffset, focus, scroll_to};
+use iced::widget::operation::{AbsoluteOffset, focus, scroll_to, select_all};
 use iced::{Subscription, Task, Theme};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use zestshell_common::tr;
 use zestshell_settings_protocol::{
     Changes, Choice, Description, Field, Kind, Registration, folders,
 };
@@ -21,6 +25,11 @@ pub const LONG_LIST: usize = 12;
 const SETTLED: Duration = Duration::from_secs(1);
 pub const LIST: f32 = 320.0;
 pub const LINE: f32 = 34.0;
+pub const HIT: f32 = 58.0;
+const LIT: Duration = Duration::from_millis(1800);
+const SAVED: Duration = Duration::from_secs(4);
+const WAIT: Duration = Duration::from_millis(300);
+const TOP: AbsoluteOffset = AbsoluteOffset { x: 0.0, y: 0.0 };
 const SHADE: f32 = 1e-6;
 const USUAL_SIZE: &str = "11";
 const FIRST: &str = "shell";
@@ -60,6 +69,18 @@ pub enum Message {
     Dismiss,
     Painted(Palette),
     Worn(Option<String>),
+    Menu,
+    Find,
+    Leave,
+    Seek(String),
+    Seen(f32),
+    Move(isize),
+    Enter,
+    Jump(usize),
+    Dim(u64),
+    Fade(usize),
+    Waited,
+    Act(Act),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +148,26 @@ pub fn list_id() -> Id {
     Id::new("list")
 }
 
+pub fn find_id() -> Id {
+    Id::new("find")
+}
+
+pub fn hits_id() -> Id {
+    Id::new("hits")
+}
+
+pub fn failure_id() -> Id {
+    Id::new("failure")
+}
+
+pub fn page_id() -> Id {
+    Id::new("page")
+}
+
+pub fn field_id(id: &str) -> Id {
+    format!("field {id}").into()
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct List {
     pub field: String,
@@ -175,6 +216,14 @@ pub struct Section {
     pub page: usize,
     pub saving: bool,
     pub notice: Option<Notice>,
+    index: Vec<Entry>,
+    turn: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Lit {
+    place: usize,
+    field: String,
     turn: u64,
 }
 
@@ -187,6 +236,12 @@ pub struct App {
     pub problem: Option<String>,
     pub chosen: usize,
     pub sections: BTreeMap<usize, Section>,
+    pub search: Search,
+    pub shows_menu: bool,
+    pub is_ready: bool,
+    pub(crate) walk: Walk,
+    lit: Option<Lit>,
+    jumps: u64,
     fonts: Arc<Fonts>,
     worn: Option<String>,
     wanted: Option<String>,
@@ -451,6 +506,7 @@ impl Section {
             page: 0,
             saving: false,
             notice: None,
+            index: Vec::new(),
             turn: 0,
         }
     }
@@ -472,6 +528,36 @@ impl Section {
     pub fn has_changes(&self) -> bool {
         self.open().is_some_and(|open| !open.changes.is_empty())
     }
+
+    pub fn has_pages(&self) -> bool {
+        self.open()
+            .is_none_or(|open| open.description.pages.len() > 1)
+    }
+
+    pub fn has_changes_on(&self, page: usize) -> bool {
+        let page = self
+            .open()
+            .and_then(|open| Some((open, open.description.pages.get(page)?)));
+        page.is_some_and(|(open, page)| {
+            let mut fields = page.groups.iter().flat_map(|group| &group.fields);
+            fields.any(|field| open.changes.contains_key(&field.id))
+        })
+    }
+
+    fn show(&mut self, id: &str) {
+        let Some(open) = self.open() else {
+            return;
+        };
+        let page = open.description.pages.iter().position(|page| {
+            let mut fields = page.groups.iter().flat_map(|group| &group.fields);
+            fields.any(|field| field.id == id)
+        });
+        self.page = page.unwrap_or(self.page);
+    }
+}
+
+async fn pause(time: Duration) {
+    tokio::time::sleep(time).await;
 }
 
 fn starts_in(open: &Open, id: &str) -> Option<PathBuf> {
@@ -486,7 +572,7 @@ async fn browse(title: String, endings: Vec<String>, folder: Option<PathBuf>) ->
     if !endings.is_empty() {
         let capitals = endings.iter().map(|ending| ending.to_uppercase());
         let all: Vec<String> = endings.iter().cloned().chain(capitals).collect();
-        dialog = dialog.add_filter("Files that can be used", &all);
+        dialog = dialog.add_filter(tr!("Files that can be used"), &all);
     }
     if let Some(folder) = folder {
         dialog = dialog.set_directory(folder);
@@ -517,6 +603,118 @@ impl App {
 
     pub fn section(&self) -> Option<&Section> {
         self.sections.get(&self.chosen)
+    }
+
+    pub fn is_lit(&self, field: &str) -> bool {
+        let lit = self.lit.as_ref();
+        lit.is_some_and(|lit| lit.place == self.chosen && lit.field == field)
+    }
+
+    pub fn has_news(&self) -> bool {
+        let mut others = self.sections.iter().filter(|(at, _)| **at != self.chosen);
+        !self.mistakes.is_empty() || others.any(|(_, section)| section.has_changes())
+    }
+
+    pub fn unread(&self) -> Vec<&str> {
+        let is_broken = |at: &usize| {
+            let section = self.sections.get(at);
+            section.is_some_and(|section| matches!(section.state, State::Broken(_)))
+        };
+        let places = self.places.iter().enumerate();
+        places
+            .filter(|(at, _)| is_broken(at))
+            .map(|(_, place)| place.name.as_str())
+            .collect()
+    }
+
+    pub fn is_reading(&self) -> bool {
+        let is_loading = |at: usize| {
+            let section = self.sections.get(&at);
+            section.is_none_or(|section| matches!(section.state, State::Loading))
+        };
+        (0..self.places.len()).any(is_loading)
+    }
+
+    fn seek(&mut self) {
+        let places = self.places.iter().enumerate().filter_map(|(at, place)| {
+            let section = self.sections.get(&at)?;
+            Some((at, place.name.as_str(), section.index.as_slice()))
+        });
+        let hits = search::find(places, &self.search.words);
+        let search = &mut self.search;
+        let marked = search.hits.get(search.marked).filter(|_| search.marked > 0);
+        let marked = marked.and_then(|old| {
+            let is_the_same = |hit: &Hit| hit.place == old.place && hit.id == old.id;
+            hits.iter().position(is_the_same)
+        });
+        search.marked = marked.unwrap_or(0);
+        search.hits = hits;
+    }
+
+    fn write(&mut self, words: String) -> Task<Message> {
+        self.search = Search {
+            words,
+            ..Search::default()
+        };
+        self.seek();
+        if self.search.is_on() {
+            self.shows_menu = false;
+            self.fold();
+        }
+        scroll_to(hits_id(), TOP)
+    }
+
+    pub(crate) fn fold(&mut self) {
+        if let Some(State::Open(open)) = self
+            .sections
+            .get_mut(&self.chosen)
+            .map(|section| &mut section.state)
+        {
+            open.list = None;
+        }
+    }
+
+    fn step(&mut self, far: isize) -> Task<Message> {
+        let search = &mut self.search;
+        let last = search.hits.len().saturating_sub(1);
+        search.marked = search.marked.saturating_add_signed(far).min(last);
+        keep_in_view(hits_id(), search.marked as f32 * HIT, HIT).map(Message::Seen)
+    }
+
+    fn jump(&mut self, hit: &Hit) -> Task<Message> {
+        self.search = Search::default();
+        self.shows_menu = false;
+        self.jumps += 1;
+        let turn = self.jumps;
+        self.lit = Some(Lit {
+            place: hit.place,
+            field: hit.id.clone(),
+            turn,
+        });
+        if let Some(section) = self.sections.get_mut(&hit.place) {
+            section.show(&hit.id);
+        }
+        let choose = self.choose(hit.place);
+        Task::batch([
+            focus(self.land(&hit.id)),
+            choose,
+            reveal(page_id(), field_id(&hit.id)),
+            Task::perform(pause(LIT), move |()| Message::Dim(turn)),
+        ])
+    }
+
+    fn choose(&mut self, at: usize) -> Task<Message> {
+        self.chosen = at;
+        let section = self.sections.get(&at);
+        if section.is_some_and(|section| matches!(section.state, State::Loading)) {
+            return Task::none();
+        }
+        Task::batch([
+            self.load_fonts(at),
+            self.load_icons(at),
+            self.thumbnails(at),
+            self.refresh(at),
+        ])
     }
 
     fn load(&mut self, at: usize) -> Task<Message> {
@@ -620,8 +818,12 @@ impl App {
         style
     }
 
-    pub fn update(&mut self, message: Message) -> Task<Message> {
+    pub(crate) fn turn(&mut self) {
         self.turns = self.turns.wrapping_add(1);
+    }
+
+    pub(crate) fn obey(&mut self, message: Message) -> Task<Message> {
+        self.turn();
         let at = self.chosen;
         match message {
             Message::Rolled => {}
@@ -639,29 +841,72 @@ impl App {
                 let place = wanted.as_deref().and_then(position);
                 let first = position(FIRST).unwrap_or(0);
                 if wanted.is_some() && place.is_none() {
-                    self.mistakes.push(format!(
-                        "{} has no settings here",
-                        wanted.unwrap_or_default()
-                    ));
+                    self.mistakes
+                        .push(tr!("{} has no settings here", wanted.unwrap_or_default()));
                 }
                 self.chosen = place.unwrap_or(first);
-                return self.load(self.chosen);
+                let others = (0..self.places.len()).filter(|at| *at != self.chosen);
+                let order: Vec<usize> = std::iter::once(self.chosen).chain(others).collect();
+                let mut tasks: Vec<_> = order.into_iter().map(|at| self.load(at)).collect();
+                tasks.push(Task::perform(pause(WAIT), |()| Message::Waited));
+                return Task::batch(tasks);
             }
             Message::Listed(Err(error)) => {
                 self.listed = true;
                 self.problem = Some(error);
             }
             Message::Choose(at) => {
-                self.chosen = at;
-                return self.refresh(at);
+                self.search = Search::default();
+                let has_pages = self.sections.get(&at).is_some_and(Section::has_pages);
+                self.shows_menu &= has_pages;
+                let top = if at == self.chosen {
+                    Task::none()
+                } else {
+                    scroll_to(page_id(), TOP)
+                };
+                return Task::batch([top, self.choose(at)]);
             }
+            Message::Menu => {
+                self.shows_menu = !self.shows_menu;
+                self.search = Search::default();
+                self.fold();
+            }
+            Message::Find => {
+                self.fold();
+                return Task::batch([focus(find_id()), select_all(find_id())]);
+            }
+            Message::Leave => {
+                self.shows_menu = false;
+                self.search = Search::default();
+            }
+            Message::Seek(words) => return self.write(words),
+            Message::Seen(top) => self.search.top = top,
+            Message::Move(far) => return self.step(far),
+            Message::Enter => {
+                if let Some(hit) = self.search.hits.get(self.search.marked).cloned() {
+                    self.light_ring();
+                    return self.jump(&hit);
+                }
+            }
+            Message::Jump(at) => {
+                if let Some(hit) = self.search.hits.get(at).cloned() {
+                    return self.jump(&hit);
+                }
+            }
+            Message::Dim(turn) => {
+                self.lit.take_if(|lit| lit.turn == turn);
+            }
+            Message::Fade(at) => {
+                if let Some(section) = self.sections.get_mut(&at) {
+                    section.notice.take_if(|notice| *notice == Notice::Saved);
+                }
+            }
+            Message::Waited => self.is_ready = true,
             Message::Changed => return self.refresh(at),
             Message::Painted(palette) => {
                 if self.palette != palette {
                     self.palette = palette;
-                    return Task::perform(async { tokio::time::sleep(SETTLED).await }, |()| {
-                        Message::Changed
-                    });
+                    return Task::perform(pause(SETTLED), |()| Message::Changed);
                 }
             }
             Message::Worn(family) => {
@@ -684,8 +929,10 @@ impl App {
                 let kept = section
                     .open()
                     .map(|open| (open.marked.clone(), open.list.clone(), open.icons.clone()));
+                section.index.clear();
                 section.state = match *described {
                     Ok(description) => {
+                        section.index = search::index(&description);
                         section.page = section.page.min(description.pages.len().saturating_sub(1));
                         let mut open = Open::new(description);
                         (open.marked, open.list, open.icons) = kept.unwrap_or_default();
@@ -694,6 +941,11 @@ impl App {
                     }
                     Err(error) => State::Broken(error),
                 };
+                self.seek();
+                self.is_ready |= at == self.chosen;
+                if at != self.chosen {
+                    return Task::none();
+                }
                 return Task::batch([
                     self.load_fonts(at),
                     self.load_icons(at),
@@ -742,7 +994,8 @@ impl App {
                             open.changes.clear();
                         }
                         section.notice = Some(Notice::Saved);
-                        return self.load(at);
+                        let fade = Task::perform(pause(SAVED), move |()| Message::Fade(at));
+                        return Task::batch([self.load(at), fade]);
                     }
                     Err(error) => section.notice = Some(Notice::Failed(error)),
                 }
@@ -764,7 +1017,14 @@ impl App {
             return Task::none();
         };
         match message {
-            Message::Page(page) => section.page = page,
+            Message::Page(page) => {
+                self.search = Search::default();
+                self.shows_menu = false;
+                if section.page != page {
+                    section.page = page;
+                    return scroll_to(page_id(), TOP);
+                }
+            }
             Message::Dismiss => section.notice = None,
             Message::Run(action) => {
                 let place = place.clone();
@@ -870,6 +1130,11 @@ impl App {
         });
         let font = Subscription::run_with(fonts::file(), |file| fonts::watch(file));
         let font = font.map(Message::Worn);
-        Subscription::batch(place.into_iter().chain(colours).chain([font]))
+        Subscription::batch(
+            place
+                .into_iter()
+                .chain(colours)
+                .chain([font, walk::watch()]),
+        )
     }
 }

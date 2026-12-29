@@ -20,11 +20,20 @@ pub struct Config {
     pub clock: Clock,
     pub system: System,
     pub apps: Apps,
+    pub launcher: Launcher,
     pub notifications: Notifications,
     pub osd: Osd,
     pub polkit: Polkit,
     pub lock: Lock,
     pub screens: Screens,
+    pub sleep: Sleep,
+    pub night: Night,
+    pub brightness: Brightness,
+    pub batteries: Batteries,
+    pub calendars: Calendars,
+    pub captures: Captures,
+    pub language: Option<String>,
+    pub animations: Animations,
     pub wallpapers: Wallpapers,
     pub colours: Colours,
     pub programs: Programs,
@@ -44,11 +53,20 @@ impl Default for Config {
             clock: Clock::default(),
             system: System::default(),
             apps: Apps::default(),
+            launcher: Launcher::default(),
             notifications: Notifications::default(),
             osd: Osd::default(),
             polkit: Polkit::default(),
             lock: Lock::default(),
             screens: Screens::default(),
+            sleep: Sleep::default(),
+            night: Night::default(),
+            brightness: Brightness::default(),
+            batteries: Batteries::default(),
+            calendars: Calendars::default(),
+            captures: Captures::default(),
+            language: None,
+            animations: Animations::All,
             wallpapers: Wallpapers::default(),
             colours: Colours::default(),
             programs: Programs::default(),
@@ -57,10 +75,74 @@ impl Default for Config {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Edge {
+    #[default]
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Style {
+    #[default]
+    Islands,
+    Solid,
+}
+
+impl Style {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Islands => "islands",
+            Self::Solid => "solid",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Animations {
+    #[default]
+    All,
+    Short,
+    Off,
+}
+
+impl Animations {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Short => "short",
+            Self::Off => "off",
+        }
+    }
+}
+
+impl Edge {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
+    pub fn is_upright(self) -> bool {
+        matches!(self, Self::Left | Self::Right)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Bar {
+    pub style: Style,
+    pub place: Edge,
     pub height: u32,
+    pub width: u32,
     pub opacity: f32,
     pub text_size: f32,
     pub left: Vec<String>,
@@ -71,10 +153,31 @@ pub struct Bar {
 }
 
 impl Bar {
+    pub fn thickness(&self) -> u32 {
+        if self.place.is_upright() {
+            self.width
+        } else {
+            self.height
+        }
+    }
+
     pub fn parts(&self) -> impl Iterator<Item = &String> {
         [&self.left, &self.centre, &self.right]
             .into_iter()
             .flatten()
+    }
+
+    fn give_way(&mut self, given: &[String]) {
+        let is_given = |name: &str| given.iter().any(|known| known == name);
+        let lists = [
+            (is_given("left"), &mut self.left),
+            (is_given("centre"), &mut self.centre),
+            (is_given("right"), &mut self.right),
+        ];
+        let (own, usual): (Vec<_>, Vec<_>) = lists.into_iter().partition(|(is_own, _)| *is_own);
+        for (_, list) in usual {
+            list.retain(|part| !own.iter().any(|(_, own)| own.contains(part)));
+        }
     }
 
     pub fn is_on(&self, monitor: &str) -> bool {
@@ -87,6 +190,14 @@ impl Bar {
     }
 }
 
+fn given(text: &str) -> Vec<String> {
+    let table: toml::Table = toml::from_str(text).unwrap_or_default();
+    let bar = table.get("bar").and_then(toml::Value::as_table);
+    bar.into_iter()
+        .flat_map(|bar| bar.keys().cloned())
+        .collect()
+}
+
 fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
@@ -94,31 +205,22 @@ fn names(names: &[&str]) -> Vec<String> {
 impl Default for Bar {
     fn default() -> Self {
         Self {
+            style: Style::Islands,
+            place: Edge::Top,
             height: 42,
+            width: 52,
             opacity: 0.78,
             text_size: 13.0,
-            left: names(&["launcher", "apps", "system", "title"]),
-            centre: names(&["workspaces"]),
-            right: names(&[
-                "media",
-                "privacy",
-                "focus",
-                "theme",
-                "profile",
-                "sound",
-                "connections",
-                "battery",
-                "tray",
-                "clock",
-                "notifications",
-            ]),
+            left: names(&["launcher", "apps", "workspaces", "title"]),
+            centre: names(&["media", "clock", "activity"]),
+            right: names(&["privacy", "tray", "system", "quick", "notifications"]),
             monitors: Vec::new(),
             hidden: BTreeMap::new(),
         }
     }
 }
 
-pub const MODULES: [&str; 17] = [
+pub const MODULES: [&str; 20] = [
     "launcher",
     "apps",
     "system",
@@ -132,6 +234,9 @@ pub const MODULES: [&str; 17] = [
     "sound",
     "connections",
     "battery",
+    "devices",
+    "quick",
+    "activity",
     "tray",
     "clock",
     "notifications",
@@ -145,6 +250,7 @@ pub enum Labels {
     Name,
     Place,
     Dots,
+    Apps,
 }
 
 impl Labels {
@@ -153,6 +259,7 @@ impl Labels {
             Self::Name => "name",
             Self::Place => "place",
             Self::Dots => "dots",
+            Self::Apps => "apps",
         }
     }
 }
@@ -188,6 +295,7 @@ impl Default for Clock {
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct System {
     pub every: u64,
+    pub numbers: bool,
     pub disks: Vec<String>,
     pub temperature: Option<String>,
     pub hottest: f32,
@@ -197,6 +305,7 @@ impl Default for System {
     fn default() -> Self {
         Self {
             every: 3,
+            numbers: false,
             disks: names(&["/"]),
             temperature: None,
             hottest: 85.0,
@@ -212,12 +321,73 @@ pub struct Apps {
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Launcher {
+    pub folders: Vec<String>,
+}
+
+impl Default for Launcher {
+    fn default() -> Self {
+        Self {
+            folders: names(&["~"]),
+        }
+    }
+}
+
+impl Launcher {
+    pub fn places(&self) -> Vec<PathBuf> {
+        self.folders
+            .iter()
+            .map(|path| files::expand(path))
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Notifications {
     pub seconds: u64,
     pub low_seconds: u64,
     pub most: usize,
     pub kept: usize,
     pub monitor: Option<String>,
+    pub quiet_in_fullscreen: bool,
+    pub quiet_while_sharing: bool,
+    pub remember: bool,
+    pub apps: BTreeMap<String, Showing>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Showing {
+    #[default]
+    Show,
+    Always,
+    List,
+    Nothing,
+}
+
+impl Showing {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Show => "show",
+            Self::Always => "always",
+            Self::List => "list",
+            Self::Nothing => "nothing",
+        }
+    }
+}
+
+impl Notifications {
+    pub fn of<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> Showing {
+        names
+            .into_iter()
+            .find_map(|name| {
+                let same = |known: &&String| known.eq_ignore_ascii_case(name);
+                let known = self.apps.keys().find(same)?;
+                self.apps.get(known).copied()
+            })
+            .unwrap_or_default()
+    }
 }
 
 impl Default for Notifications {
@@ -228,6 +398,10 @@ impl Default for Notifications {
             most: 4,
             kept: 100,
             monitor: None,
+            quiet_in_fullscreen: true,
+            quiet_while_sharing: true,
+            remember: true,
+            apps: BTreeMap::new(),
         }
     }
 }
@@ -257,6 +431,7 @@ impl Default for Polkit {
 }
 
 pub const LONGEST: u32 = 120;
+pub const LATEST: u32 = 600;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
@@ -274,11 +449,142 @@ impl Default for Lock {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Screens {
     pub dim_minutes: u32,
     pub off_minutes: u32,
+    pub programs_keep_awake: bool,
+    pub controllers_keep_awake: bool,
+}
+
+impl Default for Screens {
+    fn default() -> Self {
+        Self {
+            dim_minutes: 0,
+            off_minutes: 0,
+            programs_keep_awake: true,
+            controllers_keep_awake: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Sleep {
+    pub minutes: u32,
+    pub only_on_battery: bool,
+}
+
+pub const COLDEST: u32 = 6500;
+pub const WARMEST: u32 = 1500;
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Night {
+    pub enabled: bool,
+    pub temperature: u32,
+    pub from: String,
+    pub to: String,
+}
+
+impl Default for Night {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            temperature: 4000,
+            from: "20:00".into(),
+            to: "07:00".into(),
+        }
+    }
+}
+
+pub fn minute_of_day(text: &str) -> Option<u32> {
+    let (hours, minutes) = text.trim().split_once(':')?;
+    let is_short = |part: &str| (1..=2).contains(&part.len());
+    if !is_short(hours) || minutes.len() != 2 {
+        return None;
+    }
+    let (hours, minutes): (u32, u32) = (hours.parse().ok()?, minutes.parse().ok()?);
+    (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
+}
+
+impl Night {
+    pub fn is_due(&self, minute: u32) -> bool {
+        let (Some(from), Some(to)) = (minute_of_day(&self.from), minute_of_day(&self.to)) else {
+            return false;
+        };
+        self.enabled
+            && if from <= to {
+                (from..to).contains(&minute)
+            } else {
+                minute >= from || minute < to
+            }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Brightness {
+    pub monitors: bool,
+}
+
+impl Default for Brightness {
+    fn default() -> Self {
+        Self { monitors: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Batteries {
+    pub low: u32,
+    pub critical: u32,
+}
+
+impl Default for Batteries {
+    fn default() -> Self {
+        Self {
+            low: 15,
+            critical: 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Calendars {
+    pub sources: Vec<String>,
+    pub remind_minutes: u32,
+}
+
+impl Default for Calendars {
+    fn default() -> Self {
+        Self {
+            sources: Vec::new(),
+            remind_minutes: 10,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Captures {
+    pub pictures: String,
+    pub videos: String,
+    pub frames: u32,
+    pub sound: bool,
+}
+
+impl Default for Captures {
+    fn default() -> Self {
+        Self {
+            pictures: "~/Pictures/Screenshots".into(),
+            videos: "~/Videos/Recordings".into(),
+            frames: 60,
+            sound: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -408,8 +714,9 @@ pub fn file() -> PathBuf {
 
 impl Config {
     pub fn read(text: &str) -> Result<Self, String> {
-        let config: Self =
+        let mut config: Self =
             toml::from_str(text).map_err(|error| error.to_string().trim().to_owned())?;
+        config.bar.give_way(&given(text));
         config.check()?;
         Ok(config)
     }
@@ -429,6 +736,9 @@ impl Config {
         if self.workspaces.per_screen > 20 {
             return Err("per-screen is larger than 20".into());
         }
+        if !(36..=120).contains(&self.bar.width) {
+            return Err("the width of the bar is not between 36 and 120".into());
+        }
         let times = [
             self.lock.minutes,
             self.screens.dim_minutes,
@@ -438,6 +748,25 @@ impl Config {
             return Err(format!(
                 "the minutes of lock or screens are more than {LONGEST}"
             ));
+        }
+        if self.sleep.minutes > LATEST {
+            return Err(format!("the minutes of sleep are more than {LATEST}"));
+        }
+        if !(WARMEST..=COLDEST).contains(&self.night.temperature) {
+            return Err(format!(
+                "the temperature of night is not between {WARMEST} and {COLDEST}"
+            ));
+        }
+        for time in [&self.night.from, &self.night.to] {
+            if minute_of_day(time).is_none() {
+                return Err(format!("{time} is not a time such as 20:00"));
+            }
+        }
+        if self.batteries.low > 50 || self.batteries.critical > self.batteries.low {
+            return Err("low of batteries is over 50 or below critical".into());
+        }
+        if !(1..=120).contains(&self.captures.frames) {
+            return Err("frames of captures is not between 1 and 120".into());
         }
         Ok(())
     }
@@ -458,6 +787,19 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_of_an_own_list_leaves_the_usual_ones() {
+        let config = Config::read("[bar]\nright = [\"media\", \"clock\", \"apps\"]\n").unwrap();
+        assert_eq!(config.bar.left, ["launcher", "workspaces", "title"]);
+        assert_eq!(config.bar.centre, ["activity"]);
+        assert_eq!(config.bar.right, ["media", "clock", "apps"]);
+        let own = "[bar]\nleft = [\"clock\"]\ncentre = [\"clock\"]\n";
+        let config = Config::read(own).unwrap();
+        assert_eq!(config.bar.left, config.bar.centre);
+        assert_eq!(config.bar.right, Bar::default().right);
+        assert_eq!(Config::read("").unwrap(), Config::default());
+    }
 
     #[test]
     fn the_defaults_are_valid() {
@@ -482,6 +824,34 @@ mod tests {
     }
 
     #[test]
+    fn the_night_can_go_over_midnight() {
+        let night = |from: &str, to: &str| Night {
+            enabled: true,
+            from: from.into(),
+            to: to.into(),
+            ..Night::default()
+        };
+        let long = night("20:00", "7:00");
+        assert!(long.is_due(20 * 60) && long.is_due(0) && long.is_due(7 * 60 - 1));
+        assert!(!long.is_due(7 * 60) && !long.is_due(12 * 60));
+        let short = night("01:00", "02:30");
+        assert!(short.is_due(90) && !short.is_due(150) && !short.is_due(23 * 60));
+        assert!(!Night::default().is_due(0));
+        for wrong in ["", "7", "7:5", "24:00", "12:60", "a:00"] {
+            assert_eq!(minute_of_day(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn an_app_has_its_own_rule_for_notifications() {
+        let text = "[notifications.apps]\ndiscord = \"list\"\n\"org.x.Mail\" = \"always\"\n";
+        let config = Config::read(text).unwrap().notifications;
+        assert_eq!(config.of(["", "Discord"]), Showing::List);
+        assert_eq!(config.of(["org.x.Mail", "Discord"]), Showing::Always);
+        assert_eq!(config.of(["firefox"]), Showing::Show);
+    }
+
+    #[test]
     fn mistakes_are_told() {
         for wrong in [
             "[bar]\nright = [\"nothing\"]",
@@ -489,6 +859,13 @@ mod tests {
             "[bar]\nheight = 4",
             "[bar]\ncolour = 4",
             "[workspaces]\nper-screen = 90",
+            "[bar]\nplace = \"middle\"",
+            "[bar]\nplace = \"left\"\nwidth = 4",
+            "[night]\nfrom = \"25:00\"",
+            "[night]\ntemperature = 100",
+            "[batteries]\nlow = 5\ncritical = 9",
+            "[captures]\nframes = 0",
+            "[sleep]\nminutes = 9000",
         ] {
             assert!(Config::read(wrong).is_err(), "{wrong}");
         }

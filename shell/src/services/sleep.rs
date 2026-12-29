@@ -7,6 +7,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::{sleep, timeout};
 use zbus::message::Type;
 use zbus::{Connection, MatchRule, MessageStream, OwnedFd, OwnedObjectPath, Proxy};
+use zestshell_common::lang;
 
 const NAME: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
@@ -126,7 +127,7 @@ pub async fn run(tell: Tell, bus: Connection, mut wishes: UnboundedReceiver<bool
                         drop(held.take());
                     } else {
                         if !std::mem::replace(&mut was_locked, true) {
-                            tell.tell(Event::Problem(MISSED.into()));
+                            tell.tell(Event::Problem(lang::tr(MISSED).into()));
                         }
                         held = hold(&login, is_wanted).await?;
                     }

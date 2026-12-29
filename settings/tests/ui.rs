@@ -365,12 +365,14 @@ fn changes_are_saved_and_a_failure_keeps_them() {
     assert_eq!(changes(&app), json!({"text": "#ffffff"}));
     assert!(shows(&app, "the password was not right"));
     picture(&app, "failed");
+    click(&mut app, "Close");
+    assert!(!shows(&app, "the password was not right"));
     click(&mut app, "Apply");
     send(&mut app, Message::Applied(1, Ok(())));
     assert_eq!(changes(&app), json!({}));
     assert_eq!(app.section().unwrap().notice, Some(Notice::Saved));
     assert!(shows(&app, "Saved"));
-    click(&mut app, "Close");
+    send(&mut app, Message::Fade(1));
     assert!(!shows(&app, "Saved"));
 }
 

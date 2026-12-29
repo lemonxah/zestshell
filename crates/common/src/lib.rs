@@ -3,6 +3,7 @@ pub mod disks;
 pub mod files;
 pub mod fonts;
 pub mod hyprland;
+pub mod lang;
 pub mod memory;
 pub mod process;
 pub mod shell;

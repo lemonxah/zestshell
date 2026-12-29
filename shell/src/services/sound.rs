@@ -32,7 +32,7 @@ pub struct Device {
     pub is_headset: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Stream {
     pub index: u32,
     pub app: String,

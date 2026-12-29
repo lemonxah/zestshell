@@ -11,12 +11,15 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
-rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
+accesskit = "0.25.2"
+accesskit_unix = "0.24.2"
+libc = "0.2.180"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+rustix = { version = "1.1.7", features = ["event", "fs", "pipe", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
-tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 toml.workspace = true
 toml_edit.workspace = true
 futures-util = { version = "0.3.32", default-features = false }
@@ -28,6 +31,8 @@ zestshell-ui = { path = "../crates/ui" }
 pulseaudio = "0.3.2"
 zestwall-engine = { path = "../crates/wallpaper-engine" }
 zeroize = "1.9.2"
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tz-fat", "tzdb-zoneinfo", "perf-inline"] }
 
 [dev-dependencies]
+accesskit_consumer = "0.39.3"
 tempfile.workspace = true

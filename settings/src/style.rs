@@ -1,9 +1,11 @@
 use crate::palette::Palette;
 use iced::border::{self, Border};
+use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{button, checkbox, container, scrollable, slider, text_input, toggler};
-use iced::{Background, Color, Theme};
+use iced::{Background, Color, Shadow, Theme, Vector};
 
 pub const RADIUS: f32 = 8.0;
+const SCROLL: f32 = 6.0;
 
 pub fn fade(colour: Color, alpha: f32) -> Color {
     Color {
@@ -30,6 +32,13 @@ fn edge(colour: Color, width: f32) -> Border {
     }
 }
 
+pub fn ring(palette: &Palette) -> Border {
+    Border {
+        radius: border::radius(RADIUS + 3.0),
+        ..edge(palette.text, 2.0)
+    }
+}
+
 pub fn plain(colour: Color, text: Color) -> container::Style {
     container::Style {
         text_color: Some(text),
@@ -42,6 +51,58 @@ pub fn card(palette: &Palette) -> container::Style {
     container::Style {
         border: edge(fade(palette.border, 0.6), 1.0),
         ..plain(palette.surface, palette.text)
+    }
+}
+
+pub fn hairline(palette: &Palette) -> container::Style {
+    plain(fade(palette.border, 0.45), palette.text)
+}
+
+pub fn desk(palette: &Palette) -> container::Style {
+    container::Style {
+        border: border::rounded(RADIUS),
+        ..plain(palette.background, palette.text)
+    }
+}
+
+pub fn dot(palette: &Palette, is_shown: bool) -> container::Style {
+    let colour = if is_shown {
+        palette.accent
+    } else {
+        Color::TRANSPARENT
+    };
+    container::Style {
+        border: border::rounded(RADIUS),
+        ..plain(colour, palette.text)
+    }
+}
+
+pub fn tile(palette: &Palette) -> container::Style {
+    container::Style {
+        border: border::rounded(RADIUS + 2.0),
+        ..plain(fade(palette.accent, 0.16), palette.text)
+    }
+}
+
+pub fn lit(palette: &Palette, is_lit: bool) -> container::Style {
+    let part = if is_lit { 1.0 } else { 0.0 };
+    container::Style {
+        border: Border {
+            radius: border::radius(RADIUS - 2.0),
+            ..edge(fade(palette.accent, 0.7 * part), 1.0)
+        },
+        ..plain(fade(palette.accent, 0.16 * part), palette.text)
+    }
+}
+
+pub fn toast(palette: &Palette, colour: Color) -> container::Style {
+    container::Style {
+        shadow: Shadow {
+            color: Color::BLACK.scale_alpha(0.35),
+            offset: Vector::new(0.0, 4.0),
+            blur_radius: 16.0,
+        },
+        ..banner(palette, colour)
     }
 }
 
@@ -249,6 +310,11 @@ pub fn rail(palette: Palette) -> impl Fn(&Theme, slider::Status) -> slider::Styl
     }
 }
 
+pub fn slim() -> Direction {
+    let bar = Scrollbar::new().width(SCROLL).scroller_width(SCROLL);
+    Direction::Vertical(bar.margin(3))
+}
+
 pub fn scroll(palette: Palette) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style {
     move |theme, status| {
         let mut style = scrollable::default(theme, status);
@@ -258,6 +324,7 @@ pub fn scroll(palette: Palette) -> impl Fn(&Theme, scrollable::Status) -> scroll
         };
         style.vertical_rail.background = None::<Background>;
         style.vertical_rail.scroller.background = colour.into();
+        style.vertical_rail.scroller.border = border::rounded(SCROLL / 2.0);
         style
     }
 }

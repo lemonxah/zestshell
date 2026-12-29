@@ -3,7 +3,8 @@ use crate::message::Message;
 use crate::services::Order;
 use crate::services::tray::{Check, Entry, Order as Tray};
 use crate::state::State;
-use zestshell_ui::{Icon, Length, column, icon, picture, row, scroll, space, text};
+use zestshell_common::tr;
+use zestshell_ui::{Icon, Length, Role, column, icon, picture, row, scroll, space, text};
 
 const WIDTH: f32 = 260.0;
 const ROW: f32 = 32.0;
@@ -21,7 +22,7 @@ fn at<'a>(entries: &'a [Entry], path: &[usize]) -> &'a [Entry] {
 pub fn menu(state: &State) -> View {
     let look = &state.look;
     let Some(menu) = &state.menu else {
-        return sheet(look, row([quiet("Loading", look)]).pad(10.0, 14.0)).radius(14.0);
+        return sheet(look, row([quiet(tr!("Loading"), look)]).pad(10.0, 14.0)).radius(14.0);
     };
     let path = &state.menu_path;
     let mut rows = Vec::new();
@@ -37,10 +38,11 @@ pub fn menu(state: &State) -> View {
         rows.push(
             line(vec![
                 icon(Icon::ChevronLeft, 14.0, look.muted),
-                text("Back", BODY, look.muted).wide(),
+                text(tr!("Back"), BODY, look.muted).wide(),
             ])
             .hover(look.raised)
-            .on(Message::SubMenu(before.to_vec())),
+            .on(Message::SubMenu(before.to_vec()))
+            .role(Role::MenuItem),
         );
     }
     for (place, entry) in at(&menu.entries, path).iter().enumerate() {
@@ -82,6 +84,11 @@ pub fn menu(state: &State) -> View {
             parts.push(icon(Icon::ChevronRight, 14.0, look.muted));
         }
         let item = line(parts);
+        let item = match check {
+            Some(Check::Box(is_on)) => item.role(Role::MenuItemCheckBox).toggled(*is_on),
+            Some(Check::Radio(is_on)) => item.role(Role::MenuItemRadio).toggled(*is_on),
+            None => item.role(Role::MenuItem),
+        };
         rows.push(if !is_enabled {
             item
         } else if children.is_empty() {
@@ -93,9 +100,12 @@ pub fn menu(state: &State) -> View {
         } else {
             let mut deeper = path.clone();
             deeper.push(place);
-            item.hover(look.raised).on(Message::SubMenu(deeper))
+            item.hover(look.raised)
+                .on(Message::SubMenu(deeper))
+                .about(tr!("Opens a menu"))
         });
     }
-    let inside = scroll("menu", column(rows).gap(1.0)).width(Length::Px(WIDTH));
+    let rows = column(rows).gap(1.0).role(Role::Menu).name(tr!("Menu"));
+    let inside = scroll("menu", rows).width(Length::Px(WIDTH));
     sheet(look, column([inside]).pad(7.0, 7.0)).radius(14.0)
 }

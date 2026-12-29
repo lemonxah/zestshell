@@ -3,11 +3,15 @@ use std::io::Write;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
+use zestshell_common::lang;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialog {
     Confirm,
     Login,
+    Pairing,
+    Secrets,
+    Join,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +32,22 @@ impl Default for Confirmation {
             no: "No".into(),
             seconds: 0,
         }
+    }
+}
+
+impl Confirmation {
+    pub fn translated(mut self) -> Self {
+        for text in [
+            &mut self.question,
+            &mut self.text,
+            &mut self.yes,
+            &mut self.no,
+        ] {
+            if let Some(known) = lang::known(text) {
+                known.clone_into(text);
+            }
+        }
+        self
     }
 }
 

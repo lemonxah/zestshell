@@ -1,9 +1,13 @@
 use super::launcher::{entry_line, position};
+use super::words::{choice, tab};
 use super::{SMALL, View, button, chip, quiet, sheet};
 use crate::message::Message;
 use crate::papers::{COLUMNS, Paper, Papers, ROWS};
 use crate::state::State;
-use zestshell_ui::{Align, Icon, Length, centred, column, icon, picture, row, space, stack, text};
+use zestshell_common::tr;
+use zestshell_ui::{
+    Align, Icon, Length, Role, centred, column, icon, picture, row, space, stack, text,
+};
 
 const CELL: (f32, f32) = (216.0, 135.0);
 const GAP: f32 = 12.0;
@@ -67,6 +71,13 @@ fn cell(state: &State, papers: &Papers, place: usize, paper: &Paper) -> View {
         .width(Length::Px(CELL.0))
         .height(Length::Px(CELL.1))
         .on(Message::Paper(place))
+        .role(Role::ListBoxOption)
+        .name(paper.name())
+        .about(if is_current { tr!("In use") } else { "" })
+        .chosen(is_chosen)
+        .focused(is_chosen)
+        .passed()
+        .key(format!("paper {place}"))
 }
 
 pub fn papers(state: &State) -> View {
@@ -75,20 +86,18 @@ pub fn papers(state: &State) -> View {
         return space();
     };
     let top = row([
-        entry_line(state, &papers.query, "Search wallpapers", WIDTH - 48.0),
+        entry_line(state, &papers.query, tr!("Search wallpapers"), WIDTH - 48.0),
         button(Icon::Shuffle, look.text, look)
             .height(Length::Px(48.0))
             .width(Length::Px(40.0))
-            .on(Message::RandomPaper),
+            .on(Message::RandomPaper)
+            .name(tr!("Random wallpaper")),
     ])
     .gap(8.0);
     let groups = papers.groups.iter().enumerate().map(|(at, group)| {
-        chip(
-            &format!("{}  {}", group.title, group.count),
-            at == papers.group,
-            look,
-        )
-        .on(Message::PaperGroup(at))
+        let words = format!("{}  {}", group.title, group.count);
+        let is_on = at == papers.group;
+        tab(chip(&words, is_on, look), is_on).on(Message::PaperGroup(at))
     });
     let mut lines: Vec<Vec<View>> = vec![Vec::new()];
     let mut used = 0.0;
@@ -104,34 +113,32 @@ pub fn papers(state: &State) -> View {
         }
     }
     let groups = column(lines.into_iter().map(|line| row(line).gap(6.0))).gap(6.0);
-    let mut monitors = vec![quiet("Show on", look)];
-    monitors
-        .push(chip("All monitors", papers.monitor.is_none(), look).on(Message::PaperMonitor(None)));
+    let mut monitors = vec![quiet(tr!("Show on"), look)];
+    let is_on = papers.monitor.is_none();
+    let all = chip(tr!("All monitors"), is_on, look).on(Message::PaperMonitor(None));
+    monitors.push(choice(all, is_on));
     for monitor in &state.desktop.monitors {
         let is_on = papers.monitor.as_ref() == Some(&monitor.name);
-        monitors.push(
-            chip(&monitor.name, is_on, look).on(Message::PaperMonitor(Some(monitor.name.clone()))),
-        );
+        let message = Message::PaperMonitor(Some(monitor.name.clone()));
+        monitors.push(choice(chip(&monitor.name, is_on, look), is_on).on(message));
     }
     monitors.push(space().wide());
-    monitors.push(quiet(
-        if papers.waits > 0 {
-            "Making thumbnails".into()
-        } else {
-            papers.len().to_string()
-        },
-        look,
-    ));
+    monitors.push(if papers.waits > 0 {
+        quiet(tr!("Making thumbnails"), look)
+    } else {
+        let count = papers.len();
+        quiet(count.to_string(), look).name(tr!("{} pictures", count))
+    });
     let shown: Vec<usize> = papers.shown().collect();
     let height = CELL.1 * ROWS as f32 + GAP * (ROWS as f32 - 1.0);
     let grid = if shown.is_empty() {
         let words = if papers.papers.is_empty() {
-            format!(
+            tr!(
                 "There are no pictures in {}",
                 state.config.wallpapers.folders.join(", ")
             )
         } else {
-            "Nothing was found".into()
+            tr!("Nothing was found").into()
         };
         centred(quiet(words, look))
             .width(Length::Px(WIDTH))
@@ -147,6 +154,8 @@ pub fn papers(state: &State) -> View {
             .gap(GAP)
             .width(Length::Px(WIDTH))
             .height(Length::Px(height))
+            .role(Role::ListBox)
+            .name(tr!("Wallpapers"))
     };
     let inside = column([
         top,

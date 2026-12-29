@@ -115,7 +115,7 @@ pub fn page() -> Option<Page> {
                     .unit("%"),
                 ],
             )
-            .note("One font for all programs is set in Shell, on the page Fonts."),
+            .note("One font for all programs is set in Shell, on the page General."),
         ],
     ))
 }

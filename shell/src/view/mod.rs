@@ -1,30 +1,42 @@
 mod bar;
 mod calendar;
+pub mod capture;
 mod control;
 mod dialog;
 mod launcher;
+mod links;
 mod media;
 mod menu;
 mod notes;
 mod papers;
 mod power;
 mod system;
+mod words;
 
+#[cfg(test)]
+pub mod names;
+
+pub use links::TALLEST;
 pub use power::SESSIONS;
+pub use words::window;
 
 use crate::dialog::Dialog;
 use crate::launcher::Sign;
 use crate::look::Look;
 use crate::message::{Message, Panel};
+use crate::services::power::Kind;
 use crate::services::sound::Device;
 use crate::state::State;
+use zestshell_common::tr;
 use zestshell_ui::{
-    Align, Colour, Icon, Length, Node, Picture, centred, column, icon, picture, row, space, text,
+    Align, Colour, Icon, Length, Live, Node, Picture, Role, centred, column, icon, picture, row,
+    space, text,
 };
 
 pub type View = Node<Message>;
 
 pub const LARGE_ICON: f32 = 34.0;
+pub const WIDE_ICON: f32 = 62.0;
 pub const SMALL_ICON: f32 = 18.0;
 pub const BODY: f32 = 13.0;
 pub const SMALL: f32 = 11.5;
@@ -68,7 +80,7 @@ pub fn build(state: &State, place: &Place) -> View {
         Place::Bar(monitor) => bar::bar(state, monitor),
         Place::Catcher(_) => space(),
         Place::Shade(_) => space().fill(SHADE),
-        Place::Popup(panel, ..) => popup(state, *panel),
+        Place::Popup(panel, monitor, ..) => popup(state, *panel, monitor),
         Place::Dialog(wanted, _) => dialog::dialog(state, *wanted),
         Place::Toasts(_) => notes::toasts(state),
         Place::Osd(_) => osd(state),
@@ -76,12 +88,12 @@ pub fn build(state: &State, place: &Place) -> View {
     }
 }
 
-fn popup(state: &State, panel: Panel) -> View {
+fn popup(state: &State, panel: Panel, monitor: &str) -> View {
     let look = &state.look;
     match panel {
         Panel::Launcher => launcher::launcher(state),
         Panel::Papers => papers::papers(state),
-        Panel::Control => card(look, 380.0, control::control(state)),
+        Panel::Control => card(look, 380.0, control::control(state, monitor)),
         Panel::Calendar => card(look, 316.0, calendar::calendar(state)),
         Panel::Notes => card(look, 400.0, notes::center(state)),
         Panel::System => card(look, 320.0, system::system(state)),
@@ -132,10 +144,13 @@ fn dim_chip(label: &str, look: &Look) -> View {
         .pad(5.0, 11.0)
         .radius(12.0)
         .fill(look.well())
+        .role(Role::Button)
 }
 
 fn heading(title: &str, look: &Look) -> View {
-    text(title, TITLE, look.text).weight(700)
+    text(title, TITLE, look.text)
+        .weight(700)
+        .role(Role::Heading)
 }
 
 fn quiet(words: impl Into<String>, look: &Look) -> View {
@@ -174,6 +189,18 @@ fn sign(state: &State, sign: &Sign, size: f32) -> Option<View> {
         Sign::None => None,
         Sign::Named(name) => Some(image(named(state, name, size), size, look)),
         Sign::Window(class) => Some(image(of_window(state, class, size), size, look)),
+        Sign::Emoji(emoji) => Some(text(emoji, size * 0.7, look.text)),
+        Sign::Copy(id) => {
+            let known = state.launcher.as_ref()?.pictures.get(id).cloned();
+            Some(match known {
+                Some(known) => picture(known, WIDE_ICON, size + 6.0).radius(7.0),
+                None => centred(icon(Icon::Image, size * 0.6, look.accent))
+                    .width(Length::Px(WIDE_ICON))
+                    .height(Length::Px(size + 6.0))
+                    .radius(7.0)
+                    .fill(look.well()),
+            })
+        }
         Sign::Drawn(drawn) => Some(
             centred(icon(*drawn, size * 0.6, look.accent))
                 .width(Length::Px(size))
@@ -181,6 +208,17 @@ fn sign(state: &State, sign: &Sign, size: f32) -> Option<View> {
                 .radius(size * 0.3)
                 .fill(look.well()),
         ),
+    }
+}
+
+pub fn device_icon(kind: Kind) -> Icon {
+    match kind {
+        Kind::Mouse => Icon::Mouse,
+        Kind::Keyboard => Icon::Keyboard,
+        Kind::Headset => Icon::Headphones,
+        Kind::Controller => Icon::Gamepad2,
+        Kind::Phone => Icon::Smartphone,
+        Kind::Other => Icon::BatteryMedium,
     }
 }
 
@@ -219,7 +257,7 @@ fn osd(state: &State) -> View {
             parts.push(
                 text(&osd.title, BODY, look.text)
                     .weight(600)
-                    .room_for(["100%", "Muted"])
+                    .room_for(["100%", tr!("Muted")])
                     .at_most(420.0)
                     .align(Align::End),
             );
@@ -238,7 +276,11 @@ fn osd(state: &State) -> View {
     } else {
         inside
     };
-    sheet(look, inside).radius(22.0)
+    sheet(look, inside)
+        .radius(22.0)
+        .role(Role::Status)
+        .live(Live::Polite)
+        .name(words::osd_words(osd))
 }
 
 fn tip(state: &State) -> View {

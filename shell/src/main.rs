@@ -1,10 +1,15 @@
 mod calc;
+mod capture;
 mod config;
 mod control;
 mod desktop;
 mod dialog;
+mod events;
+mod gamma;
 mod icons;
+mod keys;
 mod launcher;
+mod links;
 mod look;
 mod message;
 mod notes;
@@ -15,6 +20,7 @@ mod services;
 mod spaces;
 mod state;
 mod system;
+mod timers;
 mod view;
 mod walls;
 mod windows;
@@ -30,28 +36,39 @@ const HELP: &str = "\
 Usage: zestshell [command]
        zsctl <command>
 
-zestshell without a command starts the shell: bar, launcher, notifications and control
-centre. zsctl takes the same commands.
+zestshell without a command starts the shell: bar, launcher, notifications and quick
+settings. zsctl takes the same commands.
 
 Start and stop, for both programs or only one of them:
   start|stop|restart [shell|wallpaper]
   status                                  Show what is running
 
 Commands for the shell that is running:
-  launcher [apps|windows|run|clipboard]   Open or close the launcher
+  launcher [apps|windows|files|clipboard|emoji|run]
+                                          Open or close the launcher
   wallpapers                              Open or close the wallpaper picker
   control | calendar | notifications | system | power
                                           Open or close this popup
   lock                                    Lock the screen
   close                                   Close the open popup
+  bar                                     Give the keyboard to the bar until Escape
   workspace <place>|next|previous         Go to a workspace of the focused monitor
   move-to-workspace <place>|next|previous Move the focused window there
+  media play-pause|play|pause|stop|next|previous
+                                          Control the player that is shown on the bar
   volume up|down|mute
   microphone up|down|mute
   caps-lock                               Show the state of caps lock
   focus-mode                              Focus by click or by pointer
   quiet                                   Do not disturb on or off
+  night                                   Night light on or off
+  brightness up|down                      Of the focused monitor
+  timer <time> [title]                    Start a timer: 10m, 1h30, 90s or 14:30
+  timer stop                              Stop the timer that ends first
   keep-awake                              Keep the screen on or not
+  screenshot [region|monitor|window]      Take a picture of the screen. region, which is the
+                                          default, lets you choose a part and draw on it.
+                                          monitor and window copy and save at once
   quit
 
 Commands that work on their own:
@@ -64,6 +81,12 @@ Commands that work on their own:
   confirm [options] <question>            Ask in the middle of the screen. Prints yes or no and
                                           ends with 0 for yes:
                                           --text --yes --no --seconds
+  record start [region|monitor|window] [--sound]
+                                          Record the screen into a file. --sound adds the
+                                          sound of the default output
+  record stop                             End the recording and its file
+  record toggle [region|monitor|window] [--sound]
+                                          Stop a recording, or start one
   thumbnails                              Make the pictures for the wallpaper picker
   check                                   Check the configuration file
 ";
@@ -143,6 +166,7 @@ fn run() -> Result<(), String> {
             say(&format!("{} is valid\n", file.display()))
         }
         ["dmenu", ..] => choose(&words[1..]),
+        ["record", rest @ ..] => capture::record::run(rest),
         ["confirm", ..] => confirm(&words[1..]),
         ["caps-lock"] => caps_lock(),
         [order, names @ ..] if control::Order::named(order).is_some() => {

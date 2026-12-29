@@ -1,3 +1,4 @@
+use crate::translate;
 use futures_util::{Stream, StreamExt, future, stream};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -44,6 +45,7 @@ pub async fn list(bus: &Connection, folders: &[PathBuf]) -> Result<Listed, Strin
     let (places, mistakes) = find(folders, |name| {
         names.contains(name) && !(is_in_system && name == WINDOW_MANAGER)
     });
+    let places = places.into_iter().map(translate::place).collect();
     Ok(Listed { places, mistakes })
 }
 
@@ -91,6 +93,7 @@ pub async fn describe_place(bus: &Connection, place: &Registration) -> Result<De
         }
     }
     whole.problem = (!problems.is_empty()).then(|| problems.join("\n"));
+    translate::description(&mut whole);
     Ok(whole)
 }
 

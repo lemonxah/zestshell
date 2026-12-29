@@ -6,7 +6,7 @@ Version:        0.1.5
 Release:        1%{?dist}
 Summary:        Bar, launcher, notifications, wallpaper and settings for Hyprland
 
-License:        MIT AND ISC
+License:        MIT AND ISC AND Unicode-3.0
 URL:            https://github.com/lemonxah/zestshell
 Source0:        %{name}-%{version}.tar.gz
 
@@ -59,9 +59,10 @@ cargo build --workspace --release --locked
 %install
 pkg/stage.sh %{buildroot}%{_prefix} %{cargo_target}/release
 install -Dm644 crates/ui/icons/LICENSE LICENSE.lucide
+install -Dm644 shell/data/LICENSE LICENSE.unicode
 
 %files
-%license LICENSE LICENSE.lucide
+%license LICENSE LICENSE.lucide LICENSE.unicode
 %{_docdir}/zestshell
 %{_bindir}/zestshell
 %{_bindir}/zestshell-settings

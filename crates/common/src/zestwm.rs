@@ -8,6 +8,7 @@ use std::time::Duration;
 const PATIENCE: Duration = Duration::from_secs(2);
 const FULLSCREEN: i32 = 2;
 const FOCUS_FOLLOWS_MOUSE: &str = "windows.focus-follows-mouse";
+const OWN: [&str; 3] = ["zestshell", "wayvr", "wlx-overlay"];
 pub const TIME_TO_FADE: Duration = Duration::from_millis(200);
 
 fn connect(runtime: &Path, display: &str) -> io::Result<UnixStream> {
@@ -86,6 +87,7 @@ fn window(window: &Value, monitors: &Value) -> Value {
         "fullscreen": if is_full { FULLSCREEN } else { 0 },
         "xwayland": window["x11"],
         "focusHistoryID": number("recent"),
+        "aside": window["aside"] == true,
     })
 }
 
@@ -169,11 +171,27 @@ pub fn read(what: &str) -> io::Result<Value> {
             Ok(focused.map_or_else(|| json!({}), |one| window(one, &monitors)))
         }
         "locked" => asked(&["locked"]),
+        "captures" => {
+            let captures = asked(&["captures"])?;
+            let names = all(&captures).filter_map(|capture| capture["pid"].as_u64());
+            let names: Vec<String> = names.map(program).collect();
+            Ok(json!(
+                all(&captures).count() - names.iter().filter(|name| is_own(name)).count()
+            ))
+        }
         "getoption input:follow_mouse" => {
             Ok(follow_mouse(&asked(&["getoption", FOCUS_FOLLOWS_MOUSE])?))
         }
         _ => Err(unknown(what)),
     }
+}
+
+fn program(pid: u64) -> String {
+    std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default()
+}
+
+fn is_own(name: &str) -> bool {
+    OWN.iter().any(|own| name.contains(own))
 }
 
 fn unknown(what: &str) -> io::Error {
@@ -252,6 +270,7 @@ pub fn heard(line: &str) -> Vec<(String, String)> {
             }
             events
         }
+        Some("capture-started" | "capture-stopped") => vec![one("captures", "")],
         Some("reloaded") => vec![one("configreloaded", "")],
         _ => Vec::new(),
     }
@@ -329,6 +348,19 @@ mod tests {
     }
 
     #[test]
+    fn the_own_recorder_and_the_vr_overlay_do_not_share_the_screen() {
+        for (name, is_known) in [
+            ("zestshell\n", true),
+            (".wayvr-wrapped\n", true),
+            ("wlx-overlay-s\n", true),
+            ("firefox\n", false),
+            ("", false),
+        ] {
+            assert_eq!(is_own(name), is_known, "{name}");
+        }
+    }
+
+    #[test]
     fn commands_for_hyprland_are_translated() {
         let said = |what: &str| words(what).map(|words| words.join(" "));
         assert_eq!(said("workspace 3").as_deref(), Some("workspace 3"));
@@ -363,6 +395,10 @@ mod tests {
         assert_eq!(
             names(json!({"event": "opened", "window": window})),
             ["openwindow"]
+        );
+        assert_eq!(
+            names(json!({"event": "capture-started", "capture": {"id": 1}})),
+            ["captures"]
         );
         assert!(names(json!({"ok": null})).is_empty());
         assert!(heard("nothing").is_empty());

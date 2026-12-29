@@ -69,6 +69,33 @@ pub enum Fill {
     Down(Colour, Colour),
 }
 
+impl Fill {
+    pub fn fade(self, by: f32) -> Self {
+        match self {
+            Self::Plain(one) => Self::Plain(one.fade(by)),
+            Self::Across(one, two) => Self::Across(one.fade(by), two.fade(by)),
+            Self::Down(one, two) => Self::Down(one.fade(by), two.fade(by)),
+        }
+    }
+
+    fn ends(self) -> (Colour, Colour) {
+        match self {
+            Self::Plain(one) => (one, one),
+            Self::Across(one, two) | Self::Down(one, two) => (one, two),
+        }
+    }
+
+    pub fn mix(self, other: Self, part: f32) -> Self {
+        let (from, to) = (self.ends(), other.ends());
+        let (one, two) = (from.0.mix(to.0, part), from.1.mix(to.1, part));
+        match (self, other) {
+            (Self::Plain(_), Self::Plain(_)) => Self::Plain(one),
+            (Self::Down(..), _) | (Self::Plain(_), Self::Down(..)) => Self::Down(one, two),
+            _ => Self::Across(one, two),
+        }
+    }
+}
+
 impl From<Colour> for Fill {
     fn from(colour: Colour) -> Self {
         Self::Plain(colour)

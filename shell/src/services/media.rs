@@ -32,6 +32,9 @@ pub struct Player {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
     PlayPause,
+    Play,
+    Pause,
+    Stop,
     Next,
     Previous,
 }
@@ -180,6 +183,9 @@ async fn serve(
                 let Some((name, order)) = order else { return Ok(()) };
                 let method = match order {
                     Order::PlayPause => "PlayPause",
+                    Order::Play => "Play",
+                    Order::Pause => "Pause",
+                    Order::Stop => "Stop",
                     Order::Next => "Next",
                     Order::Previous => "Previous",
                 };

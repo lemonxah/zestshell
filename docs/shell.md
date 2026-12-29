@@ -1,6 +1,6 @@
 # zestshell
 
-`zestshell` without a command starts the bar, the launcher, the notifications and the control centre. It needs Hyprland. `zestshell --help` lists all commands.
+`zestshell` without a command starts the bar, the launcher, the notifications and the quick settings. It needs Hyprland or zestwm. `zestshell --help` lists all commands.
 
 The settings are in `~/.config/zestshell/shell.toml` and can be changed in the settings app. The file is read again when it changes. `zestshell check` reports mistakes in it.
 
@@ -12,7 +12,7 @@ fixed-font = "JetBrainsMono Nerd Font"
 fonts-everywhere = true
 ```
 
-These keys are at the top of the file, before the first table. In the settings app they are on the page Fonts.
+These keys are at the top of the file, before the first table. In the settings app they are on the page General.
 
 - `font` is used by the bar, the launcher, all popups and the settings app. It can be a list such as `"Adwaita Sans,Inter,sans-serif"`, where the first installed font is used
 - `fixed-font` is for terminals and code. Without it, each program keeps its own
@@ -29,22 +29,47 @@ The other programs are changed when `fonts-everywhere` is turned on, and after t
 
 Some programs have to be started again to use a new font. The login and lock screen have their own setting. Programs that are not in the table are not changed.
 
-## Bar
-
-There is one bar at the top of each monitor. `left`, `centre` and `right` name its parts.
+## Language
 
 ```toml
+language = "de"
+```
+
+The shell and the settings app have texts in English, German (`de`), Spanish (`es`) and French (`fr`). Without `language`, the language of the system is used (`LC_ALL`, `LC_MESSAGES` or `LANG`), and English when there is no translation for it. `en` is always English. The key is at the top of the file, before the first table.
+
+Another language can be added with the file `~/.local/share/zestshell/lang/<code>.po`, such as `it.po`. It has the format of gettext, with one `msgid` and `msgstr` for each text. The files in [crates/common/lang](../crates/common/lang) can be used as a start. A file for a language that is built in replaces the built-in texts. The programs read it when they start. In a `msgstr`, `{}` is replaced by the values in their order, and `{0}`, `{1}` by the value with this number.
+
+With `language`, the names of days and months are in this language. Without it, they follow `LC_TIME` of the system. Messages in the terminal, the commands, error texts of other programs and names of files are not translated.
+
+The German, Spanish and French texts were not checked by native speakers.
+
+## Bar
+
+There is one bar on each monitor. `left`, `centre` and `right` name its parts.
+
+```toml
+animations = "all"
+
 [bar]
+place = "top"
+style = "islands"
 height = 42
+width = 52
 opacity = 0.78
 text-size = 13.0
-left = ["launcher", "apps", "system", "title"]
-centre = ["workspaces"]
-right = ["media", "privacy", "focus", "theme", "profile", "sound", "connections", "battery", "tray", "clock", "notifications"]
+left = ["launcher", "apps", "workspaces", "title"]
+centre = ["media", "clock", "activity"]
+right = ["privacy", "tray", "system", "quick", "notifications"]
 monitors = []
 ```
 
-`monitors` names the monitors that have a bar, such as `["DP-3"]`. An empty list means all of them.
+- `place` is `top`, `bottom`, `left` or `right`. Popups and notifications open next to the bar. At the left and right edge, `left` is the upper group and `right` the lower one, the parts show icons without text, and `width` is used instead of `height`
+- `style` is `islands`, where parts that belong together share a surface, or `solid`, where the bar is one surface from edge to edge
+- The parts are shown in the order of the lists. The page Bar of the settings app adds, removes and moves them
+- A list that is not in the file has its usual parts, without those that are in one of your lists
+- `monitors` names the monitors that have a bar, such as `["DP-3"]`. An empty list means all of them
+- `clock` in `centre` is always in the middle of the monitor. The parts before and after it are placed next to it. Without `clock`, the whole group is in the middle
+- `animations` is `all`, `short` or `off`. It is at the top of the file, before the first table. `short` leaves out the moving bars next to the song, which are drawn 11 times a second while music plays
 
 `[bar.hidden]` names the parts that are not shown on a monitor. The settings app has them on the page Monitors.
 
@@ -56,30 +81,40 @@ DP-2 = ["apps", "tray"]
 
 | Part | Shows | Click | Right click | Middle click | Wheel |
 | --- | --- | --- | --- | --- | --- |
-| `launcher` | A button | Launcher | | | |
+| `launcher` | A button | Launcher | Commands | | |
 | `apps` | The apps of `pinned` | Start the app | | | |
-| `system` | Free disk space, memory, temperature, processor | Details | | | |
-| `title` | The window of this monitor | | | | |
 | `workspaces` | The workspaces of this monitor | Go there | | | Next or previous |
-| `privacy` | A program that records sound, or a shared screen | | | | |
+| `title` | The window of this monitor | | | | |
 | `media` | The song | Player | | Play or pause | Previous or next |
+| `clock` | The time | Calendar and timers | Other format | | |
+| `activity`, recording | The time since a recording started | Stop it | | | |
+| `activity`, timer | The next timer | Calendar and timers | | | |
+| `activity`, event | An event that starts soon | Calendar and timers | | | |
+| `privacy` | Programs that use the microphone or the camera, and a shared screen | Mute the microphone | | | |
+| `tray` | An arrow that opens the tray | Open the program | Menu | Sent to the program | Sent to the program |
+| `system` | Rings for disks, memory, temperature and processor | Details | | | |
+| `quick` | Network, Bluetooth, volume and battery | Quick settings | Settings app | Mute | Volume |
+| `notifications` | How many are kept | Notifications | Do not disturb | | |
+
+These parts can be added. Most of what they do is also in the quick settings.
+
+| Part | Shows | Click | Right click | Middle click | Wheel |
+| --- | --- | --- | --- | --- | --- |
+| `sound` | Volume | Outputs in the quick settings | Mute | Mixer | Volume |
+| `sound`, microphone | Microphone | Mute | | | Volume |
+| `connections` | Wi-Fi, VPN and Bluetooth | Their list in the quick settings | On or off | | |
+| `battery` | Charge | Batteries in the quick settings | | | |
+| `devices` | The lowest battery of the wireless devices | Batteries in the quick settings | | | |
+| `profile` | The power profile | Next profile | | | |
 | `focus` | How windows get the focus | Focus by click or by pointer | | | |
 | `theme` | Light or dark | Change it | Wallpaper picker | | |
-| `profile` | The power profile | Next profile | | | |
-| `sound` | Volume | Control centre | Mute | Mixer | Volume |
-| `sound`, microphone | Microphone | Mute | | | Volume |
-| `connections` | Network and Bluetooth | Control centre | On or off | | |
-| `battery` | Charge | Control centre | | | |
-| `tray` | An arrow that opens the tray | Open the program | Menu | Sent to the program | Sent to the program |
-| `clock` | The time | Calendar | Other format | | |
-| `notifications` | How many are kept | Notifications | Do not disturb | | |
 | `power` | A button | Power menu | | | |
 
-`battery`, `profile`, `connections` and `media` are not shown when there is nothing to show. `privacy` and the arrow of `tray` are dimmed instead. While the tray is closed, a dot on the arrow means that an icon needs attention.
+`battery`, `profile`, `connections`, `media`, `activity` and `privacy` are not shown when there is nothing to show. While the tray is closed, a dot on its arrow means that an icon needs attention.
 
 In zestwm, `focus` changes `focus-follows-mouse` in `~/.config/zestwm/config.toml`, which is also on the page Windows of the settings app. In Hyprland it changes `input:follow_mouse`, and zestshell remembers it.
 
-Numbers, the clock and the badge of `notifications` keep the same width, so a new value does not move the other parts. `media` and `tray` grow and shrink, which moves the parts to the left of them in `right`.
+Numbers, the clock and the badge of `notifications` keep the same width, so a new value does not move the other parts. `media`, `activity`, `privacy` and `tray` appear, disappear and grow, which moves the parts between them and the end of their group.
 
 ### Workspaces
 
@@ -100,7 +135,7 @@ hl.workspace_rule({ workspace = "1", monitor = "DP-3", persistent = true })
 - `per-screen` gives each monitor this many workspaces, and replaces the persistent workspace rules of Hyprland with its own. A workspace with a higher number is shown as long as it has windows or is open. With 0, the rules of Hyprland are used
 - `order` names the monitors that get the first numbers. With 3 for each monitor and the order above, DP-3 has 1 to 3, DP-2 has 4 to 6 and DP-1 has 7 to 9. Monitors that are not named come after them, in the order of the workspace rules of Hyprland and then from left to right. It has no effect when `per-screen` is 0
 - When one of the two changes, windows stay on their monitor and move to the workspace with the new number. With fewer workspaces, the windows of the removed ones move to the last workspace of the monitor
-- `labels` is `name`, `place` (1, 2, 3 on every monitor) or `dots`
+- `labels` is `name`, `place` (1, 2, 3 on every monitor), `dots` or `apps` (the icon of the last used window of the workspace)
 - `all-screens` shows the workspaces of all monitors on each bar
 
 `zestshell workspace 2` goes to the second workspace of the focused monitor, and `zestshell move-to-workspace 2` moves the focused window there.
@@ -110,20 +145,18 @@ hl.workspace_rule({ workspace = "1", monitor = "DP-3", persistent = true })
 ```toml
 [system]
 every = 3
+numbers = false
 disks = ["/", "~"]
 temperature = "/sys/class/hwmon/hwmon3/temp1_input"
 hottest = 85.0
-
-[clock]
-format = "%a %H:%M"
-other-format = "%d %b %Y"
-week-starts-on-sunday = false
 
 [apps]
 pinned = ["kitty", "firefox"]
 ```
 
 `disks` are folders. The free space is that of the disk which holds the folder, so use the folder where a disk is mounted, as `findmnt` shows it. `~` is the home folder. The settings app offers the disks that are mounted.
+
+Without `numbers`, `system` shows rings and the values are in the text under the pointer and in the popup.
 
 `temperature` is a file with thousandths of a degree. Without it, the sensor of the processor is used. `hottest` is the temperature in degrees that is shown as a warning. `pinned` takes the names of desktop files without the ending. The settings app offers the installed apps.
 
@@ -148,17 +181,62 @@ longest = "100%"
 - `icon` is the name of an icon in `crates/ui/icons`, an icon of the icon theme, or text. With `percentage`, a ring around the icon shows the value
 - `longest` is the longest text that is expected. The part keeps the width of it and is dimmed while `text` and `alt` are empty. Without `longest`, the part is hidden then
 
+## Quick settings
+
+`zestshell control` opens them, and so does the part `quick` of the bar. They have the volume of the output, the microphone and each program, the brightness, Wi-Fi, VPN, Bluetooth, batteries, the night light, keep awake, do not disturb, light and dark, the power profile, screenshots, the colour picker, the settings app and the power menu. A tile with an arrow opens a list below its row. A tile is left out when the computer does not have what it controls.
+
+## Calendar and timers
+
+```toml
+[clock]
+format = "%a %H:%M"
+other-format = "%d %b %Y"
+week-starts-on-sunday = false
+
+[calendars]
+sources = ["~/.local/share/calendars", "https://example.org/team.ics"]
+remind-minutes = 10
+```
+
+`zestshell calendar` opens the month, the events of the chosen day and the timers. The arrow keys, Page Up and Page Down change the month, and Home goes to today.
+
+- `sources` are iCalendar files (`.ics`), folders with such files, and `https://` or `webcal://` addresses. Folders are searched three levels deep, as vdirsyncer writes them. Files are read again within a minute after a change, addresses every 30 minutes. Addresses need `curl`
+- `remind-minutes` shows a notification before an event starts, and the event in the part `activity` of the bar. 0 turns it off
+- Events are shown and not changed. Repeated events, moved and cancelled dates and time zones are used. The alarms in the file are ignored. A time zone that is not known counts as the local one
+
+```
+zestshell timer 25m Tea      A timer. 90s, 25m, 1h30 and 14:30 are times
+zestshell timer stop         Stop the timer that ends first
+```
+
+When a timer ends, a critical notification is shown and a sound is played with `pw-play`. Timers continue after a restart of zestshell. They do not wake a sleeping computer.
+
 ## Launcher
 
 ```
 zestshell launcher             Apps
 zestshell launcher windows     Open windows
-zestshell launcher run         Commands
+zestshell launcher files       Files
 zestshell launcher clipboard   Clipboard history
+zestshell launcher emoji       Emoji
+zestshell launcher run         Commands
 zestshell wallpapers           Wallpaper picker
 ```
 
-The same command closes it again. Tab changes between the lists. In the list of apps, a sum such as `12*1.21` shows its result, and Enter copies it. Apps that are used often come first.
+The same command closes it again. Tab changes between the lists.
+
+- Apps: apps that are used often come first. The actions of an app, such as a private window, are found by their name. A sum such as `12*1.21` shows its result, and Enter copies it
+- Windows: a window that was put aside in zestwm is listed too. Enter brings it back to the current workspace
+- Files: without a word, the files that were used last. Enter opens a file, Ctrl+Enter its folder
+- Clipboard: pictures have a preview. Delete removes an entry
+- Emoji: found by their English names. Enter copies the emoji
+
+```toml
+[launcher]
+folders = ["~"]
+```
+
+`folders` are searched by the list of files. Hidden files and the folders `node_modules`, `target`, `__pycache__` and `venv` are left out. The search ends after 300,000 files or 16 levels. It looks at names and not at the content.
 
 The clipboard history is the one of cliphist. This has to run in the session:
 
@@ -177,9 +255,20 @@ low-seconds = 5
 most = 4
 kept = 100
 monitor = "DP-3"
+remember = true
+quiet-in-fullscreen = true
+quiet-while-sharing = true
+
+[notifications.apps]
+Slack = "list"
+"org.telegram.desktop" = "always"
 ```
 
 `zestshell` is the notification service of the session, so swaync, dunst and mako must not run. `most` is how many are on the screen at the same time and `kept` how many the list remembers. Without `monitor`, they are on the focused monitor. Critical notifications stay until they are closed. With do not disturb, only critical ones are shown and the others are kept in the list.
+
+- `remember` keeps the list after a restart, in `~/.local/state/zestshell/notifications.json`. Only the user can read the file. Their buttons do not work after a restart
+- `quiet-in-fullscreen` and `quiet-while-sharing` turn do not disturb on while an app fills the monitor of the notifications, and while the screen is shared or recorded
+- `[notifications.apps]` has a rule for each program: `show`, `always` (also with do not disturb), `list` (only in the list) or `nothing`. The name is the one that the program sends or that of its desktop file. The settings app offers the programs that have sent something
 
 ## Volume and other keys
 
@@ -191,6 +280,40 @@ hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("zestshell microphone mute"), { lock
 ```
 
 A change of the volume is shown on the screen, whichever program made it. `[osd]` `enabled = false` turns this off.
+
+```
+zestshell media play-pause|play|pause|stop|next|previous
+zestshell brightness up|down
+```
+
+`media` controls the player that is shown in the bar. `brightness` changes the focused monitor.
+
+## Night light and brightness
+
+```toml
+[night]
+enabled = true
+from = "20:00"
+to = "07:00"
+temperature = 4000
+
+[brightness]
+monitors = true
+```
+
+- `enabled` makes the colours warmer between `from` and `to`. `temperature` is between 1500 and 6500 kelvin. `zestshell night` and the quick settings turn it on or off until the next of the two times
+- The night light needs the Wayland protocol wlr-gamma-control. Only one program can use it, so gammastep, wlsunset and hyprsunset must not run
+- The brightness of a laptop screen is set through systemd-logind. With `monitors`, the lamp of external monitors is set over DDC/CI. This needs the kernel module `i2c-dev`, a monitor that supports it and access to `/dev/i2c-*`. With the package `i2c-tools` of Arch Linux, members of the group `i2c` have this access. Without these, the picture is made darker instead
+
+## Batteries
+
+```toml
+[batteries]
+low = 15
+critical = 5
+```
+
+The quick settings list the batteries that UPower knows, such as those of mice, headsets and controllers. A notification is shown when the battery of the laptop or of a device falls to `low` percent, and a critical one at `critical` percent. `low = 0` turns this off.
 
 ## Wallpaper and colours
 
@@ -239,9 +362,86 @@ colour-picker = "zwmctl dispatch pick-colour"
 
 `lock` is the program that locks the screen, see [Idle and lock](#idle-and-lock).
 
-`screenshot`, `recorder` and `colour-picker` have a button in the control centre when they are set. In zestwm, `colour-picker` is set to the picker of zestwm by default. In Hyprland it has no default. The three programs start after the control centre has faded out. The time is that of the animation `fadeLayersOut` in Hyprland and 200 ms in zestwm.
+`screenshot`, `recorder` and `colour-picker` are the programs of the three buttons at the top of the quick settings. Without `screenshot` and `recorder`, the buttons use the tools of zestshell, see [Screenshots and recordings](#screenshots-and-recordings). A program in `screenshot` replaces that tool, and the screen stands still while you choose only if the program does that itself. Without `colour-picker` there is no button for it. In zestwm, `colour-picker` is set to the picker of zestwm by default. In Hyprland it has no default. The three programs start after the quick settings have faded out. The time is that of the animation `fadeLayersOut` in Hyprland and 200 ms in zestwm.
 
 Without `log-out`, zestwm is told to exit. In Hyprland, `hyprshutdown` is used if it is installed, and otherwise Hyprland is told to exit.
+
+## Screenshots and recordings
+
+```toml
+[captures]
+pictures = "~/Pictures/Screenshots"
+videos = "~/Videos/Recordings"
+frames = 60
+sound = true
+```
+
+- `pictures` and `videos` are the folders for the files. They are made when they are missing. The name of a file has the date and the time, and a file that exists is not overwritten
+- `frames` is the number of pictures per second in a recording, between 1 and 120
+- `sound` plays a sound after a screenshot. It needs `pw-play` and the sound theme of freedesktop
+
+| Command | |
+| --- | --- |
+| `zestshell screenshot` | Choose a part of the screen |
+| `zestshell screenshot monitor` | Copy and save the focused monitor |
+| `zestshell screenshot window` | Copy and save the focused window |
+| `zestshell record start` | Choose a part of the screen and record it |
+| `zestshell record start monitor` | Record the focused monitor |
+| `zestshell record start window` | Record the place of the focused window |
+| `zestshell record stop` | End the recording |
+| `zestshell record toggle` | End the recording, or start one if none is running. Takes the same words as `start` |
+
+`--sound` after `record start` or `record toggle` also records the sound of the default output. The microphone is not recorded.
+
+Key binds for zestwm, in `~/.config/zestwm/config.toml`:
+
+```toml
+[commands]
+"Print" = "zestshell screenshot"
+"Shift+Print" = "zestshell screenshot monitor"
+"Alt+Print" = "zestshell screenshot window"
+"Super+Print" = "zestshell record toggle"
+```
+
+For Hyprland:
+
+```lua
+hl.bind("Print", hl.dsp.exec_cmd("zestshell screenshot"))
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("zestshell screenshot monitor"))
+hl.bind("ALT + Print", hl.dsp.exec_cmd("zestshell screenshot window"))
+hl.bind("SUPER + Print", hl.dsp.exec_cmd("zestshell record toggle"))
+```
+
+### Choosing a part
+
+The picture on all monitors stands still while you choose. The window under the pointer is marked, and a click takes it. Outside of the windows, the whole monitor is marked. Dragging marks an area. It can be moved, and changed at its handles. An area is on one monitor.
+
+| Key | |
+| --- | --- |
+| Enter, Space, Ctrl+C | Copy the picture, or start the recording |
+| Ctrl+S | Save the picture to a file |
+| Ctrl+Z | Take back the last drawing |
+| Arrows | Move the area by one pixel, with Ctrl by ten |
+| Shift+arrows | Change the size of the area by one pixel, with Ctrl by ten |
+| Escape | Cancel. While a text is written, only the text |
+
+The bar at the area has a pen, arrows, rectangles, text and a tool that makes a part unreadable, with six colours. A click on the chosen tool puts it away, so that the area can be moved again. Text is written after a click, and Enter ends it.
+
+The tool for unreadable parts draws blocks that have only the average colour of the pixels in them, in 16 steps for each colour. Large letters can still be recognised by their shape. A rectangle does not cover what is in it.
+
+For a recording, the bar has a button for the sound and one that starts it.
+
+### Recording
+
+While the screen is recorded, the bar shows a red dot with the time. A click on it ends the recording. The recorder is its own process: it goes on when zestshell is started again, and it ends the file when it is asked to stop with SIGTERM.
+
+- The files are MP4 with H.264. The encoder is the first one that works of `h264_nvenc`, `h264_vaapi` and `libx264`. The sound is AAC
+- The width and height are even numbers, so an area can lose a line of pixels
+- The pointer is in recordings, but not in screenshots
+- The recording ends early when the size, the scale or the rotation of the monitor changes. The file has the part until then
+- A recording of a window does not follow it when it moves
+
+Screenshots and recordings need a compositor with the protocol `zwlr_screencopy_manager_v1`, such as zestwm or Hyprland. Copying needs `wl-copy` of wl-clipboard, and recordings need `ffmpeg`.
 
 ## Idle and lock
 
@@ -249,10 +449,16 @@ Without `log-out`, zestwm is told to exit. In Hyprland, `hyprshutdown` is used i
 [screens]
 dim-minutes = 5
 off-minutes = 15
+controllers-keep-awake = true
+programs-keep-awake = true
 
 [lock]
 minutes = 10
 before-sleep = true
+
+[sleep]
+minutes = 30
+only-on-battery = false
 ```
 
 - `dim-minutes` makes the screens darker when nothing is used for this time
@@ -260,7 +466,9 @@ before-sleep = true
 - `off-minutes` turns the monitors off when nothing is used for this time
 - `before-sleep` locks the screen before the computer goes to sleep, whichever program starts it. It is on by default. The sleep waits up to 4 seconds until the screen is locked. If it is not locked by then, the computer sleeps without the lock and a message is shown afterwards
 
-Each time is up to 120 minutes. The default is 0, which turns it off. Any use of the mouse or the keyboard brings the screens back to normal. A locked screen stays locked. A screen that was dimmed before the lock stays dimmed behind it.
+- `minutes` of `[sleep]` lets the computer go to sleep when nothing is used for this time, up to 600 minutes. With `only-on-battery`, only while no charger is connected
+
+Each of the other times is up to 120 minutes. The default is 0, which turns it off. Any use of the mouse or the keyboard brings the screens back to normal. A locked screen stays locked. A screen that was dimmed before the lock stays dimmed behind it.
 
 The brightness of the monitor itself is not changed. zestshell draws a dark layer over everything. Before it turns the monitors off, it sets `misc.key_press_enables_dpms` and `misc.mouse_move_enables_dpms` of Hyprland to `true` until the configuration is read again, so that Hyprland turns them on even if zestshell is not running.
 
@@ -274,7 +482,7 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("zsctl lock"))
 
 The screen is locked by `lock` in `[programs]`. `zestlogin lock` is the [lock screen of zestlogin](https://github.com/lemonxah/zestlogin#lock-the-screen), which looks like its login screen. Another program can be set, such as `hyprlock`.
 
-"Keep awake" in the control centre and programs that use the Wayland protocol idle-inhibit, such as most video players, hold back all three times. They do not hold back the lock before sleep. Input of game controllers does not count as use.
+"Keep awake" in the quick settings and programs that use the Wayland protocol idle-inhibit, such as most video players, hold back all four times. With `programs-keep-awake`, so do programs that ask over D-Bus (`org.freedesktop.ScreenSaver`), such as browsers and games. They do not hold back the lock before sleep. With `controllers-keep-awake`, buttons and sticks of game controllers count as use.
 
 In the settings app these settings are on the page Idle of "Login & Lock". Without zestlogin they have the section "Lock".
 
@@ -301,6 +509,82 @@ zestshell is the polkit agent of the session. When a program needs the rights of
 - Only one agent can run in a session. If another one is running, zestshell tries again every 30 seconds
 - `enabled = false` leaves this to another agent
 
+## Networks, VPN and Bluetooth
+
+The tiles Wi-Fi, VPN and Bluetooth of the quick settings turn them on and off. The arrow of a tile opens its list. zestshell needs NetworkManager for Wi-Fi and VPN, and BlueZ for Bluetooth.
+
+### VPN
+
+The tile is there when NetworkManager has a saved connection of the type `vpn` or `wireguard`. Make or import connections with `nmcli` or another program.
+
+- A click on the tile turns on the VPN that was used last, or turns off all that are on
+- A click on a row of the list turns this one on or off. More than one can be on
+- While a VPN is on, the network icon of the bar has a small shield, and its tip has the name. The shield is grey while it connects
+- Programs with their own service, such as the one of NordVPN, are not in the list
+
+### Wi-Fi
+
+| Row | Click | Right click |
+| --- | --- | --- |
+| Connected | Disconnect | Forget |
+| Saved | Connect | Forget |
+| Open | Connect | |
+| Password | Enter the password | |
+| Login | Open the form for a login | |
+| Hidden network | Open the form for a network that does not show its name | |
+
+The form for a hidden network has the name and the security: none, WPA personal (WPA2 and WPA3), or enterprise (802.1X). An enterprise network needs these:
+
+| Field | |
+| --- | --- |
+| Method | PEAP, TTLS or TLS |
+| Inner authentication | MSCHAPv2, or PAP with TTLS |
+| User, password | The login. With TLS, the password is the one of the private key |
+| Anonymous identity | Optional. The name that is sent without encryption |
+| Name of the server | Optional. The certificate of the server must have this name or end with it. Without it, every server with a certificate of a known authority is trusted, and the form says so |
+| Client certificate, private key | For TLS. The full path of a file |
+| Certificate of the server | System: signed by an authority that the computer knows. File: signed by the authority in this file. No check: every server is accepted |
+
+Without the name of the server, every server with a certificate of a known authority is accepted. With No check, another network with the same name can read the password.
+
+| Key | |
+| --- | --- |
+| Tab, Shift+Tab | The next or the previous field |
+| Left, Right | Change a choice |
+| Enter | Connect |
+| Escape | Cancel, also while it connects |
+| Ctrl+U, Ctrl+V | Clear the field, paste |
+
+The line above the buttons shows why a connection failed. A new network that fails is not saved.
+
+### Passwords of networks
+
+zestshell is a secret agent of NetworkManager. When a VPN or a Wi-Fi network needs a password that NetworkManager does not have, a dialog asks for it. For a VPN, the plugin of NetworkManager says which fields are needed. A plugin without this ability, such as OpenConnect, opens its own window.
+
+- NetworkManager keeps the passwords that its connection says it should keep. zestshell stores none, so a VPN with the setting "ask every time" or "only for this user" asks each time
+- When NetworkManager starts a connection by itself, no dialog opens. A message says that a password is needed
+- The preshared keys of WireGuard peers cannot be entered. They have to be saved in the connection
+- WEP networks and logins with a SIM card cannot be added
+- The settings of a saved login cannot be changed. Forget the network and enter them again
+
+### Bluetooth
+
+A click on a new device pairs it, trusts it and connects it. A right click on a paired device forgets it. "Search for devices" finds devices that are ready to be paired.
+
+Some devices need a code. The dialog names the device and shows what to do:
+
+| Dialog | |
+| --- | --- |
+| Enter the PIN, or the code | Type what the device shows or what is in its manual |
+| Type this code | Type the code on the device, then Enter. The typed digits are marked when the device reports them |
+| Pair | Compare the two codes, or allow a device that asks to be paired |
+| Allow to connect | A paired device that is not trusted wants to use a service |
+
+- Left, Right and Tab choose a button, Enter presses it, Escape refuses. When the other device started the pairing, Refuse is chosen first
+- The dialog closes after 60 seconds, or when the device stops the pairing
+- zestshell is the default agent of BlueZ while it runs. Afterwards the agent that was there before is used again
+- For a pairing that another device starts, the computer has to be visible. The page Bluetooth of the settings app does that
+
 ## Questions
 
 ```
@@ -310,6 +594,47 @@ zestshell confirm --text "It cannot be undone." --yes Delete --no Cancel --secon
 The question is shown in the middle of the screen. `zestshell confirm` prints `yes` and ends with status 0, or prints `no` and ends with status 1. With `--seconds`, no answer in this time is a no. If the program that asks ends, the question goes away.
 
 The settings app uses it after a change of the display settings that could leave a screen dark: without an answer, the change is undone.
+
+## Keyboard and screen readers
+
+Popups and dialogs get the keyboard when they open. `zestshell bar` gives it to the bar of the focused monitor. Escape, the same command or a click elsewhere gives it back. In zestwm or Hyprland, bind the command to a key.
+
+| Where | Key | |
+| --- | --- | --- |
+| Popups | Tab, Shift+Tab, Up, Down | The next or previous control |
+| | Left, Right | Change a slider by 5%, or the same as Up and Down. In the calendar, another month |
+| | Enter, Space | Press |
+| | Menu, Shift+F10 | Right click |
+| | Escape | Close |
+| Menus | Right, Left | Open a menu in the menu, or go back |
+| Bar | Left, Right, Tab, Shift+Tab | The next or previous part |
+| | Home, End | The first or last part |
+| | Up, Down | The wheel of the mouse |
+| | Enter, Space | Click |
+| | Menu, Shift+F10 | Right click |
+| Wallpapers | Tab | The groups, then the monitors and the random wallpaper |
+| | Arrows, Enter | Choose and set a wallpaper |
+| Power menu, questions | Arrows, Enter, Space | Choose and press |
+| Forms of networks | Tab, Shift+Tab, Up, Down | The next or previous field |
+| | Left, Right | Another choice in the field |
+
+In a bar at the left or right edge, Up and Down go to another part, and Left and Right are the wheel. The launcher keeps its own keys. While a Wi-Fi password is typed, the arrows and Enter belong to the password until Tab is pressed.
+
+A ring shows the control that has the keyboard. It is drawn on top and does not move anything. A click with the mouse removes it. A popup that is opened from the bar with the keyboard gives the keyboard back to the bar when Escape closes it.
+
+Screen readers such as Orca read the shell over AT-SPI:
+
+- The shell is one window with the name `zestshell`. The bar, popups, dialogs, new notifications and the volume display are in it
+- Each control has a name, a role, a state, a value and its place on the screen. The reader can press a control, focus it and set a slider
+- New notifications, the volume, the month of the calendar and mistakes of a password are announced. Critical notifications and mistakes interrupt the reader
+- Of a password, only the number of letters is known to the reader
+- The tool for screenshots is announced when it opens. Its marks and colours are only for the mouse. `zestshell screenshot monitor` and `zestshell screenshot window` do not need it
+
+The tree is made only while `IsEnabled` of `org.a11y.Status` is on. If a reader does not turn it on, this does so:
+
+```
+busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
+```
 
 ## zsctl
 
@@ -328,8 +653,9 @@ Only the programs of the current Wayland display are changed. They are started b
 
 ## Limits
 
-- The computer does not go to sleep after a time without use. Use hypridle for that
-- Programs that ask to stay awake only over D-Bus (`org.freedesktop.ScreenSaver`) do not hold back the times of `[screens]` and `[lock]`
 - The lock screen is in zestlogin and not in this repository
-- There is no control for the brightness of the screen
-- The bar is at the top. Other edges are not supported
+- The bar has the same parts and the same edge on all monitors, except for hidden parts
+- Events of calendars cannot be added or changed
+- A screen reader is told that a button is pressed while its popup is open. The library that is used for AT-SPI does not pass on the state "expanded"
+- The right click, the middle click and the wheel are not offered to a screen reader. Use the keys for the right click and the wheel. There is no key for the middle click
+- Tips are not shown for the control that has the keyboard. A screen reader gets them as the description

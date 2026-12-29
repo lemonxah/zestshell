@@ -1,12 +1,21 @@
 use crate::canvas::Canvas;
 use crate::colour::Colour;
-use crate::node::{Actions, Arrangement, Node, Rect, Size, What};
+use crate::motion::{Moves, Shift, Tone, wave};
+use crate::node::{Actions, Arrangement, Node, Placed, Rect, Size, What};
 use crate::text::Fonts;
 use std::collections::HashMap;
+use std::time::Instant;
+
+mod focus;
+mod outline;
+
+pub use outline::{Frame, Outline, typed};
 
 const WHEEL: f32 = 46.0;
 const KNOB: f32 = 14.0;
 const TRACK: f32 = 6.0;
+const WAVES: usize = 4;
+const SEEN: f32 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
@@ -19,6 +28,7 @@ pub enum Button {
 pub enum Told<M> {
     Do(M),
     Slide(M, f32),
+    Focus(M),
 }
 
 struct Spot<M> {
@@ -51,6 +61,9 @@ pub struct Board<M> {
     reveals: bool,
     dirty: bool,
     glass: Vec<(Rect, f32)>,
+    moves: Moves,
+    is_waving: bool,
+    focus: focus::Focus<M>,
 }
 
 impl<M> Default for Board<M> {
@@ -66,6 +79,9 @@ impl<M> Default for Board<M> {
             reveals: false,
             dirty: false,
             glass: Vec::new(),
+            moves: Moves::default(),
+            is_waving: false,
+            focus: focus::Focus::default(),
         }
     }
 }
@@ -73,6 +89,7 @@ impl<M> Default for Board<M> {
 impl<M: Clone + PartialEq> Board<M> {
     pub fn show(&mut self, tree: Node<M>) {
         if self.tree.as_ref() != Some(&tree) {
+            self.follow(&tree);
             self.tree = Some(tree);
             self.dirty = true;
             self.reveals = true;
@@ -81,6 +98,14 @@ impl<M: Clone + PartialEq> Board<M> {
 
     pub fn is_dirty(&self) -> bool {
         self.dirty
+    }
+
+    pub fn animate(&mut self, now: Option<Instant>) {
+        self.moves.set(now);
+    }
+
+    pub fn is_waving(&self) -> bool {
+        self.is_waving
     }
 
     pub fn glass(&self) -> &[(Rect, f32)] {
@@ -174,6 +199,7 @@ impl<M: Clone + PartialEq> Board<M> {
     }
 
     pub fn press(&mut self, button: Button) -> Vec<Told<M>> {
+        self.unfocus();
         if button == Button::Left
             && let Some(at) =
                 self.at_pointer(|spot| spot.actions.slide.is_some() || spot.actions.left.is_some())
@@ -232,6 +258,8 @@ impl<M: Clone + PartialEq> Board<M> {
             return;
         };
         let whole = Rect::new(0.0, 0.0, size.width, size.height);
+        let seconds = self.moves.begin();
+        self.reach(&tree, size, fonts, canvas.scale());
         for attempt in 0..2 {
             let mut arrangement = Arrangement {
                 fonts: &mut *fonts,
@@ -240,10 +268,16 @@ impl<M: Clone + PartialEq> Board<M> {
                 placed: Vec::new(),
                 scrolled: Vec::new(),
                 band: None,
+                groups: Vec::new(),
+                group: None,
+                is_whole: false,
             };
             arrangement.arrange(&tree, whole);
             let Arrangement {
-                placed, scrolled, ..
+                placed,
+                scrolled,
+                groups,
+                ..
             } = arrangement;
             let mut moved = false;
             for area in &scrolled {
@@ -270,23 +304,58 @@ impl<M: Clone + PartialEq> Board<M> {
                     hovers: placed.node.hover.is_some(),
                 })
                 .collect();
+            let mut shifts: Vec<Shift> = Vec::with_capacity(groups.len());
+            for group in &groups {
+                let around = group.parent.map(|at| (groups[at].rect, shifts[at]));
+                let (from, parent) = around.unwrap_or((Rect::default(), Shift::NONE));
+                let goal = Rect {
+                    x: group.rect.x - from.x,
+                    y: group.rect.y - from.y,
+                    ..group.rect
+                };
+                let own = self.moves.shift(group.key, group.motion, goal, seconds);
+                shifts.push(parent.then(&own));
+            }
+            let seen = |item: &Placed<'_, M>, rect: Rect| match item.group {
+                Some(at) if item.node.motion.is_some() => shifts[at].whole(rect),
+                Some(at) => shifts[at].moved(rect),
+                None => rect,
+            };
+            let alpha = |item: &Placed<'_, M>| item.group.map_or(1.0, |at| shifts[at].alpha);
             self.glass = placed
                 .iter()
-                .filter(|placed| placed.node.glass)
-                .map(|placed| (placed.rect, placed.node.radius))
+                .filter(|item| item.node.glass && alpha(item) > SEEN)
+                .map(|item| (seen(item, item.rect), item.node.radius))
                 .collect();
             let hovered = self.hovered();
-            for item in &placed {
-                let is_hovered = item.node.hover.is_some() && hovered == Some(item.rect);
+            self.moves.hover(hovered, seconds);
+            let tones = placed.iter().map(|item| tone(item.node)).collect();
+            let tones = self.moves.tones(tones, self.slides.is_some(), seconds);
+            let age = self.moves.age();
+            self.is_waving = false;
+            for (item, mut tone) in placed.iter().zip(tones) {
+                if let Some(hover) = item.node.hover {
+                    let amount = self.moves.hovered(item.rect);
+                    if amount > 0.0 {
+                        let from = tone.fill.unwrap_or_else(|| hover.fade(0.0));
+                        tone.fill = Some(from.mix(hover, amount));
+                    }
+                }
+                self.is_waving |= matches!(item.node.what, What::Wave(_, true)) && age.is_some();
+                let (rect, inner) = (seen(item, item.rect), seen(item, item.inner));
+                let alpha = alpha(item);
                 match item.band {
                     Some((from, to)) => {
                         if let Some(mut band) = canvas.band(from, to) {
-                            paint(
-                                &mut band, item.node, item.rect, item.inner, is_hovered, fonts,
-                            );
+                            band.set_alpha(alpha);
+                            paint(&mut band, item.node, rect, inner, tone, age, fonts);
                         }
                     }
-                    None => paint(canvas, item.node, item.rect, item.inner, is_hovered, fonts),
+                    None => {
+                        canvas.set_alpha(alpha);
+                        paint(canvas, item.node, rect, inner, tone, age, fonts);
+                        canvas.set_alpha(1.0);
+                    }
                 }
             }
             for area in &scrolled {
@@ -298,6 +367,9 @@ impl<M: Clone + PartialEq> Board<M> {
                     canvas.fill(rect, 1.5, bar.into());
                 }
             }
+            if let Some(item) = self.focus.among(&tree, &placed) {
+                self.focus.draw(canvas, item, seen(item, item.rect));
+            }
             self.areas = scrolled
                 .into_iter()
                 .map(|area| Area {
@@ -308,9 +380,29 @@ impl<M: Clone + PartialEq> Board<M> {
                 .collect();
             break;
         }
+        self.moves.end();
+        self.dirty = self.moves.is_busy();
         self.reveals = false;
         self.tree = Some(tree);
         fonts.sweep();
+    }
+}
+
+fn tone<M>(node: &Node<M>) -> Tone {
+    let (kind, ink, part) = match &node.what {
+        What::Text(text) => (1, text.colour, 0.0),
+        What::Icon(_, colour, _) => (2, *colour, 0.0),
+        What::Slider { part, .. } => (3, Colour::NONE, *part),
+        What::Ring { part, colour, .. } => (4, *colour, *part),
+        What::Wave(colour, _) => (5, *colour, 0.0),
+        What::Picture(..) => (6, Colour::NONE, 0.0),
+        _ => (0, Colour::NONE, 0.0),
+    };
+    Tone {
+        kind,
+        fill: node.fill,
+        ink,
+        part,
     }
 }
 
@@ -319,11 +411,11 @@ fn paint<M>(
     node: &Node<M>,
     rect: Rect,
     inner: Rect,
-    is_hovered: bool,
+    tone: Tone,
+    age: Option<f32>,
     fonts: &mut Fonts,
 ) {
-    let fill = node.hover.filter(|_| is_hovered).or(node.fill);
-    if let Some(fill) = fill {
+    if let Some(fill) = tone.fill {
         canvas.fill(rect, node.radius, fill);
     }
     match &node.what {
@@ -337,21 +429,16 @@ fn paint<M>(
             };
             let y = inner.y + ((inner.height - size.height) / 2.0).max(0.0);
             let is_cut = size.width >= inner.width;
-            fonts.draw(
-                canvas,
-                text,
-                if is_cut { inner.x } else { x },
-                y,
-                inner.width,
-            );
+            let x = if is_cut { inner.x } else { x };
+            fonts.draw(canvas, text, tone.ink, (x, y), inner.width);
         }
-        What::Icon(icon, colour, width) => canvas.icon(inner, *icon, *colour, *width),
+        What::Icon(icon, _, width) => canvas.icon(inner, *icon, tone.ink, *width),
         What::Picture(picture, covers) => canvas.picture(inner, node.radius, picture, *covers),
-        What::Slider { part, fill, back } => {
+        What::Slider { fill, back, .. } => {
             let middle = inner.y + inner.height / 2.0;
             let track = Rect::new(inner.x, middle - TRACK / 2.0, inner.width, TRACK);
             canvas.fill(track, TRACK / 2.0, (*back).into());
-            let reach = (inner.width - KNOB).max(0.0) * part;
+            let reach = (inner.width - KNOB).max(0.0) * tone.part;
             let done = Rect {
                 width: reach + KNOB / 2.0,
                 ..track
@@ -360,15 +447,140 @@ fn paint<M>(
             let knob = Rect::new(inner.x + reach, middle - KNOB / 2.0, KNOB, KNOB);
             canvas.fill(knob, KNOB / 2.0, *fill);
         }
-        What::Ring {
-            part,
-            colour,
-            back,
-            width,
-        } => canvas.ring(inner, *part, *colour, *back, *width),
+        What::Ring { back, width, .. } => {
+            canvas.ring(inner, tone.part, tone.ink, *back, *width);
+        }
+        What::Wave(_, is_moving) => {
+            let wide = inner.width / (WAVES as f32 * 2.0 - 1.0);
+            for bar in 0..WAVES {
+                let part = match age {
+                    Some(age) if *is_moving => wave(age, bar),
+                    _ => 0.3,
+                };
+                let height = (inner.height * part).max(wide);
+                let bar = Rect::new(
+                    inner.x + wide * 2.0 * bar as f32,
+                    inner.y + (inner.height - height) / 2.0,
+                    wide,
+                    height,
+                );
+                canvas.fill(bar, wide / 2.0, tone.ink.into());
+            }
+        }
         _ => {}
     }
     if let Some((colour, width)) = node.border {
         canvas.border(rect, node.radius, colour, width);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Length, row, space, stack, thirds};
+    use std::time::Duration;
+
+    const SIZE: Size = Size::new(200.0, 20.0);
+    const RED: Colour = Colour::new(255, 0, 0, 255);
+
+    fn mark(x: f32) -> Node<u8> {
+        let mark = space()
+            .width(Length::Px(20.0))
+            .height(Length::Px(20.0))
+            .fill(RED)
+            .glides("mark");
+        row([space().width(Length::Px(x)), mark])
+    }
+
+    fn drawn(board: &mut Board<u8>) -> Vec<u8> {
+        let fonts = &mut Fonts::new("sans-serif");
+        let mut data = vec![0; 200 * 20 * 4];
+        let mut canvas = Canvas::new(&mut data, 200, 20, 1.0).unwrap();
+        board.draw(&mut canvas, SIZE, fonts, Colour::NONE);
+        data[..200 * 4].iter().step_by(4).copied().collect()
+    }
+
+    fn left(line: &[u8]) -> Option<usize> {
+        line.iter().position(|red| *red > 0)
+    }
+
+    #[test]
+    fn a_mark_glides_to_its_new_place_and_stops() {
+        let mut board = Board::default();
+        let mut now = Instant::now();
+        board.animate(Some(now));
+        board.show(mark(10.0));
+        assert_eq!(left(&drawn(&mut board)), Some(10));
+        assert!(!board.is_dirty());
+        board.show(mark(150.0));
+        let mut before = 10;
+        let mut frames = 0;
+        while board.is_dirty() {
+            now += Duration::from_millis(16);
+            board.animate(Some(now));
+            let at = left(&drawn(&mut board)).unwrap();
+            assert!(at >= before.min(148), "{at} after {before}");
+            before = at;
+            frames += 1;
+            assert!(frames < 60);
+        }
+        assert_eq!(before, 150);
+        assert!(frames > 6);
+    }
+
+    #[test]
+    fn nothing_glides_without_animations() {
+        let mut board = Board::default();
+        board.show(mark(10.0));
+        drawn(&mut board);
+        board.show(mark(150.0));
+        assert_eq!(left(&drawn(&mut board)), Some(150));
+        assert!(!board.is_dirty());
+    }
+
+    #[test]
+    fn the_pivot_stays_in_the_middle() {
+        let part = |width: f32| {
+            space::<u8>()
+                .width(Length::Px(width))
+                .height(Length::Px(9.0))
+        };
+        for (before, after) in [(0.0, 0.0), (40.0, 0.0), (0.0, 30.0), (50.0, 20.0)] {
+            let middle = row([part(before), part(10.0).pivot().on(1), part(after)]).gap(4.0);
+            let mut board = Board::default();
+            board.show(thirds(part(1.0), middle, part(5.0)));
+            drawn(&mut board);
+            let place = board.place_of(&1).unwrap();
+            assert_eq!(place.x + place.width / 2.0, 100.0);
+        }
+    }
+
+    #[test]
+    fn a_colour_changes_over_a_few_frames() {
+        let tree = |colour: Colour| {
+            stack([space::<u8>()
+                .width(Length::Px(200.0))
+                .height(Length::Px(20.0))
+                .fill(colour)])
+        };
+        let mut board = Board::default();
+        let mut now = Instant::now();
+        board.animate(Some(now));
+        board.show(tree(Colour::new(0, 0, 0, 255)));
+        drawn(&mut board);
+        board.show(tree(RED));
+        now += Duration::from_millis(16);
+        board.animate(Some(now));
+        let first = drawn(&mut board)[50];
+        assert!(first > 0 && first < 255, "{first}");
+        for _ in 0..60 {
+            now += Duration::from_millis(16);
+            board.animate(Some(now));
+            if board.is_dirty() {
+                drawn(&mut board);
+            }
+        }
+        assert!(!board.is_dirty());
+        assert_eq!(drawn(&mut board)[50], 255);
     }
 }

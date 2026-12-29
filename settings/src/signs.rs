@@ -1,0 +1,172 @@
+use iced::Color;
+use iced::widget::image::{Handle, Image};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+use zestshell_common::lang;
+use zestshell_ui::{Canvas, Colour, Icon, Rect};
+
+const DENSITY: f32 = 2.0;
+const STROKE: f32 = 2.0;
+const MOST: usize = 256;
+
+type Key = (&'static str, u32, [u8; 4]);
+
+const PROGRAMS: [(&str, Icon); 9] = [
+    ("shell", Icon::House),
+    ("system", Icon::Settings),
+    ("wallpaper", Icon::Images),
+    ("zestlogin", Icon::LockKeyhole),
+    ("login", Icon::LockKeyhole),
+    ("lock", Icon::LockKeyhole),
+    ("zestterm", Icon::Terminal),
+    ("zestwm", Icon::AppWindow),
+    ("bar", Icon::PanelTop),
+];
+
+const PAGES: [(&str, Icon); 53] = [
+    ("colour picker", Icon::Pipette),
+    ("status line", Icon::PanelBottom),
+    ("default apps", Icon::Star),
+    ("date", Icon::Clock),
+    ("time", Icon::Clock),
+    ("clock", Icon::Clock),
+    ("wallpaper", Icon::Image),
+    ("background", Icon::Image),
+    ("effects", Icon::Sparkles),
+    ("animations", Icon::Sparkles),
+    ("bar", Icon::PanelTop),
+    ("monitors", Icon::Monitor),
+    ("displays", Icon::Monitor),
+    ("screenshots", Icon::Camera),
+    ("screens", Icon::Monitor),
+    ("workspaces", Icon::LayoutGrid),
+    ("windows", Icon::AppWindow),
+    ("window rules", Icon::List),
+    ("notifications", Icon::Bell),
+    ("launcher", Icon::Search),
+    ("calendar", Icon::Calendar),
+    ("fonts", Icon::Type),
+    ("text", Icon::Type),
+    ("colours", Icon::Palette),
+    ("appearance", Icon::Palette),
+    ("look", Icon::Palette),
+    ("theme", Icon::Palette),
+    ("programs", Icon::LayoutGrid),
+    ("apps", Icon::LayoutGrid),
+    ("sound", Icon::Volume2),
+    ("network", Icon::Globe),
+    ("wi-fi", Icon::Wifi),
+    ("bluetooth", Icon::Bluetooth),
+    ("power", Icon::Zap),
+    ("battery", Icon::BatteryMedium),
+    ("keyboard", Icon::Keyboard),
+    ("mouse", Icon::MousePointer2),
+    ("pointer", Icon::MousePointer2),
+    ("pens", Icon::Pencil),
+    ("shortcuts", Icon::Command),
+    ("startup", Icon::Rocket),
+    ("idle", Icon::Moon),
+    ("night", Icon::Moon),
+    ("light", Icon::Moon),
+    ("sleep", Icon::Moon),
+    ("lock", Icon::LockKeyhole),
+    ("login", Icon::LockKeyhole),
+    ("users", Icon::Users),
+    ("privacy", Icon::Eye),
+    ("language", Icon::Globe),
+    ("behaviour", Icon::SlidersHorizontal),
+    ("system", Icon::Cpu),
+    ("about", Icon::Info),
+];
+
+pub fn of_program(id: &str) -> Icon {
+    let known = PROGRAMS.iter().find(|(known, _)| *known == id);
+    known.map_or(Icon::Settings, |(_, icon)| *icon)
+}
+
+pub fn of_page(title: &str) -> Icon {
+    let mut names = lang::originals(title).iter().chain([&title]);
+    names
+        .find_map(|name| named(name))
+        .unwrap_or(Icon::SlidersHorizontal)
+}
+
+fn named(title: &str) -> Option<Icon> {
+    let title = title.to_lowercase();
+    let starts = |word: &str| {
+        title.match_indices(word).map(|(at, _)| at).find(|at| {
+            let before = title[..*at].chars().next_back();
+            before.is_none_or(|letter| !letter.is_alphanumeric())
+        })
+    };
+    let found = PAGES
+        .iter()
+        .filter_map(|(word, icon)| Some((starts(word)?, *icon)));
+    found.min_by_key(|(at, _)| *at).map(|(_, icon)| icon)
+}
+
+fn draw(icon: Icon, side: u32, colour: [u8; 4]) -> Handle {
+    let [red, green, blue, alpha] = colour;
+    let mut pixels = vec![0; side as usize * side as usize * 4];
+    if let Some(mut canvas) = Canvas::new(&mut pixels, side, side, 1.0) {
+        let whole = Rect::new(0.0, 0.0, side as f32, side as f32);
+        let colour = Colour::new(red, green, blue, 255);
+        canvas.icon(whole, icon, colour, STROKE);
+    }
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        let ink = u32::from(pixel[3]) * u32::from(alpha) / 255;
+        *pixel = [red, green, blue, ink as u8];
+    }
+    Handle::from_rgba(side, side, pixels)
+}
+
+pub fn sign(icon: Icon, side: f32, colour: Color) -> Image<Handle> {
+    static DRAWN: Mutex<BTreeMap<Key, Handle>> = Mutex::new(BTreeMap::new());
+    let pixels = (side * DENSITY).ceil() as u32;
+    let key = (icon.name(), pixels, colour.into_rgba8());
+    let mut drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if drawn.len() >= MOST && !drawn.contains_key(&key) {
+        drawn.clear();
+    }
+    let handle = drawn
+        .entry(key)
+        .or_insert_with(|| draw(icon, pixels, key.2))
+        .clone();
+    Image::new(handle).width(side).height(side)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn programs_and_pages_have_icons() {
+        assert_eq!(of_program("zestterm"), Icon::Terminal);
+        assert_eq!(of_program("other"), Icon::Settings);
+        for (title, icon) in [
+            ("Monitors", Icon::Monitor),
+            ("Wallpaper and colours", Icon::Image),
+            ("Keyboard and time", Icon::Keyboard),
+            ("Date and time", Icon::Clock),
+            ("Default apps", Icon::Star),
+            ("Your look", Icon::Palette),
+            ("Sidebar", Icon::SlidersHorizontal),
+            ("", Icon::SlidersHorizontal),
+        ] {
+            assert_eq!(of_page(title), icon, "{title}");
+        }
+    }
+
+    #[test]
+    fn an_icon_is_drawn_in_its_colour() {
+        let Handle::Rgba { pixels, width, .. } = draw(Icon::Monitor, 32, [200, 100, 0, 128]) else {
+            panic!("no pixels");
+        };
+        assert_eq!(width, 32);
+        let inked = pixels.as_chunks::<4>().0.iter().filter(|dot| dot[3] > 0);
+        let inked: Vec<_> = inked.collect();
+        assert!(!inked.is_empty());
+        assert!(inked.iter().all(|dot| dot[..3] == [200, 100, 0]));
+        assert!(inked.iter().all(|dot| dot[3] <= 128));
+    }
+}
