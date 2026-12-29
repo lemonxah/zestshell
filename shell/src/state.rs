@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, Edge};
 use crate::desktop::{self, Desktop};
 use crate::dialog::{Confirm, Confirmation, Dialog};
 use crate::events::{self, Days, Shown};
@@ -1308,12 +1308,38 @@ impl State {
         }
     }
 
-    fn give(&mut self, order: Order, monitor: Option<&str>, x: Option<i32>) {
+    fn beside_bar(&self, monitor: Option<&str>, along: Option<i32>) -> (i32, i32) {
+        let found = self
+            .desktop
+            .monitors
+            .iter()
+            .find(|found| monitor.is_none_or(|name| found.name == name));
+        let Some(found) = found else {
+            return (0, 0);
+        };
+        let along = along.unwrap_or(0);
+        let thickness = self.config.bar.thickness() as i32;
+        let (width, height) = found.size();
+        let far = |side: i32| (side as f32 / found.scale.max(0.1)).round() as i32 - thickness;
+        let (x, y) = match self.config.bar.place {
+            Edge::Top => (along, thickness),
+            Edge::Bottom => (along, far(height)),
+            Edge::Left => (thickness, along),
+            Edge::Right => (far(width), along),
+        };
+        (found.x + x, found.y + y)
+    }
+
+    fn give(&mut self, mut order: Order, monitor: Option<&str>, x: Option<i32>) {
+        if let Order::Tray(tray::Order::OpenMenu(_, across, down)) = &mut order {
+            (*across, *down) = self.beside_bar(monitor, x);
+        }
         match &order {
-            Order::Tray(tray::Order::OpenMenu(address) | tray::Order::Click(address, ..)) => {
+            Order::Tray(tray::Order::OpenMenu(address, ..) | tray::Order::Click(address, ..)) => {
+                let asks = matches!(order, Order::Tray(tray::Order::OpenMenu(..)));
                 let item = self.tray.iter().find(|item| item.address == *address);
-                let opens = matches!(order, Order::Tray(tray::Order::OpenMenu(_)))
-                    || item.is_some_and(|item| item.only_menu);
+                let opens =
+                    item.is_some_and(|item| item.menu.is_some() && (asks || item.only_menu));
                 if opens {
                     self.open(Panel::Menu, monitor.map(str::to_owned), x);
                 } else {
@@ -1781,6 +1807,53 @@ mod tests {
         state.hear(Event::Command("pad".into(), output));
         state.use_config(Config::default());
         assert_eq!(names(&state), ["Keyboard"]);
+    }
+
+    #[test]
+    fn a_tray_item_without_a_menu_shows_its_own_beside_the_bar() {
+        let (orders, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let item = |address: &str, menu: Option<&str>, only_menu| tray::Item {
+            address: address.into(),
+            menu: menu.map(str::to_owned),
+            only_menu,
+            ..tray::Item::default()
+        };
+        state.tray = vec![
+            item("wine", None, false),
+            item("bare", None, true),
+            item("steam", Some("/Menu"), false),
+        ];
+        state.desktop.monitors = vec![desktop::Monitor {
+            name: "DP-3".into(),
+            x: 1920,
+            y: 100,
+            width: 2560,
+            height: 1440,
+            scale: 1.0,
+            ..desktop::Monitor::default()
+        }];
+        let ask = |address: &str| {
+            Message::Order(Order::Tray(tray::Order::OpenMenu(address.into(), 0, 0)))
+        };
+        let mut place = |state: &mut State, address: &str| {
+            state.handle(ask(address), Some("DP-3"), Some(700));
+            match heard.try_recv() {
+                Ok(Order::Tray(tray::Order::OpenMenu(_, x, y))) => (x, y),
+                _ => panic!("the program was not asked"),
+            }
+        };
+        let thickness = state.config.bar.thickness() as i32;
+        assert_eq!(place(&mut state, "wine"), (2620, 100 + thickness));
+        assert!(state.popup.is_none());
+        place(&mut state, "steam");
+        assert!(state.is_open(Panel::Menu));
+        state.config.bar.place = Edge::Bottom;
+        assert_eq!(place(&mut state, "wine"), (2620, 1540 - thickness));
+        assert!(state.popup.is_none());
+        let click = tray::Order::Click("bare".into(), 0, 0);
+        state.handle(Message::Order(Order::Tray(click)), Some("DP-3"), Some(700));
+        assert!(state.popup.is_none());
     }
 
     #[test]

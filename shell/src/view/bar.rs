@@ -724,7 +724,7 @@ impl<'a> Strip<'a> {
                 .part(image(picture, SMALL_ICON, look), 28.0)
                 .on(order(Tray::Click(address(), 0, 0)))
                 .on_middle(order(Tray::MiddleClick(address(), 0, 0)))
-                .on_right(order(Tray::OpenMenu(address())))
+                .on_right(order(Tray::OpenMenu(address(), 0, 0)))
                 .on_wheel(
                     order(Tray::Scroll(address(), -120)),
                     order(Tray::Scroll(address(), 120)),

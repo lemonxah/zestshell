@@ -70,7 +70,7 @@ pub enum Order {
     Click(String, i32, i32),
     MiddleClick(String, i32, i32),
     Scroll(String, i32),
-    OpenMenu(String),
+    OpenMenu(String, i32, i32),
     Choose(String, i32),
 }
 
@@ -354,7 +354,7 @@ async fn act(tell: &Tell, bus: &Connection, items: &[Item], order: Order) -> zbu
         Order::Click(address, ..)
         | Order::MiddleClick(address, ..)
         | Order::Scroll(address, _)
-        | Order::OpenMenu(address)
+        | Order::OpenMenu(address, ..)
         | Order::Choose(address, _) => address,
     };
     let Some(item) = items.iter().find(|item| item.address == *address) else {
@@ -377,9 +377,9 @@ async fn act(tell: &Tell, bus: &Connection, items: &[Item], order: Order) -> zbu
         }
         Order::MiddleClick(_, x, y) => service.call("SecondaryActivate", &(x, y)).await,
         Order::Scroll(_, steps) => service.call("Scroll", &(steps, "vertical")).await,
-        Order::OpenMenu(_) => {
+        Order::OpenMenu(_, x, y) => {
             if item.menu.is_none() {
-                return service.call("ContextMenu", &(0_i32, 0_i32)).await;
+                return service.call("ContextMenu", &(x, y)).await;
             }
             tell.tell(Event::Menu(menu(bus, item).await?));
             Ok(())
