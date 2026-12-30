@@ -104,6 +104,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `usual` | The value without a setting |
 | `when` | Optional, `{"id", "values", "hides"}`. The field can be used while the field `id` has one of these values. A field that cannot be used is shown without a function, or not at all with `hides`. Its change is not sent |
 | `hint` | Optional, for a text and for an input. Shown in it while it is empty |
+| `keys` | Optional, for a text and for an input. `true` when it is a shortcut. The control then has the button Record, see [Questions](#questions) |
 | `tall` | Optional, for a text and for an input. `true` shows several lines, in a font with fixed width |
 | `at_once` | Optional. `true` applies a change of this field without Apply |
 | `spread` | Optional, for a choice. `true` shows the options side by side instead of in a list |
@@ -124,7 +125,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `choice` | `value` of one option | `options`, a list of `{"value", "label"}` with an optional `picture`, the path of an icon, `sign`, the name of a sign of the settings app, `group`, `note`, a line that is shown while the option is chosen, and `drawing`, see [Layouts](#layouts). Optional `unset`, the label for `null` |
 | `several` | List of the `value` of the chosen options | `options`. If all of them have a `sign`, they are shown as tiles |
 | `share` | List of the `value` of the options this field has | `options` and `holders`. A holder is `{"value", "label"}`, where `value` is the `id` of a field of the same type. An option belongs to one holder. Taking it here takes it from the other |
-| `list` | List of the `value` of the chosen options, in the order of the user | `options`. Optional `add`, the label of the button that adds one |
+| `list` | List of the `value` of the chosen options, in the order of the user | `options`. Optional `add`, the label of the button that adds one. A change is applied without Apply |
 | `colour` | `"#rrggbb"` | |
 | `file` | Full path | Optional `endings` such as `["png", "jpg"]`. Optional `picture`, the path of a picture that shows the present file. `offers`, `true` to show the pictures of other fields to choose from. `round`, `true` to show the picture as a circle |
 | `monitors` | Rows of monitor names, `[["DP-2", "DP-3"], ["DP-1"]]` | `monitors`, a list of `{"name", "label", "width", "height"}`, see [Monitors](#monitors). `label` is optional |
@@ -139,7 +140,7 @@ A choice with more than 12 options is shown as a list that can be searched.
 
 ### Buttons
 
-`{"id", "label", "other", "disabled", "opens", "sets", "sends"}`. Only `id` and `label` are required. A button calls `Run` with its own `id`, unless it has one of the last three keys.
+`{"id", "label", "other", "disabled", "opens", "sets", "sends", "closes", "undoes"}`. Only `id` and `label` are required. A button calls `Run` with its own `id`, unless it has `opens`, `sets` or `sends`.
 
 | Key | Meaning |
 | --- | --- |
@@ -147,12 +148,16 @@ A choice with more than 12 options is shown as a list that can be searched.
 | `opens` | The `id` of an item, a form or a field that is opened. A field can be on another page of the program |
 | `sets` | `{"id", "value"}`. Changes this field. For the monitor that already has the value, `other` is shown behind its name |
 | `sends` | In a form only. Sends the inputs |
+| `closes` | With `sends`. The form is closed when the inputs are saved. If they are refused, it stays open and shows the error |
+| `undoes` | Among the buttons of a page. It takes back the last thing that was added, changed or removed on the page. A page has one button Undo, also when several programs have one there. It takes back the last step, whether the program or the settings app made it. The button is `disabled` while there is nothing to take back |
 
 ### Forms
 
-A line that opens and has its own inputs. An input is `{"id", "label", "help", "value", "type", "least", "when"}`. The types are `text`, `secret`, `choice` with `options`, and `file` with `endings`. `least` is the smallest number of letters. The button with `sends` can be pressed when all inputs that can be used are long enough. It calls `Apply` with one change: the `id` of the form and an object with the inputs.
+A line that opens and has its own inputs. An input is `{"id", "label", "help", "value", "type", "least", "when", "hint", "keys"}`. The types are `text`, `secret`, `choice` with `options`, and `file` with `endings`. `least` is the smallest number of letters. The button with `sends` can be pressed when all inputs that can be used are long enough. It calls `Apply` with one change: the `id` of the form and an object with the inputs.
 
 `about` is shown below the name, `note` in the open form, and `problem` is why it did not work the last time. An input of the type `secret` is shown as dots and is not kept by the settings app. It goes over the session bus.
+
+A list of words, such as folders or keys, is a group with one form that adds an entry and one form for each entry, with the buttons Save and Remove. `Words` in the crate makes the group and reads what the forms send.
 
 ### Pages
 
@@ -160,6 +165,8 @@ A line that opens and has its own inputs. An input is `{"id", "label", "help", "
 | --- | --- |
 | `title`, `note`, `groups` | Name, text and settings |
 | `buttons` | Optional. Shown beside the title |
+| `last` | Optional. `true` puts the groups of this page behind those of other programs, see below |
+| `problem` | Optional. A mistake that is shown above this page only |
 | `items` | Optional. Things with their own settings, such as connections or monitors |
 | `picker` | Optional. The `id` of a field of the type `monitors` that chooses the item. Its settings are shown below the monitors, in up to three columns |
 | `columns` | Optional. Used by versions up to 0.1.7, which showed the groups in columns only with `true`. Now every page has its groups in up to three columns, below monitors that are `fixed` and `windows` |
@@ -180,6 +187,10 @@ An item is `{"id", "title", "named", "about", "state", "sign", "on", "adds", "wi
 | `tabs` | A list of `{"title", "groups"}` |
 
 The pages of `shell` and `system`, and of a program with more than 6 pages, are lines in the list at the left, below the name of the program. Another program has one line, and its pages are tabs.
+
+The pages are sorted by their title in the language of the user. The programs that are not part of the system are sorted by their name.
+
+With `within`, the pages of several programs are in one section. Pages with the same title are joined to one page: the groups of the program with the section come first, then those of the others, and those with `last` at the end. A page with `items`, `picker`, `bars`, `strip` or `own` is not joined. An `id` has to be used once in a program only. The settings app adds the bus name to the `id` of a program in the section of another one.
 
 ### Monitors
 
@@ -313,7 +324,7 @@ The program checks every value itself. If one is wrong, it should change nothing
 
 ## Questions
 
-The settings app calls `Ask` on a page with `own` and for fields with `drawn`. A program without them does not need it.
+The settings app calls `Ask` on a page with `own`, for fields with `drawn`, and for the button Record of a text with `keys`. A program without them does not need it.
 
 | Question | Answer |
 | --- | --- |
@@ -321,6 +332,13 @@ The settings app calls `Ask` on a page with `own` and for fields with `drawn`. A
 | `{"try": {"run": "COMMAND", "stays": false}}` | Runs the command once and answers with what it printed. With `stays`, the first line is enough. It is stopped after 10 seconds |
 
 An answer to these two is `{"raw", "code", "failed"}`: the text, the exit code and whether it failed.
+
+`record` waits for a shortcut:
+
+| Question | Answer |
+| --- | --- |
+| `{"record": "start"}` | `{"keys": "Super+E"}` when the keys were pressed. They have no other effect while the program waits. `{"keys": null}` after Escape, after `stop` and when no key is pressed for 15 seconds |
+| `{"record": "stop"}` | `null`. The program does not wait any longer |
 
 `draw` asks for a picture:
 

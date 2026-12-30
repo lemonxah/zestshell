@@ -4,6 +4,8 @@
 
 The settings are in `~/.config/zestshell/shell.toml` and can be changed in the settings app. The file is read again when it changes. `zestshell check` reports mistakes in it.
 
+Without this file the settings are read from `zestshell/shell.toml` in the folders of `XDG_CONFIG_DIRS`, which is `/etc/xdg` if it is not set. The first change in the settings app copies them to the own file.
+
 ## Fonts
 
 ```toml
@@ -12,7 +14,7 @@ fixed-font = "JetBrainsMono Nerd Font"
 fonts-everywhere = true
 ```
 
-These keys are at the top of the file, before the first table. In the settings app they are on the page General.
+These keys are at the top of the file, before the first table. In the settings app they are on the pages Appearance, Effects and Time and language.
 
 - `font` is used by the bar, the launcher, all popups and the settings app. It can be a list such as `"Adwaita Sans,Inter,sans-serif"`, where the first installed font is used
 - `fixed-font` is for terminals and code. Without it, each program keeps its own
@@ -69,7 +71,7 @@ monitors = []
   - `solid`: the bar is one surface from edge to edge
   - `groups`: each of the three lists is one surface
   - `parts`: each part has its own surface
-- The parts are shown in the order of the lists. The page Bar of the settings app adds, removes and moves them, with the pointer or with the arrow keys and Delete
+- The parts are shown in the order of the lists. The page Bar of the settings app adds, removes and moves them, with the pointer or with the arrow keys and Delete. The bar changes at once, and Undo takes back the last step
 - A list that is not in the file has its usual parts, without those that are in one of your lists
 - `monitors` names the monitors that have a bar, such as `["DP-3"]`. An empty list means all of them
 - `clock` in `centre` is always in the middle of the monitor. The parts before and after it are placed next to it. Without `clock`, the whole group is in the middle
@@ -85,7 +87,7 @@ DP-1 = ["system", "media"]
 DP-2 = "DP-1"
 ```
 
-The settings app has both on the page Monitors, in a table with one column for each monitor. A click on the name of a part shows or hides it on all of them. The page also has which monitors have a bar and which one is the main one.
+The settings app has both on the page Bar on each screen, in a table with one column for each monitor. A change is used at once, and Undo takes back the last one. A click on the name of a part shows or hides it on all of them. The page also has which monitors have a bar and which one is the main one.
 
 | Part | Shows | Click | Right click | Middle click | Wheel |
 | --- | --- | --- | --- | --- | --- |
@@ -188,7 +190,7 @@ longest = "100%"
 battery = "8BitDo Ultimate 2"
 ```
 
-The page Your own parts of the settings app makes, changes, places, copies and removes them:
+The page Bar parts of the settings app makes, changes, places, copies and removes them:
 
 - It shows the part as it is in the bar, what the command printed last, and what the shell reads from it. "Try" runs a command before it is applied, for 10 seconds at most
 - A new part starts empty, or from a custom module of a waybar configuration. `exec`, `interval`, `format`, `format-icons`, `on-click` and the other keys for the mouse are taken over. Keys that zestshell does not have are named
@@ -393,7 +395,7 @@ The colours are made again when a wallpaper or one of these settings changes, al
 
 - `wallpapers = "all"` takes one colour from the wallpaper of each connected monitor and averages them. The hue is the average, and the strength of the colours is kept, so that different hues do not turn grey. A wallpaper on two monitors counts twice, and a grey wallpaper has little weight. If the colours cancel each other out, the strongest one is used
 - `wallpapers = "main"` takes the colour from the wallpaper of the main monitor
-- `main-monitor` is the name of the main monitor. Without it, the largest one is used. In the settings app it is on the page Monitors
+- `main-monitor` is the name of the main monitor. Without it, the largest one is used. In the settings app it is on the page Bar on each screen
 - `scheme` is `vibrant`, `tonal-spot`, `expressive`, `fidelity`, `content`, `neutral`, `monochrome`, `rainbow` or `fruit-salad`
 - `icons` makes a copy of the Papirus folders in the colour of the wallpaper, in `~/.local/share/icons`
 - `templates` are configuration files of matugen. The `input_path` of each template is written to its `output_path` with the new colours. The filters `set_alpha` and `lighten` are supported, other filters are not

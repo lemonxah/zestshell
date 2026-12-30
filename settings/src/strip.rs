@@ -259,15 +259,13 @@ pub fn act(open: &mut Open, strip: &Strip, act: &Act) -> Option<(Changes, String
         }
         return None;
     }
-    let before = open.changes.clone();
     let (lists, words) = Order::of(open, strip).put(act)?;
-    for (id, value) in strip.lists.iter().zip(lists) {
-        open.set(id, value);
-    }
+    let names = strip.lists.iter().cloned();
+    let values = names.zip(lists).collect();
     if let Act::Put(part, ..) | Act::Add(part) = act {
         open.marked.insert(MARKED.to_owned(), part.clone());
     }
-    Some((before, words))
+    Some((values, words))
 }
 
 fn along(is_upright: bool, parts: Vec<Element<'_, Message>>, gap: f32) -> Element<'_, Message> {

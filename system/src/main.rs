@@ -23,7 +23,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 use zestshell_common::{hyprland, process, shell, zestwm as session};
 use zestshell_settings_protocol::service::{Answer, Provider, Tell, serve_until_idle};
-use zestshell_settings_protocol::{Changes, Description, PROTOCOL, Page};
+use zestshell_settings_protocol::{Changes, Description, PROTOCOL, Page, joined};
 
 const NAME: &str = "org.zest.System";
 const IDLE: Duration = Duration::from_secs(40);
@@ -82,7 +82,8 @@ impl System {
                 let page: fn() -> Option<Page> = page;
                 is_hyprland.then(|| start(page))
             });
-            let rest = [appearance::page, defaults::page, clock::page, about::page].map(start);
+            let defaults = start(defaults::page);
+            let rest = [appearance::page, clock::page, about::page].map(start);
             let done =
                 |part: std::thread::ScopedJoinHandle<'_, Option<Page>>| part.join().ok().flatten();
             let (own_displays, own): (Vec<Page>, Vec<Page>) =
@@ -91,8 +92,6 @@ impl System {
             pages.extend(displays.and_then(done));
             let mut pages: Vec<Page> = pages.into_iter().map(monitors::dressed_page).collect();
             let wallpapers = monitors::wallpapers();
-            let (themes, own): (Vec<Page>, Vec<Page>) =
-                own.into_iter().partition(zestwm::is_themes);
             for page in &mut pages {
                 monitors::with_wallpapers(page, &wallpapers);
             }
@@ -100,11 +99,11 @@ impl System {
             pages.extend(done(network));
             pages.extend(done(bluetooth));
             pages.extend(done(power));
+            pages.extend(done(defaults));
             pages.extend(effects::with_preview(own, &wallpapers));
             pages.extend(windows.into_iter().flatten().filter_map(done));
-            let rest = rest.into_iter().filter_map(done).collect();
-            pages.extend(appearance::with_themes(themes, rest));
-            pages
+            pages.extend(rest.into_iter().filter_map(done));
+            joined(pages)
         })
     }
 

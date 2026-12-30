@@ -87,7 +87,9 @@ fn look(themes: Vec<Choice>) -> Page {
                     Field::font("font.family", "Font", "", "")
                         .fixed()
                         .unset("Chosen by the system")
-                        .help("The font for all programs is set in Shell, on the page General."),
+                        .help(
+                            "The font for all programs is set in System, on the page Appearance.",
+                        ),
                     number("font.size", "Size", (6.0, 32.0, 0.5), "pt"),
                     number("font.line_height", "Line height", (0.8, 2.0, 0.05), ""),
                 ],

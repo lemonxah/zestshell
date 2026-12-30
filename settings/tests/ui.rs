@@ -144,8 +144,8 @@ fn a_program_that_is_not_there_is_told() {
 }
 
 #[test]
-fn the_shell_is_opened_when_nothing_is_wanted() {
-    for (names, chosen) in [(["login", "shell"], 1), (["login", "system"], 0)] {
+fn the_system_is_opened_when_nothing_is_wanted() {
+    for (names, chosen) in [(["login", "shell"], 0), (["login", "system"], 1)] {
         let mut app = App::new(Palette::default(), None);
         let listed = Listed {
             places: names.map(|name| place(name, name)).to_vec(),
@@ -462,6 +462,25 @@ fn an_old_answer_is_ignored() {
         Message::Described(1, 2, Box::new(Err("new".into()))),
     );
     assert!(shows(&app, "new"));
+}
+
+#[test]
+fn an_answer_from_before_a_change_is_not_shown() {
+    let mut app = open();
+    let broken = |turn: u64, why: &str| Message::Described(1, turn, Box::new(Err(why.into())));
+    let is_open = |app: &App| app.section().unwrap().open().is_some();
+    send(&mut app, Message::Changed);
+    send(&mut app, Message::Run("anything".into()));
+    send(&mut app, Message::Changed);
+    send(&mut app, broken(2, "before"));
+    assert!(is_open(&app));
+    send(&mut app, Message::Changed);
+    send(&mut app, broken(3, "after"));
+    assert!(shows(&app, "after"));
+    send(&mut app, broken(4, "the last"));
+    assert!(shows(&app, "the last"));
+    send(&mut app, broken(5, "nobody asked"));
+    assert!(shows(&app, "the last"));
 }
 
 #[test]

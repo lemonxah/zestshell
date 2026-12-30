@@ -12,6 +12,12 @@ msgstr "%A %d %B %Y"
 msgid "%H:%M, %A, %d %B"
 msgstr "%H:%M, %A %d %B"
 
+msgid "* stands for any text. If several rules fit a window, the later one counts."
+msgstr "* remplace n’importe quel texte. Si plusieurs règles conviennent à une fenêtre, la dernière compte."
+
+msgid "* stands for any text. The rest of the rule is set after it was added."
+msgstr "* remplace n’importe quel texte. Le reste de la règle se règle après l’ajout."
+
 msgid "0 fits the size to the height of the bar."
 msgstr "0 adapte la taille à la hauteur de la barre."
 
@@ -87,6 +93,9 @@ msgstr "Une commande"
 msgid "A custom module from your waybar config"
 msgstr "Un module personnalisé de votre configuration de waybar"
 
+msgid "A file that ends with .ics, a folder with such files, or an address that starts with https:// or webcal://."
+msgstr "Un fichier qui se termine par .ics, un dossier avec de tels fichiers ou une adresse qui commence par https:// ou webcal://."
+
 msgid "A font that is changed in one program afterwards stays until the font here is changed again. The login and lock screen have their own setting."
 msgstr "Une police changée ensuite dans un programme reste jusqu'à ce que la police soit de nouveau changée ici. L'écran de connexion et l'écran de verrouillage ont leur propre réglage."
 
@@ -129,6 +138,18 @@ msgstr "Ajouter"
 msgid "Add a button"
 msgstr "Ajouter un bouton"
 
+msgid "Add a calendar"
+msgstr "Ajouter un calendrier"
+
+msgid "Add a folder"
+msgstr "Ajouter un dossier"
+
+msgid "Add a layout"
+msgstr "Ajouter une disposition"
+
+msgid "Add a panel"
+msgstr "Ajouter un panneau"
+
 msgid "Add VPN or profile"
 msgstr "Ajouter un VPN ou un profil"
 
@@ -144,6 +165,9 @@ msgstr "Ajouter un programme"
 msgid "Add a rule"
 msgstr "Ajouter une règle"
 
+msgid "Add a shortcut"
+msgstr "Ajouter un raccourci"
+
 msgid "Add a state"
 msgstr "Ajouter un état"
 
@@ -155,6 +179,12 @@ msgstr "Ajouter une variable"
 
 msgid "Add an app"
 msgstr "Ajouter un programme"
+
+msgid "Add keys for the lock screen"
+msgstr "Ajouter des touches"
+
+msgid "Add keys that repeat"
+msgstr "Ajouter des touches qui se répètent"
 
 msgid "Add or reorder parts"
 msgstr "Ajouter ou ordonner les éléments"
@@ -201,9 +231,6 @@ msgstr "Tous les écrans, en moyenne"
 msgid "All screens"
 msgstr "Tous les écrans"
 
-msgid "All workspaces"
-msgstr "Tous les espaces de travail"
-
 msgid "Allow"
 msgstr "Autoriser"
 
@@ -239,6 +266,9 @@ msgstr "Animations"
 
 msgid "Anonymous identity"
 msgstr "Identité anonyme"
+
+msgid "Another app"
+msgstr "Une autre application"
 
 msgid "Another connection to a network in range"
 msgstr "Une autre connexion à un réseau à portée"
@@ -350,6 +380,12 @@ msgstr "Bande"
 
 msgid "Bar"
 msgstr "Barre"
+
+msgid "Bar on each screen"
+msgstr "Barre par écran"
+
+msgid "Bar parts"
+msgstr "Éléments de la barre"
 
 msgid "Batteries of devices"
 msgstr "Batteries des appareils"
@@ -519,6 +555,9 @@ msgstr "Modifié, non appliqué"
 msgid "Changes for all themes"
 msgstr "Modifications pour tous les thèmes"
 
+msgid "Changes nothing yet"
+msgstr "Ne change encore rien"
+
 msgid "Charging"
 msgstr "En charge"
 
@@ -588,9 +627,6 @@ msgstr "Presse-papiers"
 msgid "Clock"
 msgstr "Horloge"
 
-msgid "Clock and calendar"
-msgstr "Horloge et calendrier"
-
 msgid "Close"
 msgstr "Fermer"
 
@@ -603,8 +639,8 @@ msgstr "Code"
 msgid "Codes such as us, de or za, separated by commas."
 msgstr "Codes comme us, de ou za, séparés par des virgules."
 
-msgid "Codes such as us, de or za, separated by commas. Empty is us."
-msgstr "Codes comme us, de ou za, séparés par des virgules. Vide est us."
+msgid "Codes such as us, de or za. A variant is such as intl."
+msgstr "Codes comme us, de ou za. Une variante est par exemple intl."
 
 msgid "Colour"
 msgstr "Couleur"
@@ -654,6 +690,9 @@ msgstr "Couleurs de tout le reste"
 msgid "Colours of the wallpaper"
 msgstr "Couleurs du fond d’écran"
 
+msgid "Colours of zestshell"
+msgstr "Couleurs de zestshell"
+
 msgid "Columns and rows"
 msgstr "Colonnes et lignes"
 
@@ -669,8 +708,11 @@ msgstr "Commande pour la cloche"
 msgid "Commands and buttons of yours that can sit in the bar."
 msgstr "Vos commandes et boutons pour la barre."
 
-msgid "Commands that the shell starts."
-msgstr "Commandes que la shell lance."
+msgid "Commands of zestshell"
+msgstr "Commandes de zestshell"
+
+msgid "Commands that run when the session starts."
+msgstr "Commandes lancées au début de la session."
 
 msgid "Computer"
 msgstr "Ordinateur"
@@ -909,6 +951,9 @@ msgstr "Saisir l'utilisateur"
 msgid "Enterprise (802.1X)"
 msgstr "Entreprise (802.1X)"
 
+msgid "Environment variables"
+msgstr "Variables d’environnement"
+
 msgid "Events"
 msgstr "Événements"
 
@@ -996,9 +1041,6 @@ msgstr "Fichiers"
 msgid "Files that can be used"
 msgstr "Fichiers utilisables"
 
-msgid "Files that end with .ics, folders with such files, and addresses that start with https:// or webcal://. Separated by commas."
-msgstr "Fichiers qui se terminent par .ics, dossiers avec de tels fichiers et adresses qui commencent par https:// ou webcal://. Séparés par des virgules."
-
 msgid "Fingers that change the workspace"
 msgstr "Doigts qui changent d'espace"
 
@@ -1047,9 +1089,6 @@ msgstr "Dossier des captures"
 msgid "Folders"
 msgstr "Dossiers"
 
-msgid "Folders that are searched"
-msgstr "Dossiers où chercher"
-
 msgid "Font"
 msgstr "Police"
 
@@ -1083,9 +1122,6 @@ msgstr "Par exemple avec une adresse fixe."
 msgid "For new windows."
 msgstr "Pour les nouvelles fenêtres."
 
-msgid "For new windows. * stands for any text. If several rules fit a window, the later one counts."
-msgstr "Pour les nouvelles fenêtres. * remplace n'importe quel texte. Si plusieurs règles conviennent à une fenêtre, la dernière compte."
-
 msgid "For terminals and code, when the fonts are used in all programs."
 msgstr "Pour les terminaux et le code, quand les polices sont utilisées dans tous les programmes."
 
@@ -1097,9 +1133,6 @@ msgstr "Pour la batterie d'un portable et pour les appareils sans fil."
 
 msgid "For the shell and the settings app. Texts without a translation stay in English."
 msgstr "Pour la shell et les réglages. Les textes sans traduction restent en anglais."
-
-msgid "For the tab Files. Separated by commas. Hidden files are left out."
-msgstr "Pour l'onglet Fichiers. Séparés par des virgules. Les fichiers cachés sont ignorés."
 
 msgid "Forget"
 msgstr "Oublier"
@@ -1407,6 +1440,9 @@ msgstr "Elle n'a rien écrit."
 msgid "It runs now."
 msgstr "Elle s'exécute."
 
+msgid "It starts with the next session."
+msgstr "Il se lance avec la prochaine session."
+
 msgid "It stays open, and each new line replaces the last."
 msgstr "Elle reste ouverte, et chaque nouvelle ligne remplace la précédente."
 
@@ -1497,6 +1533,12 @@ msgstr "Clé"
 msgid "Keyboard"
 msgstr "Clavier"
 
+msgid "Keyboard and mouse"
+msgstr "Clavier et souris"
+
+msgid "Keyboard layouts"
+msgstr "Dispositions du clavier"
+
 msgid "Keys"
 msgstr "Touches"
 
@@ -1508,6 +1550,9 @@ msgstr "Type"
 
 msgid "Kinds"
 msgstr "Types"
+
+msgid "Kinds of animations"
+msgstr "Types d’animations"
 
 msgid "Labels"
 msgstr "Étiquettes"
@@ -1526,6 +1571,9 @@ msgstr "Disposition"
 
 msgid "Layout for tiles"
 msgstr "Disposition de la mosaïque"
+
+msgid "Layout of single workspaces"
+msgstr "Disposition d’espaces de travail particuliers"
 
 msgid "Leave vi mode after copying"
 msgstr "Quitter le mode vi après la copie"
@@ -1776,9 +1824,6 @@ msgstr "Maximum en même temps"
 msgid "Most in the list"
 msgstr "Maximum dans la liste"
 
-msgid "Motion"
-msgstr "Mouvement"
-
 msgid "Mouse"
 msgstr "Souris"
 
@@ -1865,9 +1910,6 @@ msgstr "Nom de l'espace"
 
 msgid "Name of this computer"
 msgstr "Nom de cet ordinateur"
-
-msgid "Names of panels that get no blur and no animation, separated by commas."
-msgstr "Noms des panneaux sans flou ni animation, séparés par des virgules."
 
 msgid "Needs a login"
 msgstr "Connexion requise"
@@ -2136,14 +2178,8 @@ msgstr "Une fois"
 msgid "One"
 msgstr "Une"
 
-msgid "One font for all programs is set in Shell, on the page General."
-msgstr "Une police pour tous les programmes se règle dans Shell, sur la page Général."
-
 msgid "One main window"
 msgstr "Une fenêtre principale"
-
-msgid "One of both is enough. The rest is set afterwards."
-msgstr "L'un des deux suffit. Le reste se règle ensuite."
 
 msgid "One picture over all screens."
 msgstr "Une image étalée sur tous les écrans."
@@ -2184,6 +2220,9 @@ msgstr "Opacité avec focus"
 msgid "Opacity without focus"
 msgstr "Opacité sans focus"
 
+msgid "Opacity {}%"
+msgstr "Opacité {} %"
+
 msgid "Opaque title bars in the colours of the wallpaper."
 msgstr "Barres de titre opaques aux couleurs du fond d’écran."
 
@@ -2222,6 +2261,9 @@ msgstr "Ordre des numéros"
 
 msgid "Other"
 msgstr "Autres"
+
+msgid "Other changes"
+msgstr "Autres changements"
 
 msgid "Other connections"
 msgstr "Autres connexions"
@@ -2336,9 +2378,6 @@ msgstr "Mettre en pause pendant un jeu en plein écran"
 
 msgid "Pen"
 msgstr "Crayon"
-
-msgid "Pens and touch"
-msgstr "Stylets et écran tactile"
 
 msgid "Percentage"
 msgstr "Pourcentage"
@@ -2544,9 +2583,6 @@ msgstr "Rappel avant un événement"
 msgid "Remote control"
 msgstr "Télécommande"
 
-msgid "Remote desktops and virtual machines ask for this while they have the focus. A shortcut on the Shortcuts page takes them back."
-msgstr "Les bureaux à distance et les machines virtuelles le demandent quand ils ont le focus. Un raccourci de la page Raccourcis les reprend."
-
 msgid "Remove"
 msgstr "Retirer"
 
@@ -2555,9 +2591,6 @@ msgstr "Retirer le dernier palier"
 
 msgid "Remove this part"
 msgstr "Retirer cet élément"
-
-msgid "Remove this rule"
-msgstr "Retirer cette règle"
 
 msgid "Remove {}"
 msgstr "Retirer {}"
@@ -2673,6 +2706,9 @@ msgstr "sam."
 msgid "Saturday"
 msgstr "samedi"
 
+msgid "Save"
+msgstr "Enregistrer"
+
 msgid "Save to a file, Ctrl+S"
 msgstr "Enregistrer dans un fichier, Ctrl+S"
 
@@ -2759,9 +2795,6 @@ msgstr "Sélection et presse-papiers"
 
 msgid "Sep"
 msgstr "sept."
-
-msgid "Separated by commas."
-msgstr "Séparés par des virgules."
 
 msgid "September"
 msgstr "septembre"
@@ -2880,14 +2913,11 @@ msgstr "Disques affichés"
 msgid "Shown in the bar in this order."
 msgstr "Affichés dans la barre dans cet ordre."
 
-msgid "Shown in the bar in this order. More parts can be made on the page Your own parts."
-msgstr "Affichés dans la barre dans cet ordre. D'autres éléments se créent sur la page Vos propres éléments."
+msgid "Shown in the bar in this order. More parts can be made on the page Bar parts."
+msgstr "Affichés dans la barre dans cet ordre. D’autres éléments peuvent être créés sur la page Éléments de la barre."
 
 msgid "Shut down"
 msgstr "Éteindre"
-
-msgid "Single workspaces"
-msgstr "Espaces de travail individuels"
 
 msgid "Sixth monitor"
 msgstr "Sixième écran"
@@ -2997,8 +3027,8 @@ msgstr "Partir de zéro"
 msgid "Start the recording, Enter"
 msgstr "Démarrer l'enregistrement, Entrée"
 
-msgid "Startup"
-msgstr "Démarrage"
+msgid "Start with the session"
+msgstr "Lancer avec la session"
 
 msgid "State"
 msgstr "État"
@@ -3054,20 +3084,8 @@ msgstr "Comme 100%"
 msgid "Such as 20, 20 from the left and the top, or -20, -20 from the right and the bottom. The window floats."
 msgstr "Par exemple 20, 20 depuis la gauche et le haut, ou -20, -20 depuis la droite et le bas. La fenêtre flotte."
 
-msgid "Such as 7."
-msgstr "Par exemple 7."
-
 msgid "Such as 960x540. The window floats."
 msgstr "Par exemple 960x540. La fenêtre flotte."
-
-msgid "Such as QT_QPA_PLATFORMTHEME."
-msgstr "Par exemple QT_QPA_PLATFORMTHEME."
-
-msgid "Such as Super+E."
-msgstr "Par exemple Super+E."
-
-msgid "Such as bar."
-msgstr "Par exemple bar."
 
 msgid "Such as grp:alt_shift_toggle to change the layout or caps:escape."
 msgstr "Par exemple grp:alt_shift_toggle pour changer la disposition ou caps:escape."
@@ -3084,6 +3102,9 @@ msgstr "Par exemple vpn.example.org:51820"
 msgid "Such as weather"
 msgstr "Comme weather"
 
+msgid "Such as ~/Pictures/Wallpapers."
+msgstr "Par exemple ~/Pictures/Wallpapers."
+
 msgid "Suggested: {}"
 msgstr "Suggestion : {}"
 
@@ -3096,8 +3117,14 @@ msgstr "dimanche"
 msgid "Super and the wheel zoom the screen"
 msgstr "Super et la molette agrandissent l’écran"
 
+msgid "Super, Alt, Ctrl, Shift and a key, with + between them."
+msgstr "Super, Alt, Ctrl, Shift et une touche, séparées par +."
+
 msgid "Super, Alt, Ctrl, Shift and a key, with + between them. Empty turns it off."
 msgstr "Super, Alt, Ctrl, Shift et une touche, avec + entre elles. Vide le désactive."
+
+msgid "Super, Alt, Ctrl, Shift and a key, with + between them. It works at once."
+msgstr "Super, Alt, Ctrl, Shift et une touche, séparées par +. Il fonctionne aussitôt."
 
 msgid "Suspend"
 msgstr "Veille"
@@ -3162,6 +3189,9 @@ msgstr "Test avec {}%"
 msgid "Text"
 msgstr "Texte"
 
+msgid "Text of apps"
+msgstr "Texte des applications"
+
 msgid "Text size"
 msgstr "Taille du texte"
 
@@ -3225,9 +3255,6 @@ msgstr "Le bouton est masqué sans commande."
 msgid "The camera is used by {}"
 msgstr "La caméra est utilisée par {}"
 
-msgid "The class that zwmctl clients shows, such as discord."
-msgstr "La classe que montre zwmctl clients, par exemple discord."
-
 msgid "The class that zwmctl clients shows, such as mpv."
 msgstr "La classe que zwmctl clients affiche, comme mpv."
 
@@ -3236,9 +3263,6 @@ msgstr "Les couleurs viennent maintenant de tous les fonds d'écran."
 
 msgid "The colours do not come from a wallpaper now."
 msgstr "Les couleurs ne viennent pas d'un fond d'écran pour le moment."
-
-msgid "The colours of the wallpaper are set in Shell."
-msgstr "Les couleurs du fond d'écran se règlent dans Shell."
 
 msgid "The command works."
 msgstr "La commande fonctionne."
@@ -3291,9 +3315,6 @@ msgstr "Le premier écran reçoit les premiers numéros. L'écran choisi échang
 msgid "The focused monitor"
 msgstr "L'écran qui a le focus"
 
-msgid "The font for all programs is set in Shell, on the page General."
-msgstr "La police pour tous les programmes se règle dans Shell, sur la page Général."
-
 msgid "The graphics card draws the pointer. Turn it off if the pointer flickers or is missing."
 msgstr "La carte graphique dessine le pointeur. À désactiver si le pointeur clignote ou manque."
 
@@ -3317,9 +3338,6 @@ msgstr "La liste est vide"
 
 msgid "The main monitor"
 msgstr "L'écran principal"
-
-msgid "The main monitor is chosen on the page Monitors."
-msgstr "L'écran principal se choisit sur la page Écrans."
 
 msgid "The microphone is off and used by {}"
 msgstr "Le micro est coupé et utilisé par {}"
@@ -3548,9 +3566,6 @@ msgstr "Ils marchent aussi quand l'écran est verrouillé. Les touches multiméd
 
 msgid "They are undone after 20 seconds if they are not kept."
 msgstr "Ils sont annulés après 20 secondes s'ils ne sont pas gardés."
-
-msgid "They repeat while the keys are held. Such as Super+F11, Super+F12."
-msgstr "Ils se répètent tant que les touches sont tenues. Par exemple Super+F11, Super+F12."
 
 msgid "Thickness"
 msgstr "Épaisseur"
@@ -3912,11 +3927,14 @@ msgstr "Au démarrage de l'interface, et après un clic sur l'élément."
 msgid "When there is nothing to show"
 msgstr "Quand il n'y a rien à afficher"
 
+msgid "Where they open"
+msgstr "Où elles s’ouvrent"
+
 msgid "While an app fills the screen"
 msgstr "Quand un programme remplit l'écran"
 
-msgid "While the app is in fullscreen, its new windows float above it. Classes from zwmctl clients, separated by commas."
-msgstr "Quand le programme est en plein écran, ses nouvelles fenêtres flottent au-dessus. Classes de zwmctl clients, séparées par des virgules."
+msgid "While the app is in fullscreen, its new windows float above it."
+msgstr "Quand l’application est en plein écran, ses nouvelles fenêtres flottent au-dessus."
 
 msgid "While the screen is shared"
 msgstr "Quand l'écran est partagé"
@@ -3960,6 +3978,9 @@ msgstr "Fenêtre inactive"
 msgid "Windows"
 msgstr "Fenêtres"
 
+msgid "Windows and workspaces"
+msgstr "Fenêtres et espaces de travail"
+
 msgid "Windows in fullscreen have no border, corners or opacity."
 msgstr "Les fenêtres en plein écran n'ont ni bordure, ni coins, ni opacité."
 
@@ -3971,6 +3992,9 @@ msgstr "Fenêtres qui s'ouvrent et se ferment"
 
 msgid "Windows under the pointer have the focus"
 msgstr "Les fenêtres sous le pointeur ont le focus"
+
+msgid "Windows with a title"
+msgstr "Fenêtres avec un titre"
 
 msgid "WireGuard .conf or OpenVPN .ovpn. Most providers give you one."
 msgstr "WireGuard .conf ou OpenVPN .ovpn. La plupart des fournisseurs en donnent un."
@@ -4080,6 +4104,24 @@ msgstr "expressif"
 msgid "fidelity"
 msgstr "fidèle"
 
+msgid "File, folder or address"
+msgstr "Fichier, dossier ou adresse"
+
+msgid "Files in the launcher"
+msgstr "Fichiers dans le lanceur"
+
+msgid "Floats"
+msgstr "Flotte"
+
+msgid "Fonts of zestshell"
+msgstr "Polices de zestshell"
+
+msgid "For"
+msgstr "Pour"
+
+msgid "For new windows of an app, or with a title."
+msgstr "Pour les nouvelles fenêtres d’une application ou avec un titre."
+
 msgid "fruit salad"
 msgstr "salade de fruits"
 
@@ -4107,6 +4149,12 @@ msgstr "au milieu à droite"
 msgid "monochrome"
 msgstr "monochrome"
 
+msgid "Motion of zestshell"
+msgstr "Mouvement de zestshell"
+
+msgid "Mouse and touchpad"
+msgstr "Souris et pavé tactile"
+
 msgid "neutral"
 msgstr "neutre"
 
@@ -4116,17 +4164,80 @@ msgstr "nits"
 msgid "now"
 msgstr "à l'instant"
 
+msgid "Numbers and labels"
+msgstr "Numéros et libellés"
+
 msgid "part"
 msgstr "élément"
 
+msgid "Pens and touch screens"
+msgstr "Stylets et écrans tactiles"
+
+msgid "Press the keys"
+msgstr "Appuyez sur les touches"
+
+msgid "Programs started from now on get it."
+msgstr "Les programmes lancés à partir de maintenant la reçoivent."
+
+msgid "Programs started from now on get these."
+msgstr "Les programmes lancés à partir de maintenant les reçoivent."
+
 msgid "rainbow"
 msgstr "arc-en-ciel"
+
+msgid "Recordings and sound"
+msgstr "Enregistrements et son"
+
+msgid "Remote desktops"
+msgstr "Bureaux à distance"
+
+msgid "Remote desktops and virtual machines ask for this while they have the focus. A shortcut on this page takes them back."
+msgstr "Les bureaux à distance et les machines virtuelles le demandent quand ils ont le focus. Un raccourci de cette page les reprend."
 
 msgid "right"
 msgstr "droite"
 
 msgid "the address"
 msgstr "l'adresse"
+
+msgid "The class that zwmctl clients shows."
+msgstr "La classe que zwmctl clients affiche."
+
+msgid "The first one is used at the start. Without a layout it is us."
+msgstr "La première sert au début. Sans disposition, c’est us."
+
+msgid "The group Colours of zestshell can take them from the wallpaper."
+msgstr "Le groupe Couleurs de zestshell peut les prendre du fond d’écran."
+
+msgid "The group Fonts of zestshell can set one font for all programs."
+msgstr "Le groupe Polices de zestshell peut définir une police pour tous les programmes."
+
+msgid "The main monitor is chosen on the page Bar on each screen."
+msgstr "L’écran principal se choisit sur la page Barre par écran."
+
+msgid "The name that the program gives its panel."
+msgstr "Le nom que le programme donne à son panneau."
+
+msgid "The tab Files searches these folders. Hidden files are left out."
+msgstr "L’onglet Fichiers cherche dans ces dossiers. Les fichiers cachés sont ignorés."
+
+msgid "The wallpaper chooser shows the pictures and videos in them."
+msgstr "Le choix du fond d’écran montre les images et les vidéos qu’ils contiennent."
+
+msgid "Their events are in the calendar of the clock."
+msgstr "Leurs événements sont dans le calendrier de l’horloge."
+
+msgid "They get no blur and no animation."
+msgstr "Ils n’ont ni flou ni animation."
+
+msgid "They repeat while the keys are held."
+msgstr "Ils se répètent tant que les touches sont maintenues."
+
+msgid "Time and language"
+msgstr "Heure et langue"
+
+msgid "Title bar in stacked mode"
+msgstr "Barre de titre en mode empilé"
 
 msgid "tonal spot"
 msgstr "tonal"

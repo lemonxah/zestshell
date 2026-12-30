@@ -305,6 +305,7 @@ pub struct Shell {
     state: State,
     reader: Reader,
     is_stale: bool,
+    dismissed: Option<String>,
     tip_timer: Option<RegistrationToken>,
     tip_for: Option<(String, i32)>,
     timer: Option<(RegistrationToken, Instant)>,
@@ -341,6 +342,9 @@ pub fn run() -> Result<(), String> {
     let (orders, services) = services::start(tell, &config);
     let look = Look::load(&theme);
     let recipe = Recipe::of(&config);
+    if config.colours.from_wallpaper && !theme.exists() {
+        work::start(&["theme", "follow"]);
+    }
     let mut shell = Shell {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &handle),
@@ -377,6 +381,7 @@ pub fn run() -> Result<(), String> {
         state: State::new(config, look, orders),
         reader: Reader::default(),
         is_stale: true,
+        dismissed: None,
         tip_timer: None,
         tip_for: None,
         timer: None,
@@ -1494,7 +1499,17 @@ impl Shell {
         self.is_stale = true;
     }
 
+    fn dismiss(&mut self) {
+        let Some(monitor) = self.dismissed.take() else {
+            return;
+        };
+        if self.monitors().iter().any(|(name, ..)| *name == monitor) {
+            self.state.decide(false);
+        }
+    }
+
     fn refresh(&mut self) {
+        self.dismiss();
         let mut is_new = self.is_stale;
         while std::mem::take(&mut self.is_stale) {
             self.sync();
@@ -1932,8 +1947,10 @@ impl LayerShellHandler for Shell {
         self.capture_closed(layer.wl_surface());
         if let Some(at) = self.at_surface(layer.wl_surface()) {
             let window = self.windows.remove(at);
-            if matches!(window.place, Place::Popup(..)) {
-                self.state.close();
+            match &window.place {
+                Place::Popup(..) => self.state.close(),
+                Place::Dialog(_, monitor) => self.dismissed = Some(monitor.clone()),
+                _ => {}
             }
             window.destroy();
         }

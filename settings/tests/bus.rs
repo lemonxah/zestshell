@@ -184,7 +184,7 @@ async fn the_pages_of_a_guest_are_in_the_section_of_its_host() {
     let place = &listed.places[0];
 
     let whole = bus::describe_place(&bus, place).await.unwrap();
-    assert_eq!(whole.pages.len(), 6);
+    assert_eq!(whole.pages.len(), 3);
     assert_eq!(whole.problem, None);
     assert_eq!(whole.mistakes(), Vec::<String>::new());
     let id = format!("{guest}/text");

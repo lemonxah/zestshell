@@ -60,7 +60,7 @@ impl Config {
     }
 
     pub fn load(path: &Path) -> Result<Self, String> {
-        match std::fs::read_to_string(path) {
+        match files::read(path) {
             Ok(text) => Self::read(&text).map_err(|error| format!("{}: {error}", path.display())),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(format!("{}: {error}", path.display())),
@@ -169,7 +169,7 @@ impl Changes {
     }
 
     pub fn save(&self, file: &Path) -> Result<(), String> {
-        let text = match std::fs::read_to_string(file) {
+        let text = match files::read(file) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(error) => return Err(format!("{}: {error}", file.display())),

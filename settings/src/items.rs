@@ -29,7 +29,7 @@ impl<'a> Look<'a> {
         let palette = self.palette;
         let has_list = self.listed().count() > 1;
         if has_list && width >= APART && !self.has_tabs() {
-            let head = container(self.head()).padding(Padding::from(AROUND).bottom(16));
+            let head = container(self.head_with(None)).padding(Padding::from(AROUND).bottom(16));
             let list = container(self.list(item)).padding([0.0, SIDE]);
             let list = scrollable(list)
                 .on_scroll(|_| Message::Rolled)
@@ -39,7 +39,8 @@ impl<'a> Look<'a> {
                 .height(Fill);
             let edge = container(space()).width(1).height(Fill);
             let edge = edge.style(move |_| style::hairline(&palette));
-            let details = self.details(item, width - LIST - 1.0 - 2.0 * AROUND);
+            let details = width - LIST - 1.0 - 2.0 * AROUND;
+            let details = self.details(item, details, self.acts_of_page());
             let details = container(details).width(Fill).padding(AROUND);
             return row![
                 column![head, list].width(LIST),
@@ -49,7 +50,7 @@ impl<'a> Look<'a> {
             .into();
         }
         let list = has_list.then(|| column![self.list(item), line(palette)].spacing(20));
-        let details = self.details(item, width - 2.0 * AROUND);
+        let details = self.details(item, width - 2.0 * AROUND, None);
         let parts = column![self.head(), list, details].spacing(20);
         let parts = container(parts.max_width(WIDTH))
             .width(Fill)
@@ -103,9 +104,16 @@ impl<'a> Look<'a> {
         container(line).padding(Padding::ZERO.top(above)).into()
     }
 
-    fn details(&self, item: &'a Item, width: f32) -> Element<'a, Message> {
+    fn details(
+        &self,
+        item: &'a Item,
+        width: f32,
+        acts: Option<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
         let room = width.min(WIDTH);
-        let mut parts = Column::new().push(self.title(item, room)).spacing(22);
+        let title = row![self.title(item), acts];
+        let title = container(title.spacing(8).align_y(Center)).width(room);
+        let mut parts = Column::new().push(title).spacing(22);
         parts = parts.extend(self.notes());
         if !item.steps.is_empty() {
             parts = parts.push(self.steps(&item.steps));
@@ -126,7 +134,7 @@ impl<'a> Look<'a> {
             .into()
     }
 
-    pub fn title(&self, item: &'a Item, room: f32) -> Element<'a, Message> {
+    pub fn title(&self, item: &'a Item) -> Element<'a, Message> {
         let palette = self.palette;
         let back = item.within.as_ref().map(|outer| {
             let back = button(center(sign(Icon::ChevronLeft, 18.0, palette.text)))
@@ -147,9 +155,7 @@ impl<'a> Look<'a> {
         let words = container(words).width(Fill).height(HEAD).clip(true);
         let acts = self.buttons(&item.id, &item.buttons);
         let line = row![back, words, acts, self.switch(item)];
-        container(line.spacing(12).align_y(Center))
-            .width(room)
-            .into()
+        line.spacing(12).align_y(Center).width(Fill).into()
     }
 
     pub fn switch(&self, item: &'a Item) -> Option<Element<'a, Message>> {

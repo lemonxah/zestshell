@@ -8,6 +8,7 @@ pub mod find;
 pub mod headset;
 pub mod join;
 pub mod light;
+mod lists;
 pub mod media;
 pub mod network;
 pub mod notes;

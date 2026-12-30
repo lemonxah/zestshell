@@ -1,5 +1,5 @@
 use super::trial::{self, Board};
-use super::{bars, pages, parts};
+use super::{bars, lists, pages, parts};
 use crate::config::{self, Config, MODULES};
 use crate::icons::{self, Icons};
 use crate::walls::Walls;
@@ -32,6 +32,7 @@ struct Shell {
 }
 
 struct Undo {
+    id: &'static str,
     before: String,
     after: String,
     told: &'static str,
@@ -151,10 +152,6 @@ fn heard() -> Vec<String> {
     crate::notes::programs(&text.unwrap_or_default())
 }
 
-fn words(list: &[String]) -> String {
-    list.join(", ")
-}
-
 impl Shell {
     fn load(&self) -> (Config, Option<String>) {
         match Config::load(&self.file) {
@@ -169,13 +166,6 @@ impl Shell {
     }
 }
 
-const LISTS: [&str; 4] = [
-    "bar.monitors",
-    "wallpapers.folders",
-    "calendars.sources",
-    "launcher.folders",
-];
-
 fn item(id: &str, value: &Value) -> Result<Option<Item>, String> {
     let wrong = || format!("the value of {id} does not fit");
     Ok(Some(match value {
@@ -188,14 +178,6 @@ fn item(id: &str, value: &Value) -> Result<Option<Item>, String> {
             Some(number) => toml_edit::value(number),
             None => return Err(wrong()),
         },
-        Value::String(text) if LISTS.contains(&id) => {
-            let list: Array = text
-                .split(',')
-                .map(str::trim)
-                .filter(|part| !part.is_empty())
-                .collect();
-            toml_edit::value(list)
-        }
         Value::String(text) if text.is_empty() => return Ok(None),
         Value::String(text) => toml_edit::value(text.as_str()),
         Value::Array(list) => {
@@ -285,6 +267,11 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
         if !(value.is_null() || field.accepts(value)) {
             return Err(format!("the value of {} does not fit", field.label));
         }
+        if let Some(sent) = lists::sent(&config, id, value).filter(|_| !value.is_null()) {
+            let (id, list) = sent?;
+            tables::put(&mut document, id, item(id, &list)?)?;
+            continue;
+        }
         if let Some(place) = id.strip_prefix(ORDER) {
             let name = value.as_str().or(field.usual.as_str());
             let place = place.parse().map_err(|_| format!("{id} is not known"))?;
@@ -332,13 +319,19 @@ fn acted(text: &str, id: &str) -> Result<(String, &'static str), String> {
     let mut document: DocumentMut = text
         .parse()
         .map_err(|error: toml_edit::TomlError| error.to_string())?;
-    let told = parts::act(&mut document, id)?;
+    let told = match lists::removed(&Config::read(text)?, id) {
+        Some((id, list)) => {
+            tables::put(&mut document, id, item(id, &list)?)?;
+            "Removed."
+        }
+        None => parts::act(&mut document, id)?,
+    };
     let text = document.to_string();
     Config::read(&text)?;
     Ok((text, told))
 }
 
-fn typefaces(config: &Config, usual: &Config) -> Page {
+fn typefaces(config: &Config, usual: &Config) -> Group {
     let fixed = config.fixed_font.as_deref().unwrap_or_default();
     let fields = vec![
         Field::font("font", "Font", &config.font, &usual.font)
@@ -356,12 +349,7 @@ fn typefaces(config: &Config, usual: &Config) -> Page {
         .help("Sets them for GTK and KDE apps, zestfiles and zestterm. The sizes stay."),
     ];
     let note = "A font that is changed in one program afterwards stays until the font here is changed again. The login and lock screen have their own setting.";
-    let groups = vec![
-        pages::language(config),
-        Group::new("Fonts", fields).note(note),
-        pages::motion(config, usual),
-    ];
-    Page::new("General", groups)
+    Group::new("Fonts of zestshell", fields).note(note)
 }
 
 fn idle(config: &Config, problem: Option<String>) -> Description {
@@ -447,7 +435,6 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
         protocol: PROTOCOL,
         problem,
         pages: vec![
-            typefaces(config, &usual),
             Page {
                 title: "Bar".into(),
                 groups: vec![
@@ -502,7 +489,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             part("bar.right", "Right", &config.bar.right, &usual.bar.right),
                         ],
                     )
-                    .note("Shown in the bar in this order. More parts can be made on the page Your own parts."),
+                    .note("Shown in the bar in this order. More parts can be made on the page Bar parts."),
                     Group::new(
                         "System",
                         vec![
@@ -542,6 +529,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
             Page {
                 title: "Workspaces".into(),
                 groups: std::iter::once(Group {
+                    title: Some("Numbers and labels".into()),
                     fields: vec![
                         field(
                             "workspaces.per-screen",
@@ -644,17 +632,13 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                 ],
                 ..Page::default()
             },
-            Page {
-                title: "Wallpaper and colours".into(),
-                groups: vec![Group {
-                    fields: vec![
-                        text(
-                            "wallpapers.folders",
-                            "Wallpaper folders",
-                            "Separated by commas.",
-                            &words(&config.wallpapers.folders),
-                            &words(&usual.wallpapers.folders),
-                        ),
+            Page::new(
+                "Appearance",
+                vec![
+                    typefaces(config, &usual),
+                    Group::new(
+                        "Colours of zestshell",
+                        vec![
                         toggle(
                             "colours.from-wallpaper",
                             "Take the colours from the wallpaper",
@@ -665,7 +649,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         field(
                             "colours.wallpapers",
                             "Wallpapers that give the colours",
-                            "The main monitor is chosen on the page Monitors.",
+                            "The main monitor is chosen on the page Bar on each screen.",
                             json!(config.colours.wallpapers.name()),
                             json!(usual.colours.wallpapers.name()),
                             Kind::Choice {
@@ -694,19 +678,22 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             config.colours.icons,
                             usual.colours.icons,
                         ),
-                    ],
-                    ..Group::default()
-                }],
-                ..Page::default()
-            },
+                        ],
+                    ),
+                ],
+            ),
+            Page::new("Effects", vec![pages::motion(config, &usual)]),
+            Page::new("Wallpaper", vec![lists::folders(config)])
+            .last(),
             pages::light(config, &usual),
             pages::captures(config, &usual),
-            pages::launcher(config, &usual),
-            Page {
-                title: "Programs".into(),
-                note: Some("Commands that the shell starts.".into()),
-                groups: vec![Group {
-                    fields: vec![
+            Page::new(
+                "Apps",
+                vec![
+                    lists::files(config),
+                    Group::new(
+                        "Commands of zestshell",
+                        vec![
                         text(
                             "programs.terminal",
                             "Terminal",
@@ -749,11 +736,10 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             &optional(&config.programs.colour_picker),
                             &optional(&usual.programs.colour_picker),
                         ),
-                    ],
-                    ..Group::default()
-                }],
-                ..Page::default()
-            },
+                        ],
+                    ),
+                ],
+            ),
         ],
     }
 }
@@ -766,10 +752,11 @@ impl Provider for Shell {
         let undo = self.undo.as_ref().filter(|undo| undo.after == now);
         for page in &mut description.pages {
             if let Some(own) = &mut page.own {
-                let button = |undo: &Undo| Button::new(parts::UNDO, undo.told);
-                own.undo = undo.map(button);
+                let undo = undo.filter(|undo| undo.id == parts::UNDO);
+                own.undo = undo.map(|undo| Button::new(parts::UNDO, undo.told));
             }
         }
+        lists::with_undo(&mut description.pages, undo.map(|undo| undo.id));
         description
     }
 
@@ -778,8 +765,11 @@ impl Provider for Shell {
         let after = changed(&before, &changes)?;
         self.write(&after)?;
         let adds = [parts::NEW, parts::MODULE];
-        if adds.iter().any(|id| changes.contains_key(*id)) {
+        let adds = adds.iter().any(|id| changes.contains_key(*id));
+        let list = changes.keys().find_map(|id| lists::undo_of(id));
+        if let Some(id) = list.or(adds.then_some(parts::UNDO)) {
             self.undo = Some(Undo {
+                id,
                 told: "The part is added.",
                 before,
                 after,
@@ -790,14 +780,16 @@ impl Provider for Shell {
 
     fn run(&mut self, id: &str) -> Result<(), String> {
         let before = tables::read(&self.file)?;
-        if id == parts::UNDO {
-            let undo = self.undo.take().filter(|undo| undo.after == before);
+        if id == parts::UNDO || lists::is_undo(id) {
+            let undo = self.undo.take();
+            let undo = undo.filter(|undo| undo.id == id && undo.after == before);
             let undo = undo.ok_or("the settings have changed since then")?;
             return self.write(&undo.before);
         }
         let (after, told) = acted(&before, id)?;
         self.write(&after)?;
         self.undo = Some(Undo {
+            id: lists::undo_of(id).unwrap_or(parts::UNDO),
             before,
             after,
             told,
@@ -1146,6 +1138,55 @@ mod tests {
     }
 
     #[test]
+    fn folders_and_calendars_are_added_and_removed_with_undo() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("config.toml");
+        let mut shell = Shell {
+            file: file.clone(),
+            pages: describe,
+            board: Board::default(),
+            undo: None,
+        };
+        let read = || std::fs::read_to_string(&file).unwrap_or_default();
+        let can = |shell: &mut Shell| -> Vec<(String, bool)> {
+            let pages = shell.describe().pages.into_iter();
+            let buttons = pages.flat_map(|page| page.buttons);
+            let undo = buttons.filter(|button| button.undoes);
+            undo.map(|button| (button.id, !button.disabled)).collect()
+        };
+        let usual = Config::default().wallpapers.folders;
+        for (id, undo) in [
+            ("wallpapers.folders", "undo.wallpapers"),
+            ("launcher.folders", "undo.launcher"),
+            ("calendars.sources", "undo.calendars"),
+        ] {
+            assert!(can(&mut shell).iter().all(|(_, can)| !can));
+            let new = |word: &str| Changes::from([(format!("new.{id}"), json!({"word": word}))]);
+            shell.apply(new("~/one two")).unwrap();
+            assert!(shell.apply(new("~/one two")).is_err());
+            assert_eq!(shell.describe().mistakes(), Vec::<String>::new());
+            let is_only = can(&mut shell).iter().all(|(id, can)| *can == (id == undo));
+            assert!(is_only && read().contains("~/one two"));
+            assert!(shell.run(parts::UNDO).is_err());
+            shell.run(&format!("{id}:~/one two.remove")).unwrap();
+            assert!(!read().contains("~/one two"));
+            shell.run(undo).unwrap();
+            assert!(read().contains("~/one two"));
+            shell.run(&format!("{id}:~/one two.remove")).unwrap();
+            shell
+                .run("wallpapers.folders:~/nothing.remove")
+                .unwrap_err();
+            std::fs::write(&file, "").unwrap();
+        }
+        for folder in &usual {
+            shell
+                .run(&format!("wallpapers.folders:{folder}.remove"))
+                .unwrap();
+        }
+        assert!(Config::load(&file).unwrap().wallpapers.folders.is_empty());
+    }
+
+    #[test]
     fn questions_are_answered() {
         let board = Board::default();
         board.write("a", "7");
@@ -1241,10 +1282,7 @@ mod tests {
             ("bar.style".into(), json!("solid")),
             ("bar.width".into(), json!(60)),
             ("system.numbers".into(), json!(true)),
-            (
-                "calendars.sources".into(),
-                json!("~/a, https://b.org/c.ics"),
-            ),
+            ("new.calendars.sources".into(), json!({"word": "~/a, b"})),
             ("calendars.remind-minutes".into(), json!(5)),
             ("notifications.quiet-in-fullscreen".into(), json!(false)),
             ("notifications.kept".into(), json!(20)),
@@ -1254,7 +1292,7 @@ mod tests {
             ("brightness.monitors".into(), json!(false)),
             ("batteries.low".into(), json!(20)),
             ("captures.frames".into(), json!(30)),
-            ("launcher.folders".into(), json!("~/work")),
+            ("new.launcher.folders".into(), json!({"word": "~/work"})),
             ("sleep.minutes".into(), json!(30)),
             ("sleep.only-on-battery".into(), json!(true)),
             ("screens.controllers-keep-awake".into(), json!(false)),
@@ -1264,9 +1302,9 @@ mod tests {
         assert_eq!((config.bar.style.name(), config.bar.width), ("solid", 60));
         assert_eq!(config.animations.name(), "short");
         assert_eq!(config.language.as_deref(), Some("de"));
-        assert_eq!(config.calendars.sources, ["~/a", "https://b.org/c.ics"]);
+        assert_eq!(config.calendars.sources, ["~/a, b"]);
         assert_eq!(config.night.from, "21:30");
-        assert_eq!(config.launcher.folders, ["~/work"]);
+        assert_eq!(config.launcher.folders, ["~", "~/work"]);
         assert_eq!((config.sleep.minutes, config.captures.frames), (30, 30));
         assert!(!config.screens.controllers_keep_awake);
         let wrong = Changes::from([("night.from".into(), json!("half past nine"))]);
@@ -1277,7 +1315,9 @@ mod tests {
     fn the_fonts_are_written() {
         let before = "font = \"A\"\n[bar]\nheight = 40\n";
         let description = describe(&Config::read(before).unwrap(), None);
-        assert_eq!(description.pages[0].title, "General");
+        let page = description.pages.iter();
+        let mut page = page.filter(|page| page.fields().any(|field| field.id == "font"));
+        assert_eq!(page.next().unwrap().title, "Appearance");
         assert_eq!(description.field("fixed-font").unwrap().value, Value::Null);
         let changes = Changes::from([
             ("fixed-font".into(), json!("Fira Code")),

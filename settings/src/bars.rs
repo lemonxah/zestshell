@@ -263,13 +263,9 @@ impl<'a> Table<'a> {
     }
 }
 
-pub fn act(open: &mut Open, bars: &Bars, act: &Act) -> Option<(Changes, String)> {
-    let before = open.changes.clone();
-    let (set, words) = Table::of(open, bars).put(act)?;
-    for (id, value) in set {
-        open.set(&id, value);
-    }
-    Some((before, words))
+pub fn act(open: &Open, bars: &Bars, act: &Act) -> Option<(Changes, String)> {
+    let (values, words) = Table::of(open, bars).put(act)?;
+    Some((values.into_iter().collect(), words))
 }
 
 pub fn of_cell(row: &str, screen: &str) -> String {

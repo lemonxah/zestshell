@@ -8,7 +8,7 @@ use iced_test::selector::{Candidate, Selector};
 use image::RgbaImage;
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
-use window::{Window, press, press_id, seen};
+use window::{Window, differences, press, press_id, seen};
 use zestshell_settings::app::{App, Message};
 use zestshell_settings::bus::Listed;
 use zestshell_settings::fonts::Fonts;
@@ -140,6 +140,10 @@ fn a_scrolled_list_is_drawn_inside_its_edges() {
 }
 
 fn changes(window: &Window) -> Json {
+    differences(&window.app)
+}
+
+fn waiting(window: &Window) -> Json {
     json!(window.app.section().unwrap().open().unwrap().changes)
 }
 
@@ -271,7 +275,7 @@ fn a_font_is_searched_and_chosen() {
     window.press_at(field);
     window.write("family 07");
     window.key(Named::Enter);
-    assert_eq!(changes(&window), json!({"bar": null}));
+    assert_eq!(waiting(&window), json!({"bar": null}));
 }
 
 #[test]
@@ -439,6 +443,31 @@ fn apps_are_added_swapped_moved_and_removed() {
     press_id(&mut window, "field pinned/item 0 remove");
     assert_eq!(changes(&window), json!({"pinned": []}));
     window.place("The list is empty");
+    let open = window.app.section().unwrap().open().unwrap();
+    assert!(open.changes.is_empty());
+    press_id(&mut window, "undo");
+    assert_eq!(changes(&window), json!({"pinned": ["app5"]}));
+}
+
+#[test]
+fn a_refused_list_is_as_it_was() {
+    let mut window = with(apps(&json!(["app1", "app2"])));
+    let labels = ["Seconds", "Apps", "App 01", "Add an app", "Undo"];
+    let usual = labels.map(|label| window.place(label));
+    let drop_it =
+        |app: &mut App, slot: usize| drop(app.update(Message::Drop("pinned".into(), slot)));
+    drop_it(&mut window.app, 1);
+    drop_it(&mut window.app, 0);
+    assert_eq!(changes(&window), json!({"pinned": []}));
+    let answer =
+        |turn: u64, done: Result<(), String>| Message::Used(0, turn, vec!["pinned".into()], done);
+    drop(window.app.update(answer(1, Err("too late".into()))));
+    assert_eq!(changes(&window), json!({"pinned": []}));
+    drop(window.app.update(answer(2, Err("the disk is full".into()))));
+    assert_eq!(changes(&window), json!({}));
+    window.place("the disk is full");
+    assert!(!window.app.section().unwrap().can_undo());
+    assert_eq!(labels.map(|label| window.place(label)), usual);
 }
 
 #[test]
@@ -476,7 +505,7 @@ fn a_longer_list_moves_nothing_above_it() {
 fn the_icon_of_the_usual_app_is_drawn_after_a_reset() {
     let mut window = with(apps(&json!(["app6"])));
     press_id(&mut window, "field pinned/reset");
-    assert_eq!(changes(&window), json!({"pinned": null}));
+    assert_eq!(changes(&window), json!({"pinned": ["app9"]}));
     let place = seen(&mut window, "App 09")[0];
     let picture = window.picture("apps-reset");
     let pixel = picture.get_pixel(place.x as u32 - 28, place.center_y() as u32);

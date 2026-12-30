@@ -464,6 +464,8 @@ pub fn noted(page: Page) -> Page {
     }
 }
 
+const DEVICES: &str = "Keyboard and mouse";
+
 fn group(title: &str, knobs: &[Knob]) -> Group {
     Group::new(title, knobs.iter().filter_map(Knob::field).collect())
 }
@@ -477,12 +479,12 @@ fn page(title: &str, groups: Vec<Group>) -> Option<Page> {
 }
 
 pub fn keyboard() -> Option<Page> {
-    page("Keyboard", vec![group("", &KEYBOARD)])
+    page(DEVICES, vec![group("Keyboard", &KEYBOARD)])
 }
 
 pub fn mouse() -> Option<Page> {
     page(
-        "Mouse",
+        DEVICES,
         vec![
             group("Pointer", &POINTER),
             group("Touchpad", &TOUCHPAD),

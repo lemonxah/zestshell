@@ -22,6 +22,34 @@ pub fn config() -> PathBuf {
     config_home().join(NAME)
 }
 
+fn common_folders() -> Vec<PathBuf> {
+    let folders = std::env::var_os("XDG_CONFIG_DIRS")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "/etc/xdg".into());
+    std::env::split_paths(&folders)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(NAME))
+        .collect()
+}
+
+fn read_or_common(path: &Path, own: &Path, folders: &[PathBuf]) -> io::Result<String> {
+    let is_missing = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
+    std::fs::read_to_string(path).or_else(|error| {
+        let Some(name) = path.strip_prefix(own).ok().filter(|_| is_missing(&error)) else {
+            return Err(error);
+        };
+        folders
+            .iter()
+            .map(|folder| std::fs::read_to_string(folder.join(name)))
+            .find(|read| !read.as_ref().is_err_and(is_missing))
+            .unwrap_or(Err(error))
+    })
+}
+
+pub fn read(path: &Path) -> io::Result<String> {
+    read_or_common(path, &config(), &common_folders())
+}
+
 pub fn cache() -> PathBuf {
     variable("XDG_CACHE_HOME")
         .unwrap_or_else(|| home().join(".cache"))
@@ -103,6 +131,23 @@ fn put(path: &Path, text: &str, mode: u32) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_file_gives_the_common_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let own = folder.path().join("own");
+        let folders = ["none", "first", "second"].map(|name| folder.path().join(name));
+        let read = |path: &Path| read_or_common(path, &own, &folders).ok();
+        let file = own.join("a.toml");
+        assert_eq!(read(&file), None);
+        replace(&folders[1].join("a.toml"), "first").unwrap();
+        replace(&folders[2].join("a.toml"), "second").unwrap();
+        assert_eq!(read(&file).as_deref(), Some("first"));
+        assert_eq!(read(&own.join("b.toml")), None);
+        assert_eq!(read(&folder.path().join("a.toml")), None);
+        replace(&file, "own").unwrap();
+        assert_eq!(read(&file).as_deref(), Some("own"));
+    }
 
     #[test]
     fn a_file_behind_a_link_is_replaced_and_the_link_stays() {

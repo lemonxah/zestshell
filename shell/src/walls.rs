@@ -40,7 +40,7 @@ fn usable(path: &str) -> Option<PathBuf> {
 
 impl Walls {
     pub fn load() -> Self {
-        std::fs::read_to_string(file())
+        files::read(&file())
             .ok()
             .and_then(|text| toml::from_str(&text).ok())
             .unwrap_or_default()

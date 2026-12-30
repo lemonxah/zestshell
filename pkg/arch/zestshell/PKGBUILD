@@ -8,6 +8,7 @@ url="https://github.com/lemonxah/zestshell"
 license=('MIT')
 options=('!lto' '!debug')
 depends=(
+  'cliphist'
   'dbus'
   'fontconfig'
   'gcc-libs'
@@ -15,6 +16,7 @@ depends=(
   'libglvnd'
   'libxkbcommon'
   'wayland'
+  'wl-clipboard'
 )
 makedepends=('cargo')
 provides=('notification-daemon' 'polkit-agent')
@@ -22,7 +24,6 @@ optdepends=(
   'adw-gtk-theme: light and dark GTK 3 programs'
   'bluez-utils: Bluetooth'
   'bubblewrap: read videos in a sandbox'
-  'cliphist: clipboard history'
   'curl: covers of songs and calendars that are on the internet'
   'ffmpeg: videos as wallpaper and recordings of the screen'
   'headsetcontrol: batteries of more wireless headsets'
@@ -34,7 +35,6 @@ optdepends=(
   'polkit: administrator passwords, and settings of the whole computer'
   'power-profiles-daemon: power profiles'
   'upower: batteries'
-  'wl-clipboard: clipboard history and copied screenshots'
   'xdg-desktop-portal: choose files'
   'zestlogin: lock screen, and settings of the login screen'
   'zestterm: terminal, with settings in the settings app'

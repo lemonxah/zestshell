@@ -12,6 +12,7 @@ use iced_test::runtime::{Action, task};
 use iced_test::selector::{Candidate, Selector};
 use iced_test::simulator::{tap_key, typewrite};
 use image::RgbaImage;
+use serde_json::Value as Json;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use zestshell_settings::app::{App, Message};
@@ -73,6 +74,9 @@ impl Window {
         while let Ok(Some(action)) = next() {
             match action {
                 Action::Output(Message::Described(..)) => {}
+                Action::Output(Message::Used(at, turn, ids, _)) => {
+                    drop(self.app.update(Message::Used(at, turn, ids, Ok(()))));
+                }
                 Action::Widget(operation) => self.interface(|interface, renderer| {
                     let mut next = Some(operation);
                     while let Some(mut operation) = next.take() {
@@ -257,6 +261,17 @@ pub fn spot(window: &mut Window, id: &str) -> Rectangle {
     let spot = spots.iter().find(|(id, ..)| *id == wanted);
     let spot = spot.and_then(|(.., seen)| *seen);
     spot.unwrap_or_else(|| panic!("{id} is not on the screen"))
+}
+
+pub fn differences(app: &App) -> Json {
+    let open = app.section().unwrap().open().unwrap();
+    let fields = open.description.fields().map(|(_, field)| field);
+    let shown = fields.map(|field| (&field.id, open.value(field), &field.value));
+    let others = shown.filter(|(_, now, before)| now != before);
+    others
+        .map(|(id, now, _)| (id.clone(), now.clone()))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 pub fn press_id(window: &mut Window, id: &str) {

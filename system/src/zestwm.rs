@@ -4,12 +4,11 @@ use std::future::Future;
 use zbus::Connection;
 use zestshell_settings_protocol::client;
 use zestshell_settings_protocol::service::{Answer, Tell};
-use zestshell_settings_protocol::{Changes, Description, Draw, Drawn, Kind, Page};
+use zestshell_settings_protocol::{Changes, Description, Draw, Drawn, Page, Record};
 
 const NAME: &str = "org.zest.Wm";
 pub const ID: &str = "zestwm.";
 pub const DISPLAYS: &str = "zestwm.displays.";
-const THEME: &str = "zestwm.theme.name";
 
 fn wait<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
     tokio::runtime::Builder::new_current_thread()
@@ -17,7 +16,6 @@ fn wait<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
         .build()
         .map_err(|error| error.to_string())?
         .block_on(work)
-        .map_err(|error| format!("zestwm: {error}"))
 }
 
 async fn session() -> Result<Connection, String> {
@@ -25,27 +23,9 @@ async fn session() -> Result<Connection, String> {
 }
 
 fn marked(mut description: Description) -> Description {
-    let groups = description
-        .pages
-        .iter_mut()
-        .flat_map(|page| &mut page.groups);
     let mark = |id: &mut String| id.insert_str(0, ID);
-    for field in groups.flat_map(|group| &mut group.fields) {
-        mark(&mut field.id);
-        match &mut field.kind {
-            Kind::Windows { live } => {
-                live.fields.values_mut().for_each(mark);
-                live.switches.iter_mut().for_each(mark);
-            }
-            Kind::Buttons { buttons } => {
-                for button in buttons {
-                    mark(&mut button.id);
-                    button.opens.iter_mut().for_each(mark);
-                    button.sets.iter_mut().for_each(|sets| mark(&mut sets.id));
-                }
-            }
-            _ => {}
-        }
+    for page in &mut description.pages {
+        page.rename(&mark);
     }
     description
 }
@@ -69,12 +49,8 @@ pub fn tell_changes(tell: Tell) {
 }
 
 pub fn is_displays(page: &Page) -> bool {
-    let mut fields = page.groups.iter().flat_map(|group| &group.fields);
-    fields.all(|field| field.id.starts_with(DISPLAYS))
-}
-
-pub fn is_themes(page: &Page) -> bool {
-    page.fields().any(|field| field.id == THEME)
+    let mut fields = page.fields().peekable();
+    fields.peek().is_some() && fields.all(|field| field.id.starts_with(DISPLAYS))
 }
 
 fn own(changes: &Changes) -> Changes {
@@ -85,7 +61,10 @@ fn own(changes: &Changes) -> Changes {
 }
 
 pub fn describe() -> Result<Description, String> {
-    wait(async { client::describe(&session().await?, NAME).await }).map(marked)
+    let described = wait(async { client::describe(&session().await?, NAME).await });
+    described
+        .map(marked)
+        .map_err(|error| format!("zestwm: {error}"))
 }
 
 pub fn apply(changes: &Changes) -> Result<(), String> {
@@ -112,6 +91,12 @@ fn answered(mut drawn: Drawn) -> Drawn {
 }
 
 pub fn ask(question: &Value) -> Result<Answer, String> {
+    if Record::of(question).is_some() {
+        let question = question.clone();
+        return Ok(Box::new(move || {
+            wait(async { client::ask(&session().await?, NAME, &question).await })
+        }));
+    }
     let draw = Draw::of(question).ok_or_else(|| format!("{question} is not known"))??;
     let question = asked(draw)?.question();
     Ok(Box::new(move || {
@@ -129,7 +114,9 @@ pub fn run(action: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
-    use zestshell_settings_protocol::{Button, Choice, Field, Group, Live, PROTOCOL};
+    use zestshell_settings_protocol::{
+        Button, Choice, Field, Group, Item, Kind, Live, PROTOCOL, Tab,
+    };
 
     #[test]
     fn themes_are_drawn_by_zestwm() {
@@ -158,8 +145,6 @@ mod tests {
             ],
         });
         assert_eq!(description.mistakes(), Vec::<String>::new());
-        let is_themes: Vec<bool> = description.pages.iter().map(is_themes).collect();
-        assert_eq!(is_themes, [true, false]);
         let Kind::Buttons { buttons } = &description.field("zestwm.theme.files").unwrap().kind
         else {
             panic!("no buttons");
@@ -184,6 +169,25 @@ mod tests {
             ..Drawn::default()
         });
         assert_eq!(json!(drawn.values), json!({"zestwm.glow.enabled": true}));
+    }
+
+    #[test]
+    fn only_a_page_with_displays_is_one_of_displays() {
+        let page = |id: &str| {
+            let field = Field::toggle(id, "On", true, true);
+            Page::new("A", vec![Group::new("", vec![field])])
+        };
+        assert!(is_displays(&page("zestwm.displays.A-1.on")));
+        assert!(!is_displays(&page("zestwm.windows.gap")));
+        assert!(!is_displays(&Page::new("Window rules", Vec::new())));
+        let rule = Tab::new("", page("rule.mpv.float").groups);
+        let mut rules = Page {
+            items: vec![Item::new("rule.mpv", "mpv", vec![rule])],
+            ..Page::new("Window rules", Vec::new())
+        };
+        rules.rename(&|id| id.insert_str(0, ID));
+        assert_eq!(rules.items[0].id, "zestwm.rule.mpv");
+        assert!(!is_displays(&rules));
     }
 
     #[test]

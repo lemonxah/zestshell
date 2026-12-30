@@ -29,6 +29,9 @@ impl Watch {
     }
 
     fn add(&mut self, file: &Path) -> io::Result<()> {
+        if let Some(folder) = file.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
         let real = file.canonicalize().unwrap_or_else(|_| file.to_owned());
         for path in [file, &real] {
             let Some(folder) = path.parent() else {
@@ -94,6 +97,15 @@ impl AsFd for Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_in_a_missing_folder_is_watched() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("new/a.toml");
+        let watch = Watch::new(std::slice::from_ref(&file)).unwrap();
+        crate::files::replace(&file, "x").unwrap();
+        assert_eq!(watch.wait().unwrap(), [file]);
+    }
 
     #[test]
     fn changes_are_seen_also_behind_links() {

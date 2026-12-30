@@ -1,5 +1,5 @@
 use crate::app::{Form, Message, press};
-use crate::outline::{of_button, of_field, stop};
+use crate::outline::{of_button, of_field, of_record, stop};
 use crate::page::{Frame, Look, small, with_room};
 use crate::signs::sign;
 use crate::spread::{Cell, cells};
@@ -89,8 +89,10 @@ impl<'a> Look<'a> {
             .padding([9.0, SIDE])
             .style(move |_, status| style::bare(&palette, status))
             .on_press(Message::Form(field.id.clone()));
+        let line = stop(of_field(&field.id, "form"), line);
+        let line = (!self.section.is_alone(&field.id)).then_some(line);
         let panel = form.map(|form| self.panel(field, form));
-        column![stop(of_field(&field.id, "form"), line), panel].into()
+        column![line, panel].into()
     }
 
     fn panel(&self, field: &'a Field, form: &'a Form) -> Element<'a, Message> {
@@ -133,7 +135,7 @@ impl<'a> Look<'a> {
                 .map(|help| small(help, &look.palette).size(12));
             parts = parts.push(column![label, line, help].spacing(5));
         }
-        let (words, colour) = match problem {
+        let (words, colour) = match form.problem.as_ref().or(problem.as_ref()) {
             Some(problem) => (Some(problem), palette.danger),
             None => (about.as_ref(), palette.muted),
         };
@@ -185,6 +187,17 @@ impl<'a> Look<'a> {
             .into()
     }
 
+    pub fn record(&self, field: &str, input: Option<&str>, can: bool) -> Element<'a, Message> {
+        let (label, other) = if self.app.is_recording(field, input) {
+            (tr!("Cancel"), tr!("Record"))
+        } else {
+            (tr!("Record"), tr!("Cancel"))
+        };
+        let press = Message::Record(field.to_owned(), input.map(str::to_owned));
+        let button = with_room(label, other, can.then_some(press), self.palette);
+        stop(of_record(field, input), button)
+    }
+
     fn input(
         &self,
         field: &'a Field,
@@ -206,9 +219,16 @@ impl<'a> Look<'a> {
             });
             return cells(shown.collect(), options.len(), room, palette);
         }
+        let is_recording = self.app.is_recording(&field.id, Some(&input.id));
+        let is_free = is_free && !is_recording;
         let is_secret = input.kind == Typed::Secret;
         let write = move |words| Message::Type(input.id.clone(), words);
         let hint = input.hint.as_deref().unwrap_or_default();
+        let (hint, word) = if is_recording {
+            (tr!("Press the keys"), "")
+        } else {
+            (hint, word)
+        };
         let line = text_input(hint, word)
             .id(id.clone())
             .on_input_maybe(is_free.then_some(write))
@@ -226,7 +246,11 @@ impl<'a> Look<'a> {
             let show = with_room(label, other, is_free.then_some(Message::Bare), palette);
             stop(of_field(&field.id, "bare"), show)
         });
-        row![container(stop(id, line)).width(Fill), show]
+        let record = input.keys.then(|| {
+            let can = is_recording || (self.is_free && !form.is_sent);
+            self.record(&field.id, Some(&input.id), can)
+        });
+        row![container(stop(id, line)).width(Fill), show, record]
             .spacing(8)
             .align_y(Center)
             .into()

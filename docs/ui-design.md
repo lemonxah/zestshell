@@ -107,7 +107,9 @@ Labels are above the control. For a switch and a colour they are beside it. Help
 
 - A change is kept in the app until Apply. The field gets a small dot, the line in the sidebar too, and the bottom bar counts the changes
 - An undo icon beside the label puts one field back to its usual value. Its place is always reserved
-- Something that is added, copied or removed is changed at once, and the page has Undo for it
+- Something that is added, copied, moved in a list or removed is changed at once, and the page has one Undo for it. This includes entries that are typed: the form has its own Add or Save, closes when it is saved, and stays open with the error if not
+- A list is never one text with commas. Each entry has its own line
+- A shortcut can be recorded. The button Record is beside its text and becomes Cancel while the app waits for the keys
 - Settings that can make the screen unusable are undone after 20 seconds, unless they are kept
 - A saved text or an answer appears in the status line below the title, not in a window
 
@@ -134,6 +136,7 @@ Labels are above the control. For a switch and a colour they are beside it. Help
 
 ## Texts
 
+- Pages are sorted by their title, in every language
 - British English, in short sentences. Names of pages and labels have one capital letter
 - The label is the name of the thing, not a sentence: "Edge", not "Choose the edge"
 - A button is a verb: "Apply", "Add part", "Try"

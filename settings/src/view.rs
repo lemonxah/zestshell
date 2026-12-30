@@ -23,7 +23,15 @@ const INSET: f32 = 10.0;
 const SIGN: f32 = 16.0;
 const LABEL: f32 = 14.0;
 const SLACK: f32 = 2.0;
-const WIDEST: [&str; 3] = ["Wallpaper and colours", "Pens and touch", "Default apps"];
+const WIDEST: [&str; 7] = [
+    "Bar on each screen",
+    "Bar parts",
+    "Keyboard and mouse",
+    "Light and power",
+    "Time and language",
+    "Window rules",
+    "Workspaces",
+];
 const BAR: f32 = 48.0;
 const FIELD: f32 = 36.0;
 const TWO_LINES: f32 = 34.0;

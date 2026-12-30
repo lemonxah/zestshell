@@ -1,3 +1,4 @@
+use crate::search::plain;
 use crate::translate;
 use futures_util::{Stream, StreamExt, future, stream};
 use serde_json::{Value as Json, json};
@@ -12,12 +13,12 @@ use zestshell_common::zestwm;
 pub use zestshell_settings_protocol::client::{apply, describe, run};
 use zestshell_settings_protocol::client::{ask, proxy, text};
 use zestshell_settings_protocol::{
-    Button, Changes, Description, Draw, Drawn, Kind, Page, Registration, find,
+    Changes, Description, Draw, Drawn, PROTOCOL, Page, Pressed, Record, Registration, find, joined,
 };
 
 const AGAIN: Duration = Duration::from_secs(2);
 const WINDOW_MANAGER: &str = "org.zest.Wm";
-const FIRST: [&str; 4] = ["shell", "system", "wallpaper", "zestwm"];
+const FIRST: [&str; 3] = ["system", "shell", "zestwm"];
 
 #[derive(Debug, Clone, Default)]
 pub struct Listed {
@@ -53,9 +54,9 @@ pub async fn list(bus: &Connection, folders: &[PathBuf]) -> Result<Listed, Strin
         names.contains(name) && !(is_in_system && name == WINDOW_MANAGER)
     });
     let mut places: Vec<Registration> = places.into_iter().map(translate::place).collect();
-    places.sort_by_key(|place| {
+    places.sort_by_cached_key(|place| {
         let first = FIRST.iter().position(|id| *id == place.id);
-        first.unwrap_or(FIRST.len())
+        (first.unwrap_or(FIRST.len()), plain(&place.name))
     });
     Ok(Listed { places, mistakes })
 }
@@ -78,81 +79,59 @@ pub fn watch(name: &str) -> impl Stream<Item = ()> + use<> {
         .flat_map(move |bus| watch_on(bus, &name))
 }
 
+pub fn guest_of<'a>(place: &Registration, id: &'a str) -> Option<&'a str> {
+    let (bus, _) = id.split_once('/')?;
+    place
+        .guests
+        .iter()
+        .any(|guest| guest.bus == bus)
+        .then_some(bus)
+}
+
 fn owner<'a>(place: &'a Registration, id: &'a str) -> (&'a str, &'a str) {
     id.split_once('/')
         .filter(|(bus, _)| place.guests.iter().any(|guest| guest.bus == *bus))
         .unwrap_or((&place.bus, id))
 }
 
-fn put_within(page: &mut Page, bus: &str) {
-    let within = |id: &mut String| *id = format!("{bus}/{id}");
-    let maybe = |id: &mut Option<String>| id.iter_mut().for_each(within);
-    let within_all = |buttons: &mut Vec<Button>| {
-        for button in buttons {
-            within(&mut button.id);
-            maybe(&mut button.opens);
-            button.sets.iter_mut().for_each(|sets| within(&mut sets.id));
-        }
-    };
-    maybe(&mut page.picker);
-    let acts = page.own.iter_mut().filter_map(|own| own.undo.as_mut());
-    acts.for_each(|undo| within(&mut undo.id));
-    within_all(&mut page.buttons);
-    for item in &mut page.items {
-        within(&mut item.id);
-        maybe(&mut item.within);
-        maybe(&mut item.switch);
-        within_all(&mut item.buttons);
-    }
-    for field in page.all_groups_mut().flat_map(|group| &mut group.fields) {
-        within(&mut field.id);
-        field.when.iter_mut().for_each(|when| within(&mut when.id));
-        match &mut field.kind {
-            Kind::Buttons { buttons } | Kind::Form { buttons, .. } => within_all(buttons),
-            Kind::Share { holders, .. } => {
-                holders.iter_mut().for_each(|one| within(&mut one.value));
-            }
-            Kind::Monitors {
-                monitors,
-                main,
-                live,
-                ..
-            } => {
-                maybe(main);
-                let cards = live.iter_mut().filter_map(|live| live.card.as_mut());
-                let buttons = cards.filter_map(|card| card.button.as_mut());
-                buttons.for_each(|button| within(&mut button.id));
-                let live = live.iter_mut().flat_map(|live| live.fields.values_mut());
-                live.for_each(&within);
-                monitors.iter_mut().for_each(|one| maybe(&mut one.opens));
-            }
-            Kind::Windows { live } => {
-                live.fields.values_mut().for_each(&within);
-                live.switches.iter_mut().for_each(&within);
-            }
-            _ => {}
-        }
-    }
-}
-
 pub async fn describe_place(bus: &Connection, place: &Registration) -> Result<Description, String> {
-    let mut whole = describe(bus, &place.bus).await?;
-    let mut problems: Vec<String> = whole.problem.take().into_iter().collect();
-    for guest in &place.guests {
-        match describe(bus, &guest.bus).await {
-            Ok(mut description) => {
-                problems.extend(description.problem.take());
-                for page in &mut description.pages {
-                    put_within(page, &guest.bus);
-                }
-                whole.pages.append(&mut description.pages);
+    let guests = place.guests.iter().map(|guest| describe(bus, &guest.bus));
+    let (own, guests) = future::join(describe(bus, &place.bus), future::join_all(guests)).await;
+    let own = std::iter::once((place, own));
+    let mut problems = Vec::new();
+    let mut pages: Option<Vec<Page>> = None;
+    for (one, described) in own.chain(place.guests.iter().zip(guests)) {
+        let mut description = match described {
+            Ok(description) => description,
+            Err(error) => {
+                problems.push(format!("{}: {error}", one.name));
+                continue;
             }
-            Err(error) => problems.push(format!("{}: {error}", guest.name)),
+        };
+        translate::description(&mut description);
+        let problem = description.problem.take();
+        if description.pages.is_empty() {
+            problems.extend(problem.clone());
         }
+        for page in &mut description.pages {
+            page.problem.clone_from(&problem);
+            if one.bus != place.bus {
+                page.rename(&|id| *id = format!("{}/{id}", one.bus));
+            }
+        }
+        pages.get_or_insert_default().extend(description.pages);
     }
-    whole.problem = (!problems.is_empty()).then(|| problems.join("\n"));
-    translate::description(&mut whole);
-    Ok(whole)
+    let problem = (!problems.is_empty()).then(|| problems.join("\n"));
+    let Some(pages) = pages else {
+        return Err(problem.unwrap_or_default());
+    };
+    let mut pages = joined(pages);
+    pages.sort_by_cached_key(|page| plain(&page.title));
+    Ok(Description {
+        protocol: PROTOCOL,
+        problem,
+        pages,
+    })
 }
 
 pub async fn apply_to_place(
@@ -218,6 +197,17 @@ pub async fn try_in_place(
     let question = json!({"try": {"run": command, "stays": stays}});
     let answer = ask_in_place(place, id, &question).await?;
     serde_json::from_value(answer).map_err(|error| error.to_string())
+}
+
+pub async fn record_in_place(place: &Registration, id: &str) -> Result<Option<String>, String> {
+    let answer = ask_in_place(place, id, &Record::Start.question()).await?;
+    let pressed: Pressed = serde_json::from_value(answer).map_err(|error| error.to_string())?;
+    Ok(pressed.keys)
+}
+
+pub async fn stop_in_place(place: &Registration, id: &str) -> Result<(), String> {
+    let question = Record::Stop.question();
+    ask_in_place(place, id, &question).await.map(drop)
 }
 
 pub type Spoken = (Registration, String, String);

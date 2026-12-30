@@ -287,7 +287,7 @@ pub fn dressed_page(mut page: Page) -> Page {
 }
 
 pub fn wallpapers() -> toml::Table {
-    let text = std::fs::read_to_string(files::config().join("wallpaper.toml"));
+    let text = files::read(&files::config().join("wallpaper.toml"));
     let table = text.ok().and_then(|text| text.parse().ok());
     table.unwrap_or_default()
 }

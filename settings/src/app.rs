@@ -43,7 +43,7 @@ const COPIED: Duration = Duration::from_secs(2);
 const TOP: AbsoluteOffset = AbsoluteOffset { x: 0.0, y: 0.0 };
 const SHADE: f32 = 1e-6;
 const USUAL_SIZE: &str = "11";
-const FIRST: &str = "shell";
+const FIRST: &str = "system";
 const LARGE: [&str; 2] = ["shell", "system"];
 const MOST_TABS: usize = 6;
 pub const OFFERS: usize = 4;
@@ -65,10 +65,13 @@ pub enum Message {
     Form(String),
     Type(String, String),
     Bare,
+    Record(String, Option<String>),
+    Recorded(u64, Result<Option<String>, String>),
+    Stopped,
     Send(String),
     Picked(usize, String, Option<PathBuf>),
     Sent(usize, String, Result<(), String>),
-    Used(usize, String, Result<(), String>),
+    Used(usize, u64, Vec<String>, Result<(), String>),
     Copy(String, String),
     Uncopy(u64),
     Set(String, Json),
@@ -241,6 +244,19 @@ pub enum Notice {
     Failed(String),
 }
 
+#[derive(Debug, Clone)]
+struct Used {
+    value: Json,
+    turn: u64,
+    is_done: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Before {
+    Waiting(Changes),
+    Saved(Changes),
+}
+
 pub struct Open {
     pub description: Description,
     pub changes: Changes,
@@ -248,7 +264,7 @@ pub struct Open {
     pub marked: BTreeMap<String, String>,
     pub fonts: Arc<Fonts>,
     pub(crate) pictures: Pictures,
-    used: BTreeMap<String, (Json, bool)>,
+    used: BTreeMap<String, Used>,
     icons: BTreeMap<PathBuf, Option<Handle>>,
     thumbnails: BTreeMap<Small, (Option<Handle>, bool)>,
     offers: Vec<PathBuf>,
@@ -271,10 +287,15 @@ pub struct Section {
     pub said: Option<String>,
     pub bench: Bench,
     follows: bool,
-    before: Option<Changes>,
+    before: Option<Before>,
+    acted: Option<String>,
+    uses: u64,
     touched: Option<String>,
     index: Vec<Entry>,
     turn: u64,
+    sent: u64,
+    is_asked: bool,
+    asks_again: bool,
 }
 
 #[derive(Debug, Default)]
@@ -282,6 +303,7 @@ pub struct Form {
     pub field: String,
     pub is_bare: bool,
     pub is_sent: bool,
+    pub problem: Option<String>,
     words: BTreeMap<String, String>,
 }
 
@@ -289,6 +311,14 @@ pub struct Form {
 struct Lit {
     place: usize,
     field: String,
+    turn: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Recording {
+    place: usize,
+    field: String,
+    input: Option<String>,
     turn: u64,
 }
 
@@ -316,6 +346,9 @@ pub struct App {
     worn: Option<String>,
     wanted: Option<String>,
     goal: Option<String>,
+    guest: Option<String>,
+    recording: Option<Recording>,
+    records: u64,
     turns: u8,
 }
 
@@ -512,7 +545,7 @@ impl Open {
         self.used.extend(
             old.used
                 .iter()
-                .filter(|(_, one)| !one.1)
+                .filter(|(_, one)| !one.is_done)
                 .map(|(id, one)| (id.clone(), one.clone())),
         );
         for (id, value) in &old.changes {
@@ -630,6 +663,37 @@ impl Open {
         fonts::split(value).1
     }
 
+    fn new_list(&mut self, message: &Message) -> Option<(String, Json)> {
+        let (Message::Pick(id, Some(_))
+        | Message::Drop(id, _)
+        | Message::Swap(id, ..)
+        | Message::Reset(id)) = message
+        else {
+            return None;
+        };
+        let field = self.description.field(id)?;
+        if !matches!(field.kind, Kind::List { .. }) {
+            return None;
+        }
+        let usual = field.usual.clone();
+        let mut items: Vec<String> = self.items(field).into_iter().map(Into::into).collect();
+        let count = items.len();
+        match message {
+            Message::Pick(_, Some(value)) => match self.list.take().and_then(|list| list.slot) {
+                Some(slot) if slot < count => items[slot].clone_from(value),
+                Some(_) => {}
+                None => items.push(value.clone()),
+            },
+            Message::Drop(_, slot) if *slot < count => {
+                items.remove(*slot);
+            }
+            Message::Swap(_, one, other) if *one.max(other) < count => items.swap(*one, *other),
+            Message::Reset(_) => return Some((id.clone(), usual)),
+            _ => {}
+        }
+        Some((id.clone(), items.into()))
+    }
+
     fn arrange(&mut self, id: &str, change: impl FnOnce(&mut Vec<String>)) {
         let Some(field) = self.description.field(id) else {
             return;
@@ -644,13 +708,6 @@ impl Open {
         let Some(field) = self.description.field(id) else {
             return;
         };
-        if let (Kind::List { .. }, Some(value)) = (&field.kind, value.clone()) {
-            return self.arrange(id, |items| match slot {
-                Some(slot) if slot < items.len() => items[slot] = value,
-                Some(_) => {}
-                None => items.push(value),
-            });
-        }
         if let (Kind::Choice { options, .. }, Some(lead), true, None) =
             (&field.kind, &value, field.second.is_some(), slot)
         {
@@ -687,8 +744,8 @@ impl Open {
     }
 
     pub fn value<'a>(&'a self, field: &'a Field) -> &'a Json {
-        if let Some((used, _)) = self.used.get(&field.id) {
-            return used;
+        if let Some(used) = self.used.get(&field.id) {
+            return &used.value;
         }
         match self.changes.get(&field.id) {
             Some(Json::Null) => &field.usual,
@@ -1051,6 +1108,56 @@ fn leads(options: &[Choice]) -> Vec<&Choice> {
     leads
 }
 
+fn closes(field: &Field) -> bool {
+    let Kind::Form { buttons, .. } = &field.kind else {
+        return false;
+    };
+    buttons.iter().any(|button| button.sends && button.closes)
+}
+
+fn only_form(item: &Item) -> Option<&Field> {
+    let mut fields = item.groups().flat_map(|group| &group.fields);
+    let first = fields.next()?;
+    let is_form = matches!(first.kind, Kind::Form { .. });
+    (item.adds && is_form && fields.next().is_none()).then_some(first)
+}
+
+fn ends_recording(message: &Message) -> bool {
+    !matches!(
+        message,
+        Message::Act(_)
+            | Message::Applied(..)
+            | Message::Changed
+            | Message::Described(..)
+            | Message::Dim(_)
+            | Message::Drawn(..)
+            | Message::Fade(_)
+            | Message::Fonts(_)
+            | Message::Icons(..)
+            | Message::Listed(_)
+            | Message::Opened(_)
+            | Message::Own(own::Act::Said(..))
+            | Message::Painted(_)
+            | Message::Point(_)
+            | Message::Ran(..)
+            | Message::Record(..)
+            | Message::Recorded(..)
+            | Message::Rolled
+            | Message::Scaled(_)
+            | Message::Scrolled(_)
+            | Message::Seen(_)
+            | Message::Sent(..)
+            | Message::Stopped
+            | Message::Thumbnail(..)
+            | Message::Uncopy(_)
+            | Message::Unpoint(_)
+            | Message::Used(..)
+            | Message::Waited
+            | Message::Want(..)
+            | Message::Worn(_)
+    )
+}
+
 fn inputs(field: &Field) -> &[Input] {
     match &field.kind {
         Kind::Form { inputs, .. } => inputs,
@@ -1059,27 +1166,23 @@ fn inputs(field: &Field) -> &[Input] {
 }
 
 impl Section {
-    fn act(&mut self, act: &bars::Act, bars: &Bars) {
-        let done = self.open_mut().and_then(|open| bars::act(open, bars, act));
-        self.say(done);
+    fn arrange(&mut self, act: &strip::Act) -> Option<(Changes, String)> {
+        let strip = self.shown_page().and_then(|page| page.strip.clone())?;
+        strip::act(self.open_mut()?, &strip, act)
     }
 
-    fn arrange(&mut self, act: &strip::Act) {
-        let strip = self.shown_page().and_then(|page| page.strip.clone());
-        if let Some(strip) = strip {
-            let done = self.open_mut();
-            let done = done.and_then(|open| strip::act(open, &strip, act));
-            self.say(done);
-        }
+    fn put(&mut self, act: &bars::Act) -> Option<(Changes, String)> {
+        let bars = self.shown_page().and_then(|page| page.bars.clone())?;
+        bars::act(self.open_mut()?, &bars, act)
     }
 
-    fn say(&mut self, done: Option<(Changes, String)>) {
-        if let Some((before, words)) = done {
-            self.before = Some(before);
-            self.said = Some(words);
-            self.touched = None;
-            self.notice = None;
-        }
+    fn swap_in(&mut self, mut values: Changes) -> Option<(Changes, Changes)> {
+        let open = self.open()?;
+        let now = |id: &str| Some(open.value(open.description.field(id)?).clone());
+        values.retain(|id, value| now(id).is_some_and(|now| !same(&now, value)));
+        let old = values.keys().filter_map(|id| Some((id.clone(), now(id)?)));
+        let old: Changes = old.collect();
+        (!values.is_empty()).then_some((values, old))
     }
 
     fn keep(&mut self, before: Changes, field: Option<String>) {
@@ -1089,7 +1192,7 @@ impl Section {
             return;
         }
         if field.is_none() || self.touched != field || self.before.is_none() {
-            self.before = Some(before);
+            self.before = Some(Before::Waiting(before));
         }
         self.touched = field;
         self.said = None;
@@ -1099,13 +1202,23 @@ impl Section {
         self.before.is_some()
     }
 
-    fn undo(&mut self) {
+    pub fn acted(&self) -> Option<&str> {
+        self.acted.as_deref()
+    }
+
+    fn undo(&mut self) -> Option<Changes> {
         let before = self.before.take();
-        if let (Some(before), Some(open)) = (before, self.open_mut()) {
-            open.changes = before;
-            self.said = Some(tr!("Undone.").to_owned());
-            self.notice = None;
-        }
+        let (before, open) = (before?, self.open_mut()?);
+        let saved = match before {
+            Before::Waiting(changes) => {
+                open.changes = changes;
+                None
+            }
+            Before::Saved(values) => Some(values),
+        };
+        self.said = Some(tr!("Undone.").to_owned());
+        self.notice = None;
+        saved
     }
 
     fn forget(&mut self) {
@@ -1127,9 +1240,14 @@ impl Section {
             bench: Bench::default(),
             follows: false,
             before: None,
+            acted: None,
+            uses: 0,
             touched: None,
             index: Vec::new(),
             turn: 0,
+            sent: 0,
+            is_asked: false,
+            asks_again: false,
         }
     }
 
@@ -1209,6 +1327,7 @@ impl Section {
                 .extend(tab.into_iter().map(|tab| (item.clone(), tab)));
             self.items.insert(title, item);
         }
+        self.open_only_form();
     }
 
     fn is_at_once(&self, id: &str) -> bool {
@@ -1238,7 +1357,20 @@ impl Section {
         reveal(page_id(), field_id(id))
     }
 
+    pub fn is_alone(&self, form: &str) -> bool {
+        let only = self.item().and_then(only_form);
+        only.is_some_and(|only| only.id == form)
+    }
+
+    fn open_only_form(&mut self) {
+        let form = self.item().and_then(only_form).map(|form| form.id.clone());
+        if let Some(form) = form.filter(|_| self.form.is_none()) {
+            self.form = Some(Form::new(form));
+        }
+    }
+
     fn mark_item(&mut self) {
+        self.open_only_form();
         let Some(item) = self.item().map(|item| item.id.clone()) else {
             return;
         };
@@ -1543,17 +1675,28 @@ impl App {
     }
 
     fn reach(&mut self) -> Task<Message> {
+        let guest = self.guest.take().map(|bus| format!("{bus}/"));
+        let section = self.sections.get_mut(&self.chosen);
         let Some(goal) = self.goal.take() else {
+            if let (Some(section), Some(guest)) = (section, guest) {
+                section.show_part(&guest);
+            }
             return Task::none();
         };
-        let inside = format!("{goal}.");
-        let section = self.sections.get_mut(&self.chosen);
+        let goals = [
+            guest.map(|guest| format!("{guest}{goal}")),
+            Some(goal.clone()),
+        ];
+        let goals: Vec<String> = goals.into_iter().flatten().collect();
         let found = section.and_then(|section| {
             let fields = section.open()?.description.fields();
             let ids: Vec<&str> = fields.map(|(_, field)| field.id.as_str()).collect();
-            let exact = ids.iter().find(|id| **id == goal);
-            let id = exact.or_else(|| ids.iter().find(|id| id.starts_with(&inside)))?;
-            let (id, is_exact) = ((*id).to_owned(), exact.is_some());
+            let (id, is_exact, inside) = goals.iter().find_map(|goal| {
+                let inside = format!("{goal}.");
+                let exact = ids.iter().find(|id| *id == goal);
+                let id = exact.or_else(|| ids.iter().find(|id| id.starts_with(&inside)))?;
+                Some(((*id).to_owned(), exact.is_some(), inside))
+            })?;
             if is_exact {
                 section.show(&id);
             } else {
@@ -1590,7 +1733,12 @@ impl App {
             return Task::none();
         };
         let section = self.sections.entry(at).or_insert_with(Section::new);
+        if section.is_asked {
+            section.asks_again = true;
+            return Task::none();
+        }
         section.turn += 1;
+        section.is_asked = true;
         let turn = section.turn;
         Task::perform(
             async move { bus::describe_place(bus::session().await?, &place).await },
@@ -1702,11 +1850,86 @@ impl App {
         self.turns = self.turns.wrapping_add(1);
     }
 
+    pub fn is_recording(&self, field: &str, input: Option<&str>) -> bool {
+        self.recording.as_ref().is_some_and(|one| {
+            one.place == self.chosen && one.field == field && one.input.as_deref() == input
+        })
+    }
+
+    fn stop_recording(&mut self) -> Task<Message> {
+        let Some(one) = self.recording.take() else {
+            return Task::none();
+        };
+        let Some(place) = self.places.get(one.place).cloned() else {
+            return Task::none();
+        };
+        Task::perform(
+            async move { bus::stop_in_place(&place, &one.field).await },
+            |_| Message::Stopped,
+        )
+    }
+
+    fn record(&mut self, field: String, input: Option<String>) -> Task<Message> {
+        let was_on = self.is_recording(&field, input.as_deref());
+        if was_on {
+            return self.stop_recording();
+        }
+        let Some(place) = self.places.get(self.chosen).cloned() else {
+            return Task::none();
+        };
+        self.records += 1;
+        let turn = self.records;
+        self.recording = Some(Recording {
+            place: self.chosen,
+            field: field.clone(),
+            input,
+            turn,
+        });
+        Task::perform(
+            async move { bus::record_in_place(&place, &field).await },
+            move |keys| Message::Recorded(turn, keys),
+        )
+    }
+
+    fn recorded(&mut self, turn: u64, keys: Result<Option<String>, String>) -> Task<Message> {
+        let Some(one) = self.recording.take_if(|one| one.turn == turn) else {
+            return Task::none();
+        };
+        if one.place != self.chosen {
+            return Task::none();
+        }
+        let section = self.sections.get_mut(&one.place);
+        match (keys, one.input, section) {
+            (Ok(Some(keys)), None, _) => self.edit(Message::Set(one.field, keys.into())),
+            (Ok(Some(keys)), Some(input), Some(section)) => {
+                if section.form_of(&one.field).is_some() {
+                    return self.edit(Message::Type(input, keys));
+                }
+                Task::none()
+            }
+            (Err(error), _, Some(section)) => {
+                section.notice = Some(Notice::Failed(error));
+                Task::none()
+            }
+            _ => Task::none(),
+        }
+    }
+
     pub(crate) fn obey(&mut self, message: Message) -> Task<Message> {
+        if !ends_recording(&message) || self.recording.is_none() {
+            return self.carry_out(message);
+        }
+        let stop = self.stop_recording();
+        Task::batch([stop, self.carry_out(message)])
+    }
+
+    fn carry_out(&mut self, message: Message) -> Task<Message> {
         self.turn();
         let at = self.chosen;
         match message {
-            Message::Rolled => {}
+            Message::Rolled | Message::Stopped => {}
+            Message::Record(field, input) => return self.record(field, input),
+            Message::Recorded(turn, keys) => return self.recorded(turn, keys),
             Message::Listed(Ok(listed)) => {
                 self.listed = true;
                 self.places = listed.places;
@@ -1721,10 +1944,14 @@ impl App {
                 let place = wanted.as_deref().and_then(position);
                 let first = position(FIRST).unwrap_or(0);
                 if wanted.is_some() && place.is_none() {
-                    self.mistakes
-                        .push(tr!("{} has no settings here", wanted.unwrap_or_default()));
+                    let wanted = wanted.as_deref().unwrap_or_default();
+                    self.mistakes.push(tr!("{} has no settings here", wanted));
                 }
                 self.chosen = place.unwrap_or(first);
+                let guests = self.places.get(self.chosen).map(|place| &place.guests);
+                let guest = guests.into_iter().flatten();
+                let mut guest = guest.filter(|guest| Some(&guest.id) == wanted.as_ref());
+                self.guest = guest.next().map(|guest| guest.bus.clone());
                 let others = (0..self.places.len()).filter(|at| *at != self.chosen);
                 let order: Vec<usize> = std::iter::once(self.chosen).chain(others).collect();
                 let mut tasks: Vec<_> = order.into_iter().map(|at| self.load(at)).collect();
@@ -1842,17 +2069,41 @@ impl App {
                 let Some(section) = self.sections.get_mut(&at) else {
                     return Task::none();
                 };
-                if section.turn != turn || section.saving {
+                if section.turn != turn {
                     return Task::none();
                 }
+                let is_old = section.is_asked && turn <= section.sent;
+                section.is_asked = false;
+                if section.saving {
+                    return Task::none();
+                }
+                let again = if std::mem::take(&mut section.asks_again) || is_old {
+                    self.load(at)
+                } else {
+                    Task::none()
+                };
+                if is_old {
+                    return again;
+                }
+                let Some(section) = self.sections.get_mut(&at) else {
+                    return Task::none();
+                };
                 if let Ok(description) = described.as_ref() {
                     section.follow_items(description);
                 }
+                let is_first = self.places.get(at).is_some_and(|place| place.id == FIRST);
+                let title = match section.shown_page() {
+                    Some(page) => Some(page.title.clone()),
+                    None => (is_first && section.page == 0).then(|| tr!("Appearance").to_owned()),
+                };
                 section.index.clear();
                 section.state = match *described {
                     Ok(description) => {
                         section.index = search::index(&description);
-                        section.page = section.page.min(description.pages.len().saturating_sub(1));
+                        let mut pages = description.pages.iter();
+                        let same = pages.position(|page| Some(&page.title) == title.as_ref());
+                        let last = description.pages.len().saturating_sub(1);
+                        section.page = same.unwrap_or(section.page.min(last));
                         let mut open = Open::new(description);
                         if let Some(old) = section.open() {
                             open.carry(old);
@@ -1874,9 +2125,9 @@ impl App {
                 self.seek();
                 if at != self.chosen {
                     let pictures = self.thumbnails(self.chosen);
-                    return Task::batch([self.show_place(was_listed), pictures]);
+                    return Task::batch([again, self.show_place(was_listed), pictures]);
                 }
-                let reach = Task::batch([self.reach(), self.show_place(was_listed)]);
+                let reach = Task::batch([again, self.reach(), self.show_place(was_listed)]);
                 return Task::batch([
                     reach,
                     self.load_fonts(at),
@@ -1938,34 +2189,37 @@ impl App {
                 }
             }
             Message::Ran(_, Ok(())) => {}
-            Message::Used(at, id, done) => {
+            Message::Used(at, turn, ids, done) => {
                 let Some(section) = self.sections.get_mut(&at) else {
                     return Task::none();
                 };
                 if let State::Open(open) = &mut section.state {
-                    match &done {
-                        Ok(()) => {
-                            if let Some(used) = open.used.get_mut(&id) {
-                                used.1 = true;
-                            }
-                        }
-                        Err(_) => {
-                            open.used.remove(&id);
+                    for id in &ids {
+                        let is_last = open.used.get(id).is_some_and(|used| used.turn == turn);
+                        if is_last && done.is_err() {
+                            open.used.remove(id);
+                        } else if let Some(used) = open.used.get_mut(id).filter(|_| is_last) {
+                            used.is_done = true;
                         }
                     }
                 }
                 match done {
                     Ok(()) => return self.load(at),
-                    Err(error) => section.notice = Some(Notice::Failed(error)),
+                    Err(error) => {
+                        section.forget();
+                        section.notice = Some(Notice::Failed(error));
+                    }
                 }
             }
             Message::Sent(at, field, done) => {
                 let Some(section) = self.sections.get_mut(&at) else {
                     return Task::none();
                 };
-                let secrets: Vec<String> = section
+                let known = section
                     .open()
-                    .and_then(|open| open.description.field(&field))
+                    .and_then(|open| open.description.field(&field));
+                let is_over = known.is_some_and(closes);
+                let secrets: Vec<String> = known
                     .into_iter()
                     .flat_map(inputs)
                     .filter(|input| input.kind == Typed::Secret)
@@ -1978,9 +2232,21 @@ impl App {
                         form.is_bare = false;
                     }
                 }
-                match done {
-                    Ok(()) => return self.load(at),
-                    Err(error) => section.notice = Some(Notice::Failed(error)),
+                let form = section.form.as_mut().filter(|form| form.field == field);
+                match (done, form) {
+                    (Ok(()), form) if is_over => {
+                        section.before = None;
+                        section.said = None;
+                        if form.is_some() {
+                            section.form = None;
+                        }
+                        section.notice = Some(Notice::Saved);
+                        let fade = Task::perform(pause(SAVED), move |()| Message::Fade(at));
+                        return Task::batch([self.load(at), fade]);
+                    }
+                    (Ok(()), _) => return self.load(at),
+                    (Err(error), Some(form)) if is_over => form.problem = Some(error),
+                    (Err(error), _) => section.notice = Some(Notice::Failed(error)),
                 }
             }
             Message::Picked(at, field, Some(path)) => {
@@ -2028,6 +2294,57 @@ impl App {
         Task::none()
     }
 
+    fn put_now(&mut self, at: usize, done: Option<(Changes, String)>) -> Task<Message> {
+        let Some(section) = self.sections.get_mut(&at) else {
+            return Task::none();
+        };
+        let Some((values, words)) = done else {
+            return Task::none();
+        };
+        section.said = Some(words).filter(|words| !words.is_empty());
+        section.touched = None;
+        section.notice = None;
+        let Some((values, old)) = section.swap_in(values) else {
+            return Task::none();
+        };
+        section.before = Some(Before::Saved(old));
+        self.use_now(at, values)
+    }
+
+    fn use_now(&mut self, at: usize, values: Changes) -> Task<Message> {
+        let (Some(section), Some(place)) = (self.sections.get_mut(&at), self.places.get(at)) else {
+            return Task::none();
+        };
+        let State::Open(open) = &mut section.state else {
+            return Task::none();
+        };
+        section.uses += 1;
+        section.sent = section.turn;
+        let turn = section.uses;
+        let ids: Vec<String> = values.keys().cloned().collect();
+        let mut changes = Changes::new();
+        for (id, value) in values {
+            let field = open.description.field(&id);
+            let is_usual = field.is_some_and(|field| !field.at_once && same(&value, &field.usual));
+            let sent = if is_usual { Json::Null } else { value.clone() };
+            changes.insert(id.clone(), sent);
+            open.changes.remove(&id);
+            let used = Used {
+                value,
+                turn,
+                is_done: false,
+            };
+            open.used.insert(id, used);
+        }
+        section.notice = None;
+        let place = place.clone();
+        let send = Task::perform(
+            async move { bus::apply_to_place(bus::session().await?, &place, &changes).await },
+            move |done| Message::Used(at, turn, ids.clone(), done),
+        );
+        Task::batch([send, self.load_icons(at), self.thumbnails(at)])
+    }
+
     fn send(&mut self, at: usize, mut form: Form) -> Task<Message> {
         let (Some(section), Some(place)) = (self.sections.get_mut(&at), self.places.get(at)) else {
             return Task::none();
@@ -2040,7 +2357,10 @@ impl App {
         };
         let changes = Changes::from([(field.id.clone(), form.filled(inputs(field)))]);
         let (place, id) = (place.clone(), field.id.clone());
+        section.acted = bus::guest_of(&place, &id).map(str::to_owned);
+        section.sent = section.turn;
         form.is_sent = true;
+        form.problem = None;
         section.form = Some(form);
         section.notice = None;
         Task::perform(
@@ -2073,6 +2393,7 @@ impl App {
                 section.aim_at(&input);
                 if let Some(form) = section.form.as_mut().filter(|form| !form.is_sent) {
                     form.words.insert(input, words);
+                    form.problem = None;
                 }
             }
             Message::Bare => {
@@ -2110,31 +2431,29 @@ impl App {
             }
             Message::Own(act) => return self.own(act),
             Message::Set(id, value) if section.is_at_once(&id) => {
-                let State::Open(open) = &mut section.state else {
-                    return Task::none();
-                };
-                open.used.insert(id.clone(), (value.clone(), false));
-                section.notice = None;
-                let (place, changes) = (place.clone(), Changes::from([(id.clone(), value)]));
-                return Task::perform(
-                    async move { bus::apply_to_place(bus::session().await?, &place, &changes).await },
-                    move |done| Message::Used(at, id.clone(), done),
-                );
+                return self.use_now(at, Changes::from([(id, value)]));
             }
             Message::Dismiss => section.notice = None,
             Message::Bars(act) => {
-                let bars = section.shown_page().and_then(|page| page.bars.clone());
-                if let Some(bars) = bars {
-                    section.act(&act, &bars);
+                let done = section.put(&act);
+                return self.put_now(at, done);
+            }
+            Message::Strip(act) => {
+                let done = section.arrange(&act);
+                return self.put_now(at, done);
+            }
+            Message::Undo => {
+                if let Some(values) = section.undo() {
+                    return self.use_now(at, values);
                 }
             }
-            Message::Strip(act) => section.arrange(&act),
-            Message::Undo => section.undo(),
             Message::Run(action) => {
                 if let Some(item) = section.own_part() {
                     section.follows = action == format!("{}.{}", item.id, own::COPY);
-                    section.forget();
                 }
+                section.forget();
+                section.sent = section.turn;
+                section.acted = bus::guest_of(place, &action).map(str::to_owned);
                 let place = place.clone();
                 return Task::perform(
                     async move { bus::run_in_place(bus::session().await?, &place, &action).await },
@@ -2145,6 +2464,7 @@ impl App {
                 if let Some(open) = section.open_mut().filter(|open| open.can_apply()) {
                     let (place, changes) = (place.clone(), open.wanted());
                     section.saving = true;
+                    section.sent = section.turn;
                     section.notice = None;
                     return Task::perform(
                         async move {
@@ -2177,6 +2497,9 @@ impl App {
                     }
                     _ => {}
                 }
+                if let Some(list) = open.new_list(&message) {
+                    return self.put_now(at, Some((Changes::from([list]), String::new())));
+                }
                 let before = open.changes.clone();
                 let is_over = matches!(message, Message::Discard);
                 let touched = match &message {
@@ -2196,21 +2519,11 @@ impl App {
                         if let Some((bars, name)) =
                             copied.map(|(bars, name)| (bars.clone(), name.to_owned()))
                         {
-                            section.act(&bars::Act::Same(name, value), &bars);
-                            return Task::none();
+                            let done = bars::act(open, &bars, &bars::Act::Same(name, value));
+                            return self.put_now(at, done);
                         }
                         open.pick(&id, slot, value);
                     }
-                    Message::Drop(id, slot) => open.arrange(&id, |items| {
-                        if slot < items.len() {
-                            items.remove(slot);
-                        }
-                    }),
-                    Message::Swap(id, one, other) => open.arrange(&id, |items| {
-                        if one.max(other) < items.len() {
-                            items.swap(one, other);
-                        }
-                    }),
                     Message::Set(id, value) => {
                         open.list = None;
                         open.set(&id, value);

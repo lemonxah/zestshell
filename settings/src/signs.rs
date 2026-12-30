@@ -27,7 +27,9 @@ const PROGRAMS: [(&str, Icon); 9] = [
     ("bar", Icon::PanelTop),
 ];
 
-const PAGES: [(&str, Icon); 53] = [
+const PAGES: [(&str, Icon); 55] = [
+    ("bar on each screen", Icon::Monitor),
+    ("bar parts", Icon::Terminal),
     ("colour picker", Icon::Pipette),
     ("status line", Icon::PanelBottom),
     ("default apps", Icon::Star),
@@ -56,7 +58,7 @@ const PAGES: [(&str, Icon); 53] = [
     ("look", Icon::Palette),
     ("theme", Icon::Palette),
     ("programs", Icon::LayoutGrid),
-    ("apps", Icon::LayoutGrid),
+    ("apps", Icon::Rocket),
     ("sound", Icon::Volume2),
     ("network", Icon::Globe),
     ("wi-fi", Icon::Wifi),
@@ -206,10 +208,16 @@ mod tests {
         assert_eq!(of_program("other"), Icon::Settings);
         for (title, icon) in [
             ("Monitors", Icon::Monitor),
-            ("Wallpaper and colours", Icon::Image),
+            ("Wallpaper", Icon::Image),
+            ("Bar", Icon::PanelTop),
+            ("Bar parts", Icon::Terminal),
+            ("Bar on each screen", Icon::Monitor),
+            ("Title bars", Icon::PanelTop),
+            ("Light and power", Icon::Moon),
             ("Keyboard and time", Icon::Keyboard),
-            ("Date and time", Icon::Clock),
-            ("Default apps", Icon::Star),
+            ("Time and language", Icon::Clock),
+            ("Keyboard and mouse", Icon::Keyboard),
+            ("Apps", Icon::Rocket),
             ("Your look", Icon::Palette),
             ("Sidebar", Icon::SlidersHorizontal),
             ("", Icon::SlidersHorizontal),

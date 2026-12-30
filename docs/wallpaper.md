@@ -15,6 +15,8 @@ zestwall effects --ripples on --falling leaves  Effects
 
 `~/.config/zestshell/wallpaper.toml`. It can be changed in the settings app and is read again when it changes.
 
+Without this file the settings are read from `zestshell/wallpaper.toml` in the folders of `XDG_CONFIG_DIRS`, which is `/etc/xdg` if it is not set. The first change in the settings app copies them to the own file.
+
 ```toml
 background = "~/Pictures/Wallpapers/mountains.jpg"
 fit = "auto"

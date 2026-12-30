@@ -34,7 +34,7 @@ pub fn page() -> Option<Page> {
         "balanced",
         options,
     );
-    Some(Page::new("Power", vec![Group::new("", vec![field])]))
+    Some(Page::new("Light and power", vec![Group::new("Power", vec![field])]).last())
 }
 
 pub fn set(name: &str, text: &str) -> Result<(), String> {

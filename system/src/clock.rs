@@ -28,8 +28,8 @@ pub fn page() -> Option<Page> {
         ));
     }
     Some(Page::new(
-        "Date and time",
-        vec![Group::new("", fields).admin()],
+        "Time and language",
+        vec![Group::new("Date and time", fields).admin()],
     ))
 }
 

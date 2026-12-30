@@ -807,7 +807,7 @@ impl State {
         self.login = login;
     }
 
-    fn decide(&mut self, is_yes: bool) {
+    pub fn decide(&mut self, is_yes: bool) {
         if let Some(confirm) = self.confirm.take() {
             confirm.answer(is_yes);
             return;

@@ -2,19 +2,23 @@
 
 `zestshell-system` gives the settings app the settings of the computer. D-Bus starts it when the settings app opens and it ends 40 seconds after the settings app was closed, or a little later. `zestshell-system describe` prints everything it knows as JSON.
 
+The pages of the system, of the shell, of the wallpaper and of the window manager are in the section System, sorted by their names. Settings of the same kind are on one page, also when they belong to different programs.
+
 | Page | Settings | Done by |
 | --- | --- | --- |
 | Displays | Places, resolution, scale, rotation, variable refresh rate, in use | Hyprland |
 | Sound | Outputs, inputs, volume | `pactl` |
 | Network | Network cards, Wi-Fi, connections for a cable, VPN and their settings | NetworkManager |
 | Bluetooth | On or off, name, visible, search, devices and their settings | BlueZ |
-| Power | Profile | power-profiles-daemon |
-| Keyboard, Mouse, Windows | Layout, speed, focus, gaps, borders, effects | Hyprland |
-| Displays, Shortcuts, Windows, Keyboard, Mouse, Startup, Apps, Colour picker | Everything zestwm offers | zestwm |
+| Light and power | Profile | power-profiles-daemon |
+| Keyboard and mouse, Windows | Layout, speed, focus, gaps, borders, effects | Hyprland |
+| Displays, Shortcuts, Windows, Window rules, Workspaces, Title bars, Effects, Keyboard and mouse | Everything zestwm offers | zestwm |
+| Apps | Programs that start with the session, environment variables | zestwm |
+| Screenshots | Colour picker | zestwm |
 | Appearance | Light or dark, themes, icons, pointer, fonts | `gsettings` |
 | Appearance | Themes of windows and title bars | zestwm |
-| Default apps | Browser, mail and others | `xdg-mime` |
-| Date and time | Time zone, time from the internet | `timedatectl` |
+| Apps | Browser, mail and other default apps | `xdg-mime` |
+| Time and language | Time zone, time from the internet | `timedatectl` |
 
 ## Network
 
@@ -74,6 +78,8 @@ D-Bus starts `zestshell-system` with the environment of the session. When zestwm
 ## zestwm
 
 The pages and the values come from zestwm through `org.zest.Wm`. A change is given to zestwm, which checks it, uses it at once and keeps it in `~/.config/zestwm/config.toml`.
+
+Shortcuts, window rules, programs that start with the session, environment variables, keyboard layouts and the other lists are added, changed and removed without Apply. Undo takes back the last of these changes on the page, until the file changes again. Record beside a shortcut waits for the keys, which do nothing else during that time. Escape or 15 seconds without a key end it.
 
 The pages Appearance and Effects have a preview that zestwm draws with the main background. It shows changes before they are applied.
 

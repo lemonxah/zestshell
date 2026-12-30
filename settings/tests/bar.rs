@@ -6,7 +6,7 @@ use iced::mouse::{self, Button};
 use iced::{Event, Point, Rectangle, Size};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
-use window::{Window, press_id, spots};
+use window::{Window, differences, press_id, spots};
 use zestshell_settings::app::{App, Message, Open};
 use zestshell_settings::bars;
 use zestshell_settings::bus::Listed;
@@ -170,6 +170,10 @@ fn opened(app: &App) -> &Open {
 }
 
 fn changes(window: &Window) -> Json {
+    differences(&window.app)
+}
+
+fn waiting(window: &Window) -> Json {
     json!(opened(&window.app).changes)
 }
 
@@ -275,6 +279,7 @@ fn a_bar_is_turned_off_and_one_stays() {
     send(&mut window, turn("A", true));
     assert_eq!(changes(&window), json!({}));
     is_same(&before, &places(&mut window));
+    assert_eq!(waiting(&window), json!({}));
 }
 
 #[test]
@@ -423,6 +428,7 @@ fn a_part_is_dragged_between_the_lists_and_the_bar() {
         send(&mut window, Message::Undo);
         send(&mut window, Message::Strip(strip::Act::Usual));
         assert_eq!(changes(&window), json!({}));
+        assert_eq!(waiting(&window), json!({}));
     }
 }
 
@@ -523,6 +529,41 @@ fn a_click_shows_the_buttons_that_move_a_part() {
     );
     press_id(&mut window, &strip::of_part("launcher"));
     assert_eq!(zones(&window)[2], ["load", "clock", "launcher"]);
+}
+
+#[test]
+fn nothing_moves_when_a_change_is_told() {
+    for size in [WIDE, USUAL, THIN] {
+        let mut window = open(size, 1);
+        let before = places(&mut window);
+        for act in [
+            bars::Act::On("A".into(), false),
+            bars::Act::Part("load".into(), "B".into()),
+            bars::Act::Main("C".into()),
+        ] {
+            send(&mut window, Message::Bars(act));
+            assert!(said(&window).is_some());
+            window.picture(&format!("bar-told-{}", size.width));
+            is_same(&before, &places(&mut window));
+        }
+        let mut window = open(size, 0);
+        let before = places(&mut window);
+        send(
+            &mut window,
+            Message::Strip(strip::Act::Mark("clock".into())),
+        );
+        let out = strip::Act::Out("load".into());
+        send(&mut window, Message::Strip(out));
+        assert!(said(&window).is_some());
+        let mut now = places(&mut window);
+        now.retain(|id, _| {
+            ["undo", "field edge", "field style"]
+                .iter()
+                .any(|own| id.starts_with(own))
+        });
+        assert!(now.len() > 1);
+        is_same(&before, &now);
+    }
 }
 
 #[test]

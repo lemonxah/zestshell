@@ -1,3 +1,4 @@
+use super::lists;
 use crate::config::{COLDEST, Config, LATEST, Showing, WARMEST};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -37,7 +38,7 @@ fn number(
     Field::new(id, label, json!(value), json!(usual), kind)
 }
 
-pub fn language(config: &Config) -> Group {
+fn language(config: &Config) -> Group {
     let mut options = vec![Choice::new("en", "English")];
     let known = lang::all().into_iter();
     options.extend(known.map(|(value, label)| Choice::new(value, label)));
@@ -70,7 +71,7 @@ pub fn motion(config: &Config, usual: &Config) -> Group {
     );
     let help =
         "Short ones end after a moment. The bars that move while music plays are not one of them.";
-    Group::new("Motion", vec![animations.help(help)])
+    Group::new("Motion of zestshell", vec![animations.help(help)])
 }
 
 pub const STYLES: [(&str, &str); 4] = [
@@ -112,7 +113,6 @@ pub fn place(config: &Config, usual: &Config) -> Group {
 
 pub fn time(config: &Config, usual: &Config) -> Page {
     let (clock, usual_clock) = (&config.clock, &usual.clock);
-    let sources = config.calendars.sources.join(", ");
     let clock = vec![
         text("clock.format", "Format", &clock.format, &usual_clock.format).help("As in strftime."),
         text(
@@ -128,9 +128,7 @@ pub fn time(config: &Config, usual: &Config) -> Page {
             usual_clock.week_starts_on_sunday,
         ),
     ];
-    let help = "Files that end with .ics, folders with such files, and addresses that start with https:// or webcal://. Separated by commas.";
-    let calendars = vec![
-        text("calendars.sources", "Calendars", &sources, "").help(help),
+    let events = vec![
         number(
             "calendars.remind-minutes",
             "Remind before an event",
@@ -144,8 +142,13 @@ pub fn time(config: &Config, usual: &Config) -> Page {
         .help("0 turns it off."),
     ];
     Page::new(
-        "Clock and calendar",
-        vec![Group::new("Clock", clock), Group::new("Events", calendars)],
+        "Time and language",
+        vec![
+            Group::new("Clock", clock),
+            lists::calendars(config),
+            Group::new("Events", events),
+            language(config),
+        ],
     )
 }
 
@@ -334,20 +337,11 @@ pub fn captures(config: &Config, usual: &Config) -> Page {
     ];
     Page::new(
         "Screenshots",
-        vec![Group::new("Folders", places), Group::new("", ways)],
+        vec![
+            Group::new("Folders", places),
+            Group::new("Recordings and sound", ways),
+        ],
     )
-}
-
-pub fn launcher(config: &Config, usual: &Config) -> Page {
-    let words = |list: &[String]| list.join(", ");
-    let folders = text(
-        "launcher.folders",
-        "Folders that are searched",
-        &words(&config.launcher.folders),
-        &words(&usual.launcher.folders),
-    )
-    .help("For the tab Files. Separated by commas. Hidden files are left out.");
-    Page::new("Launcher", vec![Group::new("Files", vec![folders])])
 }
 
 pub fn sleep(config: &Config, usual: &Config) -> Group {

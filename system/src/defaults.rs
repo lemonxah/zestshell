@@ -138,7 +138,7 @@ pub fn page() -> Option<Page> {
         ))
     });
     let fields: Vec<Field> = fields.collect();
-    (!fields.is_empty()).then(|| Page::new("Default apps", vec![Group::new("", fields)]))
+    (!fields.is_empty()).then(|| Page::new("Apps", vec![Group::new("Default apps", fields)]))
 }
 
 pub fn set(name: &str, text: &str) -> Result<(), String> {

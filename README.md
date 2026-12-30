@@ -104,7 +104,7 @@ The app has no settings of its own. Each program describes its settings and appl
 | [zestterm](https://github.com/lemonxah/zestterm) | Font, theme, window, cursor, status line, sessions, clipboard. Shown when zestterm is installed. See [docs/system-settings.md](docs/system-settings.md#zestterm) |
 | [zestlogin](https://github.com/lemonxah/zestlogin) | Login and lock screen: background, effects, colours, picture, monitors, keyboard, users |
 
-The pages of the shell and the system are listed at the left. The other programs have one line each, and their pages are tabs. In a window that is narrower than 720 pixels, the button at the top left opens this list. With a wide font the list is wider, and so is this limit.
+The pages of the shell, the wallpaper, the system and the window manager are listed at the left, sorted by their names. The other programs have one line each, and their pages are tabs. In a window that is narrower than 720 pixels, the button at the top left opens this list. With a wide font the list is wider, and so is this limit.
 
 The search field finds settings of all programs in the list, also of those that are not open. It looks at the names of settings, groups, pages and programs, at the help texts and at the options to choose from. Every word must be found. Capitals and accents do not matter. A program whose settings cannot be read is left out, and the results name it.
 
@@ -117,7 +117,7 @@ The search field finds settings of all programs in the list, also of those that 
 
 A dot marks each setting, page and program with changes that are not applied. Changes of one program are kept while another program is open. They are lost when the window is closed.
 
-Changes are kept until Apply is pressed. If a change is for all users, the program asks for the password of an administrator through polkit.
+Changes are kept until Apply is pressed. Something that is added, moved in a list or removed is used at once, and Undo at the top of the page takes back the last step. If a change is for all users, the program asks for the password of an administrator through polkit.
 
 ## Colours
 

@@ -1,6 +1,7 @@
 use crate::app::{
     App, LINE, LIST, List, Message, Open, Section, field_id, list_id, page_id, press, search_id,
 };
+use crate::bus::guest_of;
 use crate::fonts;
 use crate::outline::{
     self, has_reset, is_apart, is_drawn, is_long, is_spread, of_button, of_field, of_item, of_page,
@@ -93,7 +94,7 @@ pub fn heading<'a>(
         .size(TITLE)
         .font(fonts::heading())
         .line_height(1.2);
-    let title = container(title.wrapping(text::Wrapping::None));
+    let title = container(title.wrapping(text::Wrapping::WordOrGlyph));
     let under = under.map(|under| small(under, palette).line_height(1.3));
     let words = column![title.width(Fill).clip(true), under].spacing(2);
     words.width(Fill).into()
@@ -188,6 +189,21 @@ impl<'a> Look<'a> {
     }
 
     pub fn head(&self) -> Element<'a, Message> {
+        self.head_with(self.acts_of_page())
+    }
+
+    pub fn acts_of_page(&self) -> Option<Element<'a, Message>> {
+        let undo = has_undo(self.page).then(|| {
+            let undo = undo_of(self.app, self.section, self.page).filter(|_| self.is_free);
+            stop(UNDO, soft(tr!("Undo"), undo, self.palette))
+        });
+        let buttons = acts_of(self.page);
+        let has_some = undo.is_some() || buttons.clone().next().is_some();
+        let buttons = self.buttons(&self.page.title, buttons);
+        has_some.then(|| row![buttons, undo].spacing(8).align_y(Center).into())
+    }
+
+    pub fn head_with(&self, buttons: Option<Element<'a, Message>>) -> Element<'a, Message> {
         let place = self.app.places.get(self.app.chosen);
         let program = place.map_or("", |place| place.name.as_str());
         let title = &self.page.title;
@@ -195,18 +211,26 @@ impl<'a> Look<'a> {
         let note = self.page.note.as_deref().filter(|_| !self.is_listed());
         let note = said_of(self.section, self.page).or(note);
         let under = note.unwrap_or(program);
+        if !has_tabs && answers(self.page) {
+            let title = heading(title, None::<&str>, &self.palette);
+            let is_narrow = self.room < ONE_LINE;
+            let lines = if is_narrow { 2.0 } else { 1.0 };
+            let under = container(small(under, &self.palette).line_height(1.3));
+            let under = under.width(Fill).height(lines * TOLD).clip(true);
+            if is_narrow {
+                return column![column![title, under].spacing(2), buttons]
+                    .spacing(8)
+                    .into();
+            }
+            let head = row![title, buttons].spacing(16).align_y(Center);
+            return column![head, under].spacing(2).into();
+        }
         let head = if has_tabs {
             heading(program, None::<&str>, &self.palette)
         } else {
             heading(title, (under != title).then_some(under), &self.palette)
         };
-        let undo = self.has_undo().then(|| {
-            let undo = undo_of(self.section, self.page).filter(|_| self.is_free);
-            stop(UNDO, soft(tr!("Undo"), undo, self.palette))
-        });
-        let buttons = &self.page.buttons;
-        let buttons = (!buttons.is_empty()).then(|| self.buttons(&self.page.title, buttons));
-        let head = row![head, undo, buttons];
+        let head = row![head, buttons];
         let head = head.spacing(16).align_y(Center);
         if !has_tabs {
             return head.into();
@@ -226,10 +250,6 @@ impl<'a> Look<'a> {
         self.item.is_some() && self.page.picker.is_none() && self.page.own.is_none()
     }
 
-    fn has_undo(&self) -> bool {
-        has_undo(self.page)
-    }
-
     pub fn has_tabs(&self) -> bool {
         self.app.is_tabbed(self.app.chosen) && self.open.description.pages.len() > 1
     }
@@ -247,8 +267,12 @@ impl<'a> Look<'a> {
         tabs(pages, self.palette)
     }
 
-    pub fn buttons(&self, of: &str, buttons: &'a [Button]) -> Element<'a, Message> {
-        let buttons = buttons.iter().map(|button| {
+    pub fn buttons(
+        &self,
+        of: &str,
+        buttons: impl IntoIterator<Item = &'a Button>,
+    ) -> Element<'a, Message> {
+        let buttons = buttons.into_iter().map(|button| {
             let other = button.other.as_deref().unwrap_or_default();
             let shown = with_room(&button.label, other, press(button, None), self.palette);
             stop(of_button(of, button), shown)
@@ -258,8 +282,9 @@ impl<'a> Look<'a> {
 
     pub fn notes(&self) -> impl Iterator<Item = Element<'a, Message>> + use<'a> {
         let palette = self.palette;
-        let problem = self.open.description.problem.as_deref().map(|problem| {
-            container(text(problem).size(14))
+        let problems = [&self.open.description.problem, &self.page.problem];
+        let problems = problems.into_iter().flatten().map(move |problem| {
+            container(text(problem.as_str()).size(14))
                 .width(Fill)
                 .padding(14)
                 .style(move |_| style::banner(&palette, palette.warning))
@@ -272,7 +297,7 @@ impl<'a> Look<'a> {
             note.filter(|_| self.is_listed())
         };
         let note = note.map(|note| small(note, &palette).into());
-        problem.into_iter().chain(note)
+        problems.chain(note)
     }
 
     pub fn shown(&self, group: &'a Group) -> impl Iterator<Item = &'a Field> + use<'a> {
@@ -570,10 +595,17 @@ impl<'a> Look<'a> {
     }
 }
 
+const ONE_LINE: f32 = 460.0;
+const TOLD: f32 = 17.0;
 pub const UNDO: &str = "undo";
 
 pub fn has_undo(page: &Page) -> bool {
-    page.bars.is_some() || page.strip.is_some() || page.own.is_some()
+    let is_list = |field: &Field| matches!(field.kind, Kind::List { .. });
+    answers(page) || page.buttons.iter().any(|button| button.undoes) || page.fields().any(is_list)
+}
+
+pub fn acts_of(page: &Page) -> impl Iterator<Item = &Button> + Clone {
+    page.buttons.iter().filter(|button| !button.undoes)
 }
 
 fn last_act<'a>(section: &Section, page: &'a Page) -> Option<&'a Button> {
@@ -581,9 +613,23 @@ fn last_act<'a>(section: &Section, page: &'a Page) -> Option<&'a Button> {
     own.and_then(|own| own.undo.as_ref())
 }
 
-pub fn undo_of(section: &Section, page: &Page) -> Option<Message> {
-    let last = last_act(section, page).map(|undo| Message::Run(undo.id.clone()));
-    section.can_undo().then_some(Message::Undo).or(last)
+pub fn undo_of(app: &App, section: &Section, page: &Page) -> Option<Message> {
+    if section.can_undo() {
+        return Some(Message::Undo);
+    }
+    let place = app.places.get(app.chosen);
+    let is_last = |button: &&Button| {
+        let guest = place.and_then(|place| guest_of(place, &button.id));
+        guest == section.acted()
+    };
+    let known = page
+        .buttons
+        .iter()
+        .filter(|one| one.undoes && !one.disabled);
+    let mut last = known.clone().filter(is_last);
+    let button = last.next().or_else(|| known.clone().next());
+    let button = last_act(section, page).or(button);
+    button.map(|undo| Message::Run(undo.id.clone()))
 }
 
 fn answers(page: &Page) -> bool {
@@ -643,18 +689,31 @@ impl<'a> Look<'a> {
                     .size(22)
                     .style(style::switch(palette)),
             ),
-            Kind::Text => stop(
-                own("control"),
-                text_input(
-                    field.hint.as_deref().unwrap_or_default(),
-                    value.as_str().unwrap_or_default(),
-                )
-                .id(own("control"))
-                .on_input_maybe(is_free.then_some(move |words: String| set(words.into())))
-                .size(14)
-                .padding([9, 12])
-                .style(move |_, status| style::input(&palette, status, false)),
-            ),
+            Kind::Text => {
+                let is_recording = self.app.is_recording(id, None);
+                let (hint, words) = if is_recording {
+                    (tr!("Press the keys"), "")
+                } else {
+                    let hint = field.hint.as_deref().unwrap_or_default();
+                    (hint, value.as_str().unwrap_or_default())
+                };
+                let is_open = is_free && !is_recording;
+                let line = text_input(hint, words)
+                    .id(own("control"))
+                    .on_input_maybe(is_open.then_some(move |words: String| set(words.into())))
+                    .size(14)
+                    .padding([9, 12])
+                    .style(move |_, status| style::input(&palette, status, false));
+                let line = stop(own("control"), line);
+                if !field.keys {
+                    return line;
+                }
+                let record = self.record(id, None, is_free);
+                row![container(line).width(Fill), record]
+                    .spacing(8)
+                    .align_y(Center)
+                    .into()
+            }
             Kind::Number {
                 min,
                 max,

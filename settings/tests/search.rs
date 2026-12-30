@@ -70,6 +70,7 @@ fn describe(app: &mut App, at: usize) {
 fn painted(palette: Palette, size: Size) -> Window {
     let mut app = listed(palette);
     (0..programs().len()).for_each(|at| describe(&mut app, at));
+    send(&mut app, Message::Page(SHELL, 0));
     let mut window = Window::of(app, size);
     window.patience = Duration::from_millis(50);
     window

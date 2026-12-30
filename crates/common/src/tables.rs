@@ -4,7 +4,7 @@ use std::path::Path;
 use toml_edit::{DocumentMut, Item, Table, TableLike, TomlError};
 
 pub fn read(file: &Path) -> Result<String, String> {
-    match std::fs::read_to_string(file) {
+    match files::read(file) {
         Ok(text) => Ok(text),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
         Err(error) => Err(format!("{}: {error}", file.display())),

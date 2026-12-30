@@ -285,7 +285,7 @@ pub fn page(config: &Config, screens: &[Screen], walls: &Walls) -> Page {
         screens: screens.collect(),
     };
     let order = Button::new("bar.order", "Add or reorder parts").opens(LISTS[0]);
-    let page = Page::new("Monitors", groups).note("What the bar shows on each screen.");
+    let page = Page::new("Bar on each screen", groups).note("What the bar shows on each screen.");
     Page {
         buttons: vec![order],
         bars: Some(bars),

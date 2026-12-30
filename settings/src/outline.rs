@@ -2,7 +2,7 @@ use crate::app::{App, Form, LONG_LIST, List, Message, Notice, Open, Section, Sta
 use crate::bars::{Act, EVERYTHING, Table, of_cell, of_every};
 use crate::desk;
 use crate::drawn::switches;
-use crate::page::{UNDO, has_undo, said_of, undo_of};
+use crate::page::{UNDO, acts_of, has_undo, said_of, undo_of};
 use crate::screens::{about as about_of, item_of, side_name, unplaced};
 use crate::strip::{self, Order, USUAL, WAYS, of_out, of_part, of_step, step_words};
 use accesskit::{Live, Role};
@@ -195,6 +195,11 @@ pub fn of_tab(item: &str, tab: &str) -> String {
 
 pub fn of_field(field: &str, what: &str) -> String {
     format!("field {field}/{what}")
+}
+
+pub fn of_record(field: &str, input: Option<&str>) -> String {
+    let input = input.map(|input| format!(" {input}"));
+    of_field(field, &format!("record{}", input.unwrap_or_default()))
 }
 
 pub fn of_button(field: &str, button: &Button) -> String {
@@ -604,8 +609,9 @@ impl App {
             return vec![words("title", tr!("There are no settings"))];
         };
         let mut parts = vec![heading(page.title.as_str())];
-        let problem = open.description.problem.as_deref();
-        parts.extend(problem.map(|problem| words("problem", problem)));
+        let problems = [&open.description.problem, &page.problem];
+        let problems = problems.into_iter().flatten();
+        parts.extend(problems.map(|problem| words("problem", problem.as_str())));
         let note = said_of(section, page).or(page.note.as_deref());
         let mut note = note.map(|note| words("note", note).live(Live::Polite));
         let is_tabbed = self.is_tabbed(self.chosen) && open.description.pages.len() > 1;
@@ -639,11 +645,11 @@ impl App {
             parts.push(list.holding(pages.collect()));
             parts.extend(note);
         }
+        parts.extend(look.buttons(&page.title, acts_of(page)));
         if has_undo(page) {
-            let undo = undo_of(section, page).filter(|_| look.is_free);
+            let undo = undo_of(self, section, page).filter(|_| look.is_free);
             parts.push(Part::control(UNDO, Role::Button, tr!("Undo"), undo));
         }
-        parts.extend(look.buttons(&page.title, &page.buttons));
         match look.item {
             Some(item) if page.picker.is_some() => parts.extend(look.screens(item)),
             Some(item) if page.own.is_some() => parts.extend(look.own(item)),
@@ -722,9 +728,13 @@ impl<'a> Look<'a> {
         })
     }
 
-    fn buttons(&self, of: &str, buttons: &'a [Button]) -> impl Iterator<Item = Part> + use<'a> {
+    fn buttons<B: IntoIterator<Item = &'a Button>>(
+        &self,
+        of: &str,
+        buttons: B,
+    ) -> impl Iterator<Item = Part> + use<'a, B> {
         let of = of.to_owned();
-        buttons.iter().map(move |button| {
+        buttons.into_iter().map(move |button| {
             let press = press(button, None);
             Part::control(
                 of_button(&of, button),
@@ -1058,10 +1068,12 @@ impl<'a> Look<'a> {
         let own = [&field.help, note].map(|words| words.as_deref().unwrap_or_default());
         let fold = Some(Message::Form(field.id.clone()));
         let id = of_field(&field.id, "form");
-        let mut parts = vec![Part {
+        let line = Part {
             is_open: Some(form.is_some()),
             ..Part::control(id, Role::Button, field.label.as_str(), fold).about(joined(&own))
-        }];
+        };
+        let is_alone = self.section.is_alone(&field.id);
+        let mut parts = Vec::from_iter((!is_alone).then_some(line));
         let Some(form) = form else {
             return parts;
         };
@@ -1076,12 +1088,25 @@ impl<'a> Look<'a> {
         });
         parts.extend(buttons);
         let id = of_field(&field.id, "about");
+        let problem = form.problem.as_ref().or(problem.as_ref());
         parts.extend(match (problem, about) {
             (Some(problem), _) => Some(Part::new(id, Role::Alert, problem.as_str())),
             (None, Some(about)) => Some(words(id, about.as_str())),
             (None, None) => None,
         });
         parts
+    }
+
+    fn record(&self, field: &str, input: Option<&str>, label: &str, can: bool) -> Part {
+        let name = if self.app.is_recording(field, input) {
+            tr!("Cancel")
+        } else {
+            tr!("Record")
+        };
+        let press = Message::Record(field.to_owned(), input.map(str::to_owned));
+        let name = format!("{name}, {label}");
+        let id = of_record(field, input);
+        Part::control(id, Role::Button, name, can.then_some(press))
     }
 
     fn input(&self, field: &Field, form: &Form, inputs: &[Input], input: &Input) -> Vec<Part> {
@@ -1104,7 +1129,21 @@ impl<'a> Look<'a> {
                 let whole = Part::new(format!("{id} whole"), Role::RadioGroup, &*input.label);
                 vec![whole.about(help).holding(options.collect())]
             }
-            Typed::Text => vec![Part::input(id, &*input.label, word, is_free).about(help)],
+            Typed::Text => {
+                let is_recording = self.app.is_recording(&field.id, Some(&input.id));
+                let (word, help) = if is_recording {
+                    ("", tr!("Press the keys"))
+                } else {
+                    (word, help)
+                };
+                let can = is_free && !is_recording;
+                let line = Part::input(id, &*input.label, word, can).about(help);
+                let can = is_recording || (self.is_free && !form.is_sent);
+                let record = input
+                    .keys
+                    .then(|| self.record(&field.id, Some(&input.id), &input.label, can));
+                std::iter::once(line).chain(record).collect()
+            }
             Typed::Secret => {
                 let shown = if form.is_bare {
                     word.to_owned()
@@ -1239,11 +1278,23 @@ impl<'a> Look<'a> {
                 }]
             }
             Kind::Text | Kind::Colour => {
+                let is_recording = self.app.is_recording(&field.id, None);
                 let words = value.as_str().unwrap_or_default();
-                vec![Part {
+                let words = if is_recording { "" } else { words };
+                let about = if is_recording {
+                    tr!("Press the keys").to_owned()
+                } else {
+                    about
+                };
+                let is_free = self.is_free && !is_recording;
+                let input = Part {
                     is_wrong: self.open.is_wrong(field),
-                    ..Part::input(id, label, words, self.is_free).about(about)
-                }]
+                    ..Part::input(id, label, words, is_free).about(about)
+                };
+                let record = field
+                    .keys
+                    .then(|| self.record(&field.id, None, label, self.is_free));
+                std::iter::once(input).chain(record).collect()
             }
             Kind::Number {
                 min,
