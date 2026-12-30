@@ -744,6 +744,7 @@ impl Shell {
                 Message::Launch(Mode::named(mode).ok_or(format!("{mode} is not known"))?)
             }
             ["wallpapers"] => Message::Toggle(Panel::Papers),
+            ["shortcuts"] => Message::Toggle(Panel::Shortcuts),
             ["control"] => Message::Toggle(Panel::Control),
             ["calendar"] => Message::Toggle(Panel::Calendar),
             ["notifications"] => Message::Toggle(Panel::Notes),
@@ -1236,7 +1237,7 @@ impl Shell {
                 layer.commit();
             }
             Place::Popup(panel, _, x, _) => {
-                let is_modal = matches!(panel, Panel::Launcher | Panel::Papers | Panel::Power);
+                let is_modal = panel.is_modal();
                 layer.set_anchor(match (panel, x) {
                     _ if is_modal => Anchor::empty(),
                     (_, Some(_)) => side_of(edge) | start_of(edge),
@@ -1330,7 +1331,7 @@ impl Shell {
         };
         let layer = &window.layer;
         match &window.place {
-            Place::Popup(Panel::Launcher | Panel::Papers | Panel::Power, ..) => {}
+            Place::Popup(panel, ..) if panel.is_modal() => {}
             Place::Popup(_, _, at, _) => {
                 let (top, right, bottom, left) = margins(EDGE, at.map_or(EDGE, along));
                 layer.set_margin(top, right, bottom, left);
@@ -1377,7 +1378,7 @@ impl Shell {
             let Place::Popup(panel, monitor, at, _) = &window.place else {
                 return None;
             };
-            if matches!(panel, Panel::Launcher | Panel::Papers | Panel::Power) {
+            if panel.is_modal() {
                 return None;
             }
             let (wide, high) = (window.size.0 as i32, window.size.1 as i32);

@@ -10,6 +10,7 @@ mod menu;
 mod notes;
 mod papers;
 mod power;
+mod shortcuts;
 mod system;
 mod tiling;
 mod words;
@@ -104,6 +105,7 @@ fn popup(state: &State, panel: Panel, monitor: &str) -> View {
         Panel::Media => card(look, 340.0, media::player(state)),
         Panel::Menu => menu::menu(state),
         Panel::Power => power::power(state),
+        Panel::Shortcuts => shortcuts::shortcuts(state),
         Panel::Tiling => card(look, tiling::WIDTH, tiling::tiling(state, monitor)),
     }
 }

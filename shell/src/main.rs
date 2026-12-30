@@ -17,6 +17,7 @@ mod papers;
 mod remote;
 mod secret;
 mod services;
+mod shortcuts;
 mod spaces;
 mod state;
 mod system;
@@ -48,6 +49,7 @@ Commands for the shell that is running:
   launcher [apps|windows|files|clipboard|emoji|run]
                                           Open or close the launcher
   wallpapers                              Open or close the wallpaper picker
+  shortcuts                               Open or close the list of keyboard shortcuts
   control | calendar | notifications | system | power
                                           Open or close this popup
   lock                                    Lock the screen

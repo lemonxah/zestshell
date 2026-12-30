@@ -157,9 +157,7 @@ fn read(id: &str, text: &str, languages: &[String]) -> Option<App> {
             !files::has_program(&program)
         };
     }
-    let program = arguments(&app.exec).into_iter().next().unwrap_or_default();
-    let program = program.rsplit('/').next().unwrap_or_default();
-    app.words = format!("{} {keywords} {program}", app.detail).to_lowercase();
+    app.words = format!("{} {keywords} {}", app.detail, app.program()).to_lowercase();
     Some(app)
 }
 
@@ -193,6 +191,11 @@ fn unescaped_once(text: &str) -> String {
 }
 
 impl App {
+    pub fn program(&self) -> String {
+        let first = arguments(&self.exec).into_iter().next().unwrap_or_default();
+        first.rsplit('/').next().unwrap_or_default().to_owned()
+    }
+
     pub fn command(&self, terminal: &str) -> String {
         self.command_of(&self.exec, terminal)
     }
@@ -315,6 +318,7 @@ mod tests {
         assert_eq!(app.name, "Dateien");
         assert_eq!(app.detail, "File Manager");
         assert!(app.words.contains("folder") && app.words.contains("files"));
+        assert_eq!(app.program(), "files");
         assert_eq!(read("files", ENTRY, &[]).unwrap().name, "Files");
     }
 

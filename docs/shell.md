@@ -297,6 +297,31 @@ The clipboard history is the one of cliphist. This has to run in the session:
 wl-paste --watch cliphist store
 ```
 
+## Shortcuts
+
+`zestshell shortcuts` opens a list of the keyboard shortcuts above all windows, also above a fullscreen one. The same command or Escape closes it. In zestwm, bind it to a key in `~/.config/zestwm/config.toml`:
+
+```toml
+[commands]
+"F1" = "zestshell shortcuts"
+```
+
+For Hyprland:
+
+```lua
+hl.bind("F1", hl.dsp.exec_cmd("zestshell shortcuts"))
+```
+
+A key without Super, Ctrl or Alt, such as F1, does not reach the programs any more.
+
+- Typing searches the list for what a shortcut does, for the program that it starts, or for its keys, such as `volume`, `firefox` or `super+f`
+- Up, Down, Page Up, Page Down, Home, End and the wheel move the list
+- The shortcuts are read from the window manager each time the list opens: its actions, your commands, and the global shortcuts that programs asked for. The keys of the launcher and of the tool for screenshots are at the end
+- A command of zestshell, `zwmctl`, `playerctl`, `wpctl`, `pactl` or `zbctl` has a text that says what it does. A command that is only the name of an installed program has the name of that program. Other commands are shown as they are
+- In Hyprland, a shortcut with a `description` has this text. A Lua shortcut without one is listed as "Without a description". Shortcuts of a submap are left out
+
+## Lines from a command
+
 `zestshell dmenu` reads lines, shows them and prints the chosen one. It takes these options of rofi: `-p`, `-mesg`, `-format i|s`, `-selected-row`, `-sep`, `-no-custom`. It works without the running shell.
 
 ## Notifications
@@ -682,6 +707,7 @@ Popups and dialogs get the keyboard when they open. `zestshell bar` gives it to 
 | | Up, Down | The wheel of the mouse |
 | | Enter, Space | Click |
 | | Menu, Shift+F10 | Right click |
+| Shortcuts | Up, Down, Page Up, Page Down, Home, End | Move the list |
 | Wallpapers | Tab | The groups, then the monitors and the random wallpaper |
 | | Arrows, Enter | Choose and set a wallpaper |
 | Power menu, questions | Arrows, Enter, Space | Choose and press |

@@ -468,6 +468,9 @@ msgstr "Unten in der Leiste"
 msgid "Brightness"
 msgstr "Helligkeit"
 
+msgid "Brightness down"
+msgstr "Dunkler"
+
 msgid "Brightness of all monitors"
 msgstr "Helligkeit aller Monitore"
 
@@ -479,6 +482,9 @@ msgstr "Helligkeit von {}"
 
 msgid "Brightness of {}: {}"
 msgstr "Helligkeit von {}: {}"
+
+msgid "Brightness up"
+msgstr "Heller"
 
 msgid "Browse files"
 msgstr "Dateien durchsuchen"
@@ -546,6 +552,9 @@ msgstr "Wechsel der Arbeitsfläche"
 msgid "Change the lamp of external monitors"
 msgstr "Lampe externer Bildschirme ändern"
 
+msgid "Change the size of the area by one pixel, with Ctrl by ten"
+msgstr "Größe des Bereichs um ein Pixel ändern, mit Strg um zehn"
+
 msgid "Change to another pane"
 msgstr "Wechsel in einen anderen Bereich"
 
@@ -576,8 +585,17 @@ msgstr "Wählen"
 msgid "Choose a file"
 msgstr "Datei wählen"
 
+msgid "Choose a wallpaper"
+msgstr "Ein Hintergrundbild wählen"
+
+msgid "Choose an emoji"
+msgstr "Ein Emoji wählen"
+
 msgid "Choose an icon"
 msgstr "Symbol wählen"
+
+msgid "Choose an open window"
+msgstr "Ein offenes Fenster wählen"
 
 msgid "Choose one with the button, or type a name or a sign."
 msgstr "Wähle eines mit dem Knopf, oder tippe einen Namen oder ein Zeichen."
@@ -630,8 +648,14 @@ msgstr "Uhr"
 msgid "Close"
 msgstr "Schließen"
 
+msgid "Close the open popup"
+msgstr "Offenes Popup schließen"
+
 msgid "Close the window"
 msgstr "Fenster schließen"
+
+msgid "Close the window, or remove the copy"
+msgstr "Fenster schließen oder Kopie entfernen"
 
 msgid "Code"
 msgstr "Code"
@@ -750,6 +774,9 @@ msgstr "Kopiert"
 msgid "Copy"
 msgstr "Kopieren"
 
+msgid "Copy the picture, or start the recording"
+msgstr "Bild kopieren oder Aufnahme starten"
+
 msgid "Copy the selection at once"
 msgstr "Auswahl sofort kopieren"
 
@@ -777,6 +804,9 @@ msgstr "Dunkel"
 msgid "Dark colours"
 msgstr "Dunkle Farben"
 
+msgid "Dark or light colours"
+msgstr "Dunkle oder helle Farben"
+
 msgid "Dark. A click changes to light"
 msgstr "Dunkel. Ein Klick wechselt zu hell"
 
@@ -794,6 +824,9 @@ msgstr "Dezember"
 
 msgid "Default apps"
 msgstr "Standardprogramme"
+
+msgid "Delete"
+msgstr "Entf"
 
 msgid "Device"
 msgstr "Gerät"
@@ -836,6 +869,9 @@ msgstr "Nicht stören ist an, während ein Programm den Bildschirm füllt"
 
 msgid "Do not disturb is on while the screen is shared"
 msgstr "Nicht stören ist an, während der Bildschirm geteilt wird"
+
+msgid "Do not disturb on or off"
+msgstr "Nicht stören ein oder aus"
 
 msgid "Dots"
 msgstr "Punkte"
@@ -929,6 +965,9 @@ msgstr "Ende des Verlaufs ohne Fokus"
 
 msgid "End the session"
 msgstr "Sitzung beenden"
+
+msgid "Enter"
+msgstr "Eingabe"
 
 msgid "Enter copies the result"
 msgstr "Enter kopiert das Ergebnis"
@@ -1041,6 +1080,9 @@ msgstr "Dateien"
 msgid "Files that can be used"
 msgstr "Benutzbare Dateien"
 
+msgid "Find a file"
+msgstr "Eine Datei suchen"
+
 msgid "Fingers that change the workspace"
 msgstr "Finger, die die Arbeitsfläche wechseln"
 
@@ -1067,6 +1109,9 @@ msgstr "Fliegende Samen"
 
 msgid "Focus"
 msgstr "Fokus"
+
+msgid "Focus by click or by pointer"
+msgstr "Fokus per Klick oder per Zeiger"
 
 msgid "Focus mode"
 msgstr "Art des Fokus"
@@ -1209,6 +1254,9 @@ msgstr "Allgemein"
 msgid "Git branch and changes"
 msgstr "Git-Zweig und Änderungen"
 
+msgid "Give the keyboard to the bar"
+msgstr "Tastatur an die Leiste geben"
+
 msgid "Glass in the colours of the wallpaper."
 msgstr "Glas in den Farben des Hintergrundbilds."
 
@@ -1236,6 +1284,9 @@ msgstr "Zum linken Fenster"
 msgid "Go to the next layout for tiles"
 msgstr "Zur nächsten Anordnung der Kacheln"
 
+msgid "Go to the next list"
+msgstr "Zur nächsten Liste"
+
 msgid "Go to the next tab"
 msgstr "Zum nächsten Tab"
 
@@ -1244,6 +1295,9 @@ msgstr "Zum nächsten Reiter oder ohne Reiter zum Fenster davor"
 
 msgid "Go to the next window"
 msgstr "Zum nächsten Fenster"
+
+msgid "Go to the next workspace"
+msgstr "Zur nächsten Arbeitsfläche"
 
 msgid "Go to the right window"
 msgstr "Zum rechten Fenster"
@@ -1259,6 +1313,12 @@ msgstr "Zum vorigen Fenster"
 
 msgid "Go to the window below"
 msgstr "Zum Fenster darunter"
+
+msgid "Go to the window in that direction"
+msgstr "Zum Fenster in dieser Richtung"
+
+msgid "Go to the workspace before"
+msgstr "Zur Arbeitsfläche davor"
 
 msgid "Go to workspace {}"
 msgstr "Zur Arbeitsfläche {}"
@@ -1358,6 +1418,9 @@ msgstr "Bild, {}"
 
 msgid "Import a VPN file"
 msgstr "VPN-Datei importieren"
+
+msgid "In the launcher"
+msgstr "Im Starter"
 
 msgid "In the middle"
 msgstr "In der Mitte"
@@ -1518,6 +1581,9 @@ msgstr "Shells ohne Fenster weiterlaufen lassen"
 msgid "Keep the list after a restart"
 msgstr "Liste nach einem Neustart behalten"
 
+msgid "Keep the screen on or not"
+msgstr "Bildschirm anlassen oder nicht"
+
 msgid "Keep these display settings"
 msgstr "Diese Anzeigeeinstellungen behalten"
 
@@ -1584,6 +1650,9 @@ msgstr "Blätter"
 msgid "Left"
 msgstr "Links"
 
+msgid "Left button"
+msgstr "Linke Taste"
+
 msgid "Left of the bar"
 msgstr "Links in der Leiste"
 
@@ -1641,6 +1710,9 @@ msgstr "Sperren nach"
 msgid "Lock before the computer goes to sleep"
 msgstr "Sperren, bevor der Computer schläft"
 
+msgid "Lock the screen"
+msgstr "Bildschirm sperren"
+
 msgid "Log in to {}"
 msgstr "Anmelden bei {}"
 
@@ -1686,8 +1758,17 @@ msgstr "Haupt: ein großes Fenster, die anderen daneben"
 msgid "Make a part unreadable"
 msgstr "Einen Teil unleserlich machen"
 
+msgid "Make the monitor brighter"
+msgstr "Monitor heller machen"
+
+msgid "Make the monitor darker"
+msgstr "Monitor dunkler machen"
+
 msgid "Make the screen larger"
 msgstr "Bildschirm vergrößern"
+
+msgid "Make the screen larger or smaller"
+msgstr "Bildschirm vergrößern oder verkleinern"
 
 msgid "Make the screen smaller"
 msgstr "Bildschirm verkleinern"
@@ -1764,6 +1845,9 @@ msgstr "Mikrofon"
 msgid "Microphone in use"
 msgstr "Mikrofon in Benutzung"
 
+msgid "Microphone mute"
+msgstr "Mikrofon stumm"
+
 msgid "Microphone off"
 msgstr "Mikrofon aus"
 
@@ -1775,6 +1859,9 @@ msgstr "Mikrofone"
 
 msgid "Middle"
 msgstr "Mitte"
+
+msgid "Middle button"
+msgstr "Mittlere Taste"
 
 msgid "Middle click"
 msgstr "Mittelklick"
@@ -1827,11 +1914,17 @@ msgstr "Höchstens in der Liste"
 msgid "Mouse"
 msgstr "Maus"
 
+msgid "Move a window with the mouse"
+msgstr "Ein Fenster mit der Maus bewegen"
+
 msgid "Move earlier"
 msgstr "Nach vorne"
 
 msgid "Move later"
 msgstr "Nach hinten"
+
+msgid "Move the area by one pixel, with Ctrl by ten"
+msgstr "Bereich um ein Pixel bewegen, mit Strg um zehn"
 
 msgid "Move the pointer over the screen to try the effects."
 msgstr "Bewegen Sie den Zeiger über den Bildschirm, um die Effekte zu testen."
@@ -1842,11 +1935,20 @@ msgstr "Bewegen Sie den Zeiger über die Bildschirme, um die Effekte zu testen. 
 msgid "Move the window down"
 msgstr "Fenster nach unten bewegen"
 
+msgid "Move the window in that direction"
+msgstr "Fenster in diese Richtung bewegen"
+
 msgid "Move the window left"
 msgstr "Fenster nach links bewegen"
 
 msgid "Move the window right"
 msgstr "Fenster nach rechts bewegen"
+
+msgid "Move the window to the next workspace"
+msgstr "Fenster auf die nächste Arbeitsfläche bewegen"
+
+msgid "Move the window to the workspace before"
+msgstr "Fenster auf die Arbeitsfläche davor bewegen"
 
 msgid "Move the window to workspace {}"
 msgstr "Fenster auf Arbeitsfläche {} bewegen"
@@ -1880,6 +1982,9 @@ msgstr "Verlauf"
 
 msgid "Music"
 msgstr "Musik"
+
+msgid "Mute"
+msgstr "Stumm"
 
 msgid "Mute the microphone"
 msgstr "Mikrofon stumm schalten"
@@ -1977,14 +2082,23 @@ msgstr "Neues Stylesheet"
 msgid "Newest"
 msgstr "Neueste"
 
+msgid "Next"
+msgstr "Weiter"
+
 msgid "Next month"
 msgstr "Nächster Monat"
+
+msgid "Next song"
+msgstr "Nächstes Lied"
 
 msgid "Next title"
 msgstr "Nächster Titel"
 
 msgid "Night light"
 msgstr "Nachtlicht"
+
+msgid "Night light on or off"
+msgstr "Nachtlicht ein oder aus"
 
 msgid "No"
 msgstr "Nein"
@@ -2232,6 +2346,9 @@ msgstr "Offen"
 msgid "Open a terminal"
 msgstr "Ein Terminal öffnen"
 
+msgid "Open the calendar"
+msgstr "Kalender öffnen"
+
 msgid "Open the editor"
 msgstr "Editor öffnen"
 
@@ -2241,8 +2358,23 @@ msgstr "Datei öffnen"
 msgid "Open the folder"
 msgstr "Ordner öffnen"
 
+msgid "Open the folder of the file"
+msgstr "Ordner der Datei öffnen"
+
+msgid "Open the launcher"
+msgstr "Starter öffnen"
+
 msgid "Open the mixer"
 msgstr "Mischer öffnen"
+
+msgid "Open the power menu"
+msgstr "Menü zum Ausschalten öffnen"
+
+msgid "Open the quick settings"
+msgstr "Schnelleinstellungen öffnen"
+
+msgid "Open {}"
+msgstr "{} öffnen"
 
 msgid "Opens a menu"
 msgstr "Öffnet ein Menü"
@@ -2430,6 +2562,9 @@ msgstr "Abspielen"
 msgid "Play a sound after a screenshot"
 msgstr "Nach einem Bildschirmfoto einen Ton abspielen"
 
+msgid "Play or pause"
+msgstr "Abspielen oder anhalten"
+
 msgid "Plugged in"
 msgstr "Eingesteckt"
 
@@ -2466,11 +2601,20 @@ msgstr "Gedrückte Tasten"
 msgid "Preview"
 msgstr "Vorschau"
 
+msgid "Previous"
+msgstr "Zurück"
+
 msgid "Previous month"
 msgstr "Voriger Monat"
 
+msgid "Previous song"
+msgstr "Voriges Lied"
+
 msgid "Previous title"
 msgstr "Voriger Titel"
+
+msgid "Print"
+msgstr "Druck"
 
 msgid "Private key"
 msgstr "Privater Schlüssel"
@@ -2537,6 +2681,9 @@ msgstr "Das Fenster mit dem vorherigen in Tabs legen oder herausnehmen"
 
 msgid "Put the window into a tab with the one below"
 msgstr "Fenster mit dem darunter in Reiter legen"
+
+msgid "Put the window into a tab with the one in that direction"
+msgstr "Fenster mit dem in dieser Richtung in Reiter legen"
 
 msgid "Put the window into a tab with the right one"
 msgstr "Fenster mit dem rechten in Reiter legen"
@@ -2607,11 +2754,17 @@ msgstr "Teile zurücksetzen"
 msgid "Reset {}"
 msgstr "{} zurücksetzen"
 
+msgid "Resize a window with the mouse"
+msgstr "Größe eines Fensters mit der Maus ändern"
+
 msgid "Resolution"
 msgstr "Auflösung"
 
 msgid "Restart"
 msgstr "Neu starten"
+
+msgid "Restart the window manager"
+msgstr "Fensterverwaltung neu starten"
 
 msgid "Results"
 msgstr "Ergebnisse"
@@ -2621,6 +2774,9 @@ msgstr "Scrollrichtung umkehren"
 
 msgid "Right"
 msgstr "Rechts"
+
+msgid "Right button"
+msgstr "Rechte Taste"
 
 msgid "Right click"
 msgstr "Rechtsklick"
@@ -2661,6 +2817,9 @@ msgstr "Zeilen: alle Fenster übereinander"
 msgid "Run"
 msgstr "Befehle"
 
+msgid "Run a command"
+msgstr "Einen Befehl ausführen"
+
 msgid "Run again"
 msgstr "Noch einmal starten"
 
@@ -2670,8 +2829,23 @@ msgstr "Laufendes Programm"
 msgid "Runs when a program rings the bell, such as canberra-gtk-play -i bell."
 msgstr "Läuft, wenn ein Programm die Glocke läutet, etwa canberra-gtk-play -i bell."
 
+msgid "Save the picture to a file"
+msgstr "Bild in einer Datei speichern"
+
+msgid "Screen"
+msgstr "Bildschirm"
+
 msgid "Scroll: columns that go on past the screen"
 msgstr "Rollen: Spalten, die über den Bildschirm hinausgehen"
+
+msgid "Search shortcuts"
+msgstr "Tastenkürzel suchen"
+
+msgid "Session"
+msgstr "Sitzung"
+
+msgid "Set another wallpaper"
+msgstr "Ein anderes Hintergrundbild setzen"
 
 msgid "Shadow"
 msgstr "Schatten"
@@ -2682,8 +2856,23 @@ msgstr "Scharfe X11-Programme auf skalierten Bildschirmen"
 msgid "Shine"
 msgstr "Glanz"
 
+msgid "Show or hide ZestBay"
+msgstr "ZestBay zeigen oder verbergen"
+
 msgid "Show the background"
 msgstr "Hintergrund zeigen"
+
+msgid "Show the clipboard history"
+msgstr "Verlauf der Zwischenablage zeigen"
+
+msgid "Show the names of the monitors"
+msgstr "Namen der Monitore zeigen"
+
+msgid "Show the notifications"
+msgstr "Mitteilungen zeigen"
+
+msgid "Show the shortcuts"
+msgstr "Tastenkürzel zeigen"
 
 msgid "Show the signs"
 msgstr "Zeichen zeigen"
@@ -2964,6 +3153,9 @@ msgstr "Titel des Lieds"
 msgid "Sound"
 msgstr "Ton"
 
+msgid "Sound and media"
+msgstr "Ton und Medien"
+
 msgid "Sound output"
 msgstr "Tonausgabe"
 
@@ -2984,6 +3176,9 @@ msgstr "Abstand um den Text"
 
 msgid "Space at the ends"
 msgstr "Abstand an den Enden"
+
+msgid "Space bar"
+msgstr "Leertaste"
 
 msgid "Space between buttons"
 msgstr "Abstand zwischen Knöpfen"
@@ -3044,6 +3239,9 @@ msgstr "Anhalten"
 
 msgid "Stop searching"
 msgstr "Suche beenden"
+
+msgid "Stop the player"
+msgstr "Wiedergabe beenden"
 
 msgid "Stop the recording"
 msgstr "Aufnahme beenden"
@@ -3149,6 +3347,18 @@ msgstr "Tablet"
 
 msgid "Tabs"
 msgstr "Reiter"
+
+msgid "Take a screenshot of a part of the screen"
+msgstr "Einen Teil des Bildschirms aufnehmen"
+
+msgid "Take a screenshot of the monitor"
+msgstr "Bildschirmfoto des ganzen Bildschirms"
+
+msgid "Take a screenshot of the window"
+msgstr "Bildschirmfoto des Fensters"
+
+msgid "Take back the last drawing"
+msgstr "Letzte Zeichnung zurücknehmen"
 
 msgid "Take the colours from the wallpaper"
 msgstr "Farben vom Hintergrundbild nehmen"
@@ -3717,11 +3927,23 @@ msgstr "Dienstag"
 msgid "Turn on by the time"
 msgstr "Nach der Uhrzeit einschalten"
 
+msgid "Turn the microphone down"
+msgstr "Mikrofon leiser stellen"
+
+msgid "Turn the microphone up"
+msgstr "Mikrofon lauter stellen"
+
 msgid "Turn the screens off after"
 msgstr "Bildschirme ausschalten nach"
 
 msgid "Turn the scroll direction around"
 msgstr "Scrollrichtung umkehren"
+
+msgid "Turn the volume down"
+msgstr "Lautstärke verringern"
+
+msgid "Turn the volume up"
+msgstr "Lautstärke erhöhen"
 
 msgid "Turn this off to use another polkit agent."
 msgstr "Ausschalten, um einen anderen Polkit-Agenten zu benutzen."
@@ -3810,6 +4032,9 @@ msgstr "Lautstärke"
 msgid "Volume and microphone"
 msgstr "Lautstärke und Mikrofon"
 
+msgid "Volume down"
+msgstr "Leiser"
+
 msgid "Volume of apps"
 msgstr "Lautstärke der Programme"
 
@@ -3819,11 +4044,17 @@ msgstr "Lautstärke des Mikrofons"
 msgid "Volume of {}"
 msgstr "Lautstärke von {}"
 
+msgid "Volume up"
+msgstr "Lauter"
+
 msgid "What a workspace starts with. Shortcuts change it until the session ends."
 msgstr "Womit eine Arbeitsfläche beginnt. Tastenkürzel ändern es bis zum Ende der Sitzung."
 
 msgid "Wheel"
 msgstr "Rad"
+
+msgid "While choosing a part of the screen"
+msgstr "Beim Wählen eines Bildschirmteils"
 
 msgid "Wide buttons"
 msgstr "Breite Knöpfe"
@@ -4020,6 +4251,9 @@ msgstr "Ohne Befehl nimmt die Shell mit ffmpeg auf."
 msgid "Without a command, the shell takes it."
 msgstr "Ohne Befehl macht es die Shell."
 
+msgid "Without a description"
+msgstr "Ohne Beschreibung"
+
 msgid "Without a password"
 msgstr "Ohne Passwort"
 
@@ -4080,6 +4314,15 @@ msgstr "Deine Bildschirme, von links nach rechts"
 msgid "any"
 msgstr "alle"
 
+msgid "awake sleep"
+msgstr "wach schlafen"
+
+msgid "background picture"
+msgstr "hintergrund bild"
+
+msgid "background random"
+msgstr "hintergrund zufällig"
+
 msgid "bottom"
 msgstr "unten"
 
@@ -4092,11 +4335,47 @@ msgstr "unten in der Mitte"
 msgid "bottom right"
 msgstr "unten rechts"
 
+msgid "brightness dim"
+msgstr "helligkeit dimmen"
+
+msgid "brightness light"
+msgstr "helligkeit licht"
+
+msgid "color picker pipette"
+msgstr "farbwähler pipette"
+
+msgid "computer off"
+msgstr "computer rechner ausschalten"
+
+msgid "computer reboot"
+msgstr "computer rechner"
+
 msgid "connecting"
 msgstr "verbindet"
 
+msgid "console shell command line"
+msgstr "konsole shell befehlszeile"
+
 msgid "content"
 msgstr "wie der Inhalt"
+
+msgid "copy paste insert old"
+msgstr "kopieren einfügen alt"
+
+msgid "date month events timer"
+msgstr "datum monat termine timer"
+
+msgid "desktop send"
+msgstr "desktop schicken"
+
+msgid "desktop switch"
+msgstr "desktop wechseln umschalten"
+
+msgid "drag"
+msgstr "ziehen verschieben"
+
+msgid "end leave exit quit"
+msgstr "beenden verlassen ausloggen"
 
 msgid "expressive"
 msgstr "ausdrucksvoll"
@@ -4122,8 +4401,17 @@ msgstr "Für"
 msgid "For new windows of an app, or with a title."
 msgstr "Für neue Fenster eines Programms oder mit einem Titel."
 
+msgid "free tiled on top"
+msgstr "frei gekachelt oben"
+
 msgid "fruit salad"
 msgstr "Obstsalat"
+
+msgid "group join"
+msgstr "gruppe zusammen"
+
+msgid "help keys cheatsheet"
+msgstr "hilfe tasten übersicht"
 
 msgid "here"
 msgstr "hier"
@@ -4131,8 +4419,23 @@ msgstr "hier"
 msgid "hidden now"
 msgstr "gerade ausgeblendet"
 
+msgid "layout tiling style"
+msgstr "anordnung kachelstil layout"
+
+msgid "layout tiling style free windows"
+msgstr "anordnung kachelstil layout freie fenster"
+
 msgid "left"
 msgstr "links"
+
+msgid "log out leave exit quit"
+msgstr "abmelden verlassen ausloggen"
+
+msgid "maximize restore large"
+msgstr "maximieren wiederherstellen groß"
+
+msgid "messages"
+msgstr "nachrichten benachrichtigungen"
 
 msgid "middle"
 msgstr "Mitte"
@@ -4146,6 +4449,12 @@ msgstr "genau in der Mitte"
 msgid "middle right"
 msgstr "Mitte rechts"
 
+msgid "minimise minimize hide"
+msgstr "minimieren verbergen verstecken"
+
+msgid "minimise minimize restore hidden"
+msgstr "minimieren wiederherstellen versteckt"
+
 msgid "monochrome"
 msgstr "einfarbig"
 
@@ -4155,11 +4464,26 @@ msgstr "Bewegung von zestshell"
 msgid "Mouse and touchpad"
 msgstr "Maus und Touchpad"
 
+msgid "mouse"
+msgstr "maus"
+
+msgid "music back track"
+msgstr "musik zurück titel"
+
+msgid "music skip track"
+msgstr "musik überspringen titel"
+
+msgid "music song video"
+msgstr "musik lied video"
+
 msgid "neutral"
 msgstr "neutral"
 
 msgid "nits"
 msgstr "Nits"
+
+msgid "notifications silent"
+msgstr "mitteilungen lautlos"
 
 msgid "now"
 msgstr "jetzt"
@@ -4182,6 +4506,21 @@ msgstr "Programme, die ab jetzt starten, erhalten sie."
 msgid "Programs started from now on get these."
 msgstr "Programme, die ab jetzt starten, erhalten sie."
 
+msgid "password away"
+msgstr "passwort abwesend"
+
+msgid "picture capture copy"
+msgstr "screenshot bild kopieren"
+
+msgid "picture capture copy snip"
+msgstr "bildschirmfoto screenshot bild kopieren ausschneiden"
+
+msgid "picture capture copy whole screen"
+msgstr "screenshot bild kopieren monitor"
+
+msgid "quit end program"
+msgstr "beenden zumachen programm"
+
 msgid "rainbow"
 msgstr "Regenbogen"
 
@@ -4196,6 +4535,48 @@ msgstr "Fernsteuerungen und virtuelle Maschinen fragen danach, solange sie den F
 
 msgid "right"
 msgstr "rechts"
+
+msgid "search document folder"
+msgstr "finden dokument ordner"
+
+msgid "shut down restart suspend"
+msgstr "herunterfahren neu starten schlafen"
+
+msgid "silent talk"
+msgstr "lautlos sprechen"
+
+msgid "size larger smaller"
+msgstr "größer kleiner"
+
+msgid "sleep"
+msgstr "energie sparen standby"
+
+msgid "smiley symbol insert"
+msgstr "smiley symbol einfügen"
+
+msgid "sound louder"
+msgstr "ton lauter"
+
+msgid "sound quieter"
+msgstr "ton leiser"
+
+msgid "sound volume mixer"
+msgstr "ton lautstärke mischer"
+
+msgid "split rotate direction"
+msgstr "teilen drehen richtung"
+
+msgid "start program"
+msgstr "starten programm"
+
+msgid "start program app menu search"
+msgstr "programm app menü suchen"
+
+msgid "switch change focus"
+msgstr "wechseln umschalten fokus"
+
+msgid "switch search list"
+msgstr "wechseln suchen liste"
 
 msgid "the address"
 msgstr "die Adresse"
@@ -4239,6 +4620,9 @@ msgstr "Zeit und Sprache"
 msgid "Title bar in stacked mode"
 msgstr "Titelleiste im gestapelten Modus"
 
+msgid "theme mode"
+msgstr "thema design modus"
+
 msgid "tonal spot"
 msgstr "gedämpft"
 
@@ -4257,8 +4641,29 @@ msgstr "oben rechts"
 msgid "vibrant"
 msgstr "kräftig"
 
+msgid "video film capture"
+msgstr "video film mitschnitt"
+
+msgid "virtual machine remote desktop"
+msgstr "virtuelle maschine entfernter desktop"
+
+msgid "volume silent quiet"
+msgstr "lautstärke lautlos leise"
+
+msgid "warm blue light"
+msgstr "warm blaues licht"
+
+msgid "whole screen large"
+msgstr "ganzer bildschirm groß"
+
+msgid "wifi bluetooth network"
+msgstr "wlan bluetooth netzwerk"
+
 msgid "zestwm does not answer, so its pages are missing, such as Displays, Shortcuts and Windows. Run zwmctl restart, or log in again."
 msgstr "zestwm antwortet nicht, daher fehlen seine Seiten, zum Beispiel Anzeigen, Tastenkürzel und Fenster. Führen Sie zwmctl restart aus oder melden Sie sich neu an."
+
+msgid "zoom magnifier"
+msgstr "zoom lupe"
 
 msgid "{} (native)"
 msgstr "{} (nativ)"

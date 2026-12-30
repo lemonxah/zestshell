@@ -21,6 +21,7 @@ use crate::services::secrets::{Asked, Field};
 use crate::services::sound::{Device, Stream};
 use crate::services::tray::{Check, Entry, Item, Menu};
 use crate::services::vpn::{Link, Vpn};
+use crate::shortcuts::Shortcuts;
 use crate::state::State;
 use crate::system::Disk;
 use accesskit::{Action, Node as Known, TreeId, TreeInfo, TreeUpdate};
@@ -29,7 +30,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Instant;
 use zestshell_ui::{Board, Fonts, Frame, Icon, Role, Size};
 
-const PANELS: [Panel; 10] = [
+const PANELS: [Panel; 11] = [
     Panel::Launcher,
     Panel::Papers,
     Panel::Control,
@@ -40,6 +41,7 @@ const PANELS: [Panel; 10] = [
     Panel::Menu,
     Panel::Power,
     Panel::Tiling,
+    Panel::Shortcuts,
 ];
 
 const SECTIONS: [Section; 9] = [
@@ -271,6 +273,7 @@ pub fn full(text: &str) -> State {
     };
     let papers = vec![paper("/one.png"), paper("/two.mp4")];
     state.papers = Some(Papers::new(papers, Some("/one.png".into())));
+    state.shortcuts = Some(Shortcuts::usual());
     state.launcher = Some(Launcher::ask(Question {
         prompt: "Colour".into(),
         message: "Choose one".into(),
@@ -629,7 +632,8 @@ fn no_kind_of_panel_is_left_out() {
         | Panel::Media
         | Panel::Menu
         | Panel::Power
-        | Panel::Tiling => PANELS.contains(&panel),
+        | Panel::Tiling
+        | Panel::Shortcuts => PANELS.contains(&panel),
     };
     assert!(PANELS.into_iter().all(known));
     let known = |section: Section| match section {

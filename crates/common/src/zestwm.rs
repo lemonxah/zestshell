@@ -8,6 +8,7 @@ use std::time::Duration;
 const PATIENCE: Duration = Duration::from_secs(2);
 const FULLSCREEN: i32 = 2;
 const FOCUS_FOLLOWS_MOUSE: &str = "windows.focus-follows-mouse";
+const ZOOM_WHEEL: &str = "pointer.zoom-wheel";
 const OWN: [&str; 3] = ["zestshell", "wayvr", "wlx-overlay"];
 pub const TIME_TO_FADE: Duration = Duration::from_millis(200);
 
@@ -149,6 +150,58 @@ fn follow_mouse(option: &Value) -> Value {
     json!({"int": if option["value"] == false { 2 } else { 1 }})
 }
 
+fn bind(keys: &str, dispatcher: &str, arg: &str, about: &Value) -> Value {
+    let (held, key) = keys.rsplit_once('+').unwrap_or(("", keys));
+    let held = held.split('+').map(|word| word.trim().to_ascii_lowercase());
+    let mask: u32 = held
+        .map(|word| match word.as_str() {
+            "shift" => 1,
+            "ctrl" => 4,
+            "alt" => 8,
+            "super" => 64,
+            _ => 0,
+        })
+        .sum();
+    json!({
+        "modmask": mask,
+        "key": key.trim(),
+        "dispatcher": dispatcher,
+        "arg": arg,
+        "description": about.as_str().unwrap_or_default(),
+    })
+}
+
+fn binds(known: &Value, apps: &Value, zooms: bool) -> Value {
+    let label = |name: &str| {
+        let is_it = |own: &&Value| {
+            let parts = [&own["app"], &own["id"]].map(|part| part.as_str().unwrap_or_default());
+            name.split_once(':') == Some((parts[0], parts[1]))
+        };
+        all(apps)
+            .find(is_it)
+            .map_or(&Value::Null, |own| &own["label"])
+    };
+    let mouse = [
+        ("Super+mouse:272", "movewindow"),
+        ("Super+mouse:273", "resizewindow"),
+        ("Super+mouse_wheel", "zoom"),
+    ];
+    let mouse = mouse.into_iter().take(if zooms { 3 } else { 2 });
+    all(known)
+        .map(|one| {
+            let word = |name: &str| one[name].as_str().unwrap_or_default();
+            let keys = word("keys");
+            if let Some(name) = one["app"].as_str() {
+                return bind(keys, "global", name, label(name));
+            }
+            let what = word("dispatch");
+            let (name, arg) = what.split_once(' ').unwrap_or((what, ""));
+            bind(keys, name, arg, &Value::Null)
+        })
+        .chain(mouse.map(|(keys, name)| bind(keys, name, "", &Value::Null)))
+        .collect()
+}
+
 pub fn set_click_to_focus(click: bool) -> io::Result<()> {
     let mode = if click { "click" } else { "pointer" };
     let follows = (!click).to_string();
@@ -184,6 +237,12 @@ pub fn read(what: &str) -> io::Result<Value> {
             let (windows, monitors) = (asked(&["clients"])?, asked(&["monitors"])?);
             let focused = all(&windows).find(|one| one["focused"] == true);
             Ok(focused.map_or_else(|| json!({}), |one| window(one, &monitors)))
+        }
+        "binds" => {
+            let apps = asked(&["app-shortcuts"]).unwrap_or_default();
+            let zooms = asked(&["getoption", ZOOM_WHEEL]);
+            let zooms = zooms.is_ok_and(|option| option["value"] == true);
+            Ok(binds(&asked(&["binds"])?, &apps, zooms))
         }
         "locked" => asked(&["locked"]),
         "captures" => {
@@ -375,6 +434,36 @@ mod tests {
         assert_eq!(known[0]["colorManagementPreset"], "srgb");
         assert_eq!(known[1]["colorManagementPreset"], "hdr");
         assert_eq!(rules(&monitors).as_array().map(Vec::len), Some(3));
+    }
+
+    #[test]
+    fn shortcuts_are_told_like_hyprland_does() {
+        let known = json!([
+            {"keys": "Super+Shift+Left", "dispatch": "move-left"},
+            {"keys": "ctrl + alt + T", "dispatch": "exec kitty -e top"},
+            {"keys": "F1", "app": "bay:louder"},
+            {"keys": "F2", "app": "bay:gone"},
+        ]);
+        let apps = json!([{"app": "bay", "id": "louder", "label": "Louder"}]);
+        let told = binds(&known, &apps, true);
+        let one = |mask: u32, key: &str, name: &str, arg: &str, about: &str| {
+            json!({
+                "modmask": mask, "key": key, "dispatcher": name, "arg": arg, "description": about,
+            })
+        };
+        let wanted = json!([
+            one(65, "Left", "move-left", "", ""),
+            one(12, "T", "exec", "kitty -e top", ""),
+            one(0, "F1", "global", "bay:louder", "Louder"),
+            one(0, "F2", "global", "bay:gone", ""),
+            one(64, "mouse:272", "movewindow", "", ""),
+            one(64, "mouse:273", "resizewindow", "", ""),
+            one(64, "mouse_wheel", "zoom", "", ""),
+        ]);
+        assert_eq!(told, wanted);
+        let told = binds(&known, &Value::Null, false);
+        assert_eq!(told.as_array().map(Vec::len), Some(6));
+        assert_eq!(told[2]["description"], "");
     }
 
     #[test]

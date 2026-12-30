@@ -211,9 +211,7 @@ pub fn choose(state: &mut State, message: &Message) {
 
 pub fn has_own_focus(place: &Place) -> bool {
     match place {
-        Place::Popup(panel, ..) => {
-            matches!(panel, Panel::Launcher | Panel::Papers | Panel::Power)
-        }
+        Place::Popup(panel, ..) => panel.is_modal(),
         Place::Bar(_) => false,
         _ => true,
     }

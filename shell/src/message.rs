@@ -15,6 +15,16 @@ pub enum Panel {
     Menu,
     Power,
     Tiling,
+    Shortcuts,
+}
+
+impl Panel {
+    pub fn is_modal(self) -> bool {
+        matches!(
+            self,
+            Self::Launcher | Self::Papers | Self::Power | Self::Shortcuts
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +122,7 @@ pub enum Message {
     PaperGroup(usize),
     PaperMonitor(Option<String>),
     RandomPaper,
+    ShortcutRows(i32),
     Session(Session),
     Decide(bool),
     Account(usize),

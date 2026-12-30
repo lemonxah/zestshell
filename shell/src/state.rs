@@ -25,6 +25,7 @@ use crate::services::power::{Battery, Charge, Kind, Profiles, Warned};
 use crate::services::sound::{self, Sound};
 use crate::services::tray::{self, Item};
 use crate::services::{Event, Order};
+use crate::shortcuts::{self, Shortcuts};
 use crate::spaces::{self, Keep};
 use crate::system::System;
 use crate::tiling;
@@ -148,6 +149,7 @@ pub struct State {
     pub is_dim: bool,
     pub launcher: Option<Launcher>,
     pub papers: Option<Papers>,
+    pub shortcuts: Option<Shortcuts>,
     pub power: usize,
     pub icons: RefCell<Icons>,
     pub pinned: BTreeMap<String, App>,
@@ -234,6 +236,7 @@ impl State {
             is_dim: false,
             launcher: None,
             papers: None,
+            shortcuts: None,
             power: 0,
             icons: RefCell::default(),
             pinned: BTreeMap::new(),
@@ -859,6 +862,7 @@ impl State {
             }
             Panel::Calendar => self.show_month(0),
             Panel::Power => self.power = 0,
+            Panel::Shortcuts => self.shortcuts = Some(Shortcuts::load()),
             _ => {}
         }
         self.popups = self.popups.wrapping_add(1);
@@ -877,6 +881,7 @@ impl State {
             self.order(Order::Find(find::Order::Stop));
         }
         self.papers = None;
+        self.shortcuts = None;
         self.menu = None;
         self.menu_path.clear();
         self.section = None;
@@ -1347,6 +1352,11 @@ impl State {
                     papers.load_pictures();
                 }
             }
+            Message::ShortcutRows(by) => {
+                if let Some(shortcuts) = &mut self.shortcuts {
+                    shortcuts.scroll(by);
+                }
+            }
             Message::PaperGroup(group) => {
                 if let Some(papers) = &mut self.papers {
                     papers.use_group(group);
@@ -1670,6 +1680,7 @@ impl State {
         match popup.panel {
             Panel::Launcher => self.key_launcher(key, text, held, is_enter),
             Panel::Papers => self.key_papers(key, text, held, is_enter),
+            Panel::Shortcuts => self.key_shortcuts(key, text, held),
             Panel::Control => {
                 if let Some((name, password)) = &mut self.password {
                     if is_enter {
@@ -1747,6 +1758,26 @@ impl State {
                     } else {
                         launcher.search();
                     }
+                }
+            }
+        }
+    }
+
+    fn key_shortcuts(&mut self, key: Keysym, text: Option<&str>, held: Held) {
+        let Some(shortcuts) = &mut self.shortcuts else {
+            return;
+        };
+        let page = shortcuts::ROWS as i32 - 1;
+        match key {
+            Keysym::Up => shortcuts.scroll(-1),
+            Keysym::Down => shortcuts.scroll(1),
+            Keysym::Page_Up => shortcuts.scroll(-page),
+            Keysym::Page_Down => shortcuts.scroll(page),
+            Keysym::Home => shortcuts.scroll(i32::MIN),
+            Keysym::End => shortcuts.scroll(i32::MAX),
+            _ => {
+                if edit(&mut shortcuts.query, key, text, held) {
+                    shortcuts.search();
                 }
             }
         }
@@ -1890,6 +1921,7 @@ mod tests {
             (Panel::Menu, false),
             (Panel::Power, false),
             (Panel::Tiling, false),
+            (Panel::Shortcuts, false),
         ] {
             state.open(panel, Some("A".into()), None);
             assert_eq!(state.pointer_left(), closes, "{panel:?}");
