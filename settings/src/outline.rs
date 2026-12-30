@@ -605,7 +605,9 @@ impl App {
         let problem = open.description.problem.as_deref();
         parts.extend(problem.map(|problem| words("problem", problem)));
         let note = said_of(section, page).or(page.note.as_deref());
-        parts.extend(note.map(|note| words("note", note).live(Live::Polite)));
+        let mut note = note.map(|note| words("note", note).live(Live::Polite));
+        let is_tabbed = self.is_tabbed(self.chosen) && open.description.pages.len() > 1;
+        parts.extend(note.take_if(|_| !is_tabbed));
         let look = Look {
             app: self,
             section,
@@ -614,7 +616,7 @@ impl App {
             item: section.item(),
             is_free: !section.saving,
         };
-        if self.is_tabbed(self.chosen) && open.description.pages.len() > 1 {
+        if is_tabbed {
             let pages = open.description.pages.iter().enumerate();
             let pages = pages.map(|(at, about)| Part {
                 list: Some("pages"),
@@ -633,6 +635,7 @@ impl App {
             });
             let list = Part::new("pages", Role::TabList, "");
             parts.push(list.holding(pages.collect()));
+            parts.extend(note);
         }
         if has_undo(page) {
             let undo = undo_of(section, page).filter(|_| look.is_free);

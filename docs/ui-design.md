@@ -25,7 +25,7 @@ Rules for the settings app, for the pages of programs that use the [settings pro
 From top to bottom:
 
 1. Title, and below it one line with the status or the purpose of the page. Buttons of the page are at the right of the title. Undo is one of them and is disabled when there is nothing to undo.
-2. Tabs, when a program has several pages in one line of the sidebar.
+2. Tabs, when a program has several pages in one line of the sidebar. There is then no line below the title, and the tabs and the preview are at the same height on every tab. The note of a page is below its preview, or at the end of a page without one.
 3. The preview, in a card.
 4. The groups, in columns. A group has a title of one or two words and a line below it.
 

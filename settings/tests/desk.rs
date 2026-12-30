@@ -14,7 +14,7 @@ use window::{Window, press};
 use zestshell_settings::app::{App, Message, Open};
 use zestshell_settings::bus::Listed;
 use zestshell_settings::desk::Towards;
-use zestshell_settings::outline::{Part, find};
+use zestshell_settings::outline::{Part, find, of_page};
 use zestshell_settings::palette::Palette;
 use zestshell_settings::spots::Spots;
 use zestshell_settings_protocol::{Description, Registration};
@@ -461,6 +461,47 @@ fn small_programs_are_one_line_with_tabs() {
     assert_eq!(window.app.section().unwrap().page, 1);
     assert_eq!(tabs(&mut window), before);
     window.place("Something");
+}
+
+#[test]
+fn the_tabs_and_the_top_of_each_page_stay_in_place() {
+    let folder = tempfile::tempdir().unwrap();
+    let note = "A long note about this page. ".repeat(12);
+    let noted = |mut page: Json, title: &str| {
+        page["title"] = json!(title);
+        page["note"] = json!(note);
+        page
+    };
+    let mut buttons = noted(more(), "Buttons");
+    buttons["buttons"] = json!([{"id": "go", "label": "Go"}]);
+    buttons["groups"][0]["fields"][0]["id"] = json!("other");
+    let mut plain = noted(more(), "Noted");
+    plain["groups"][0]["fields"][0]["id"] = json!("another");
+    let pages = vec![
+        look(folder.path()),
+        more(),
+        noted(displays(folder.path()), "Monitors"),
+        plain,
+        buttons,
+    ];
+    let mut window = open(&[("login", "Login", pages)]);
+    let mut seen = Vec::new();
+    for page in 0..5 {
+        drop(window.app.update(Message::Page(0, page)));
+        let tabs: Vec<Rectangle> = (0..5)
+            .map(|page| spot(&mut window, &of_page(0, page)))
+            .collect();
+        let first = ["scene", "more", "order", "another", "other"][page];
+        let first = Id::from(format!("field {first}"));
+        let mut spots = Spots::default();
+        window.interface(|interface, renderer| interface.operate(renderer, &mut spots));
+        let first = spots.found.iter().find(|spot| spot.id == first);
+        seen.push((tabs, first.unwrap().bounds.y));
+    }
+    let (tabs, _) = &seen[0];
+    assert!(seen.iter().all(|(other, _)| other == tabs), "{seen:?}");
+    assert!(seen[0].1 == seen[2].1, "{seen:?}");
+    assert!(seen[1].1 == seen[3].1 && seen[1].1 == seen[4].1, "{seen:?}");
 }
 
 #[test]

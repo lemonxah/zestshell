@@ -225,6 +225,7 @@ impl<'a> Look<'a> {
         let mut parts = column![self.head()].extend(self.notes());
         let picture = container(self.desk(field, monitors, room));
         parts = parts.push(picture.id(field_id(&field.id)));
+        parts = parts.push(self.aside());
         let title = self.screen(item, field, room);
         parts = parts.push(container(title).id(details_id()));
         let own: Vec<&Group> = item.groups().collect();

@@ -276,6 +276,7 @@ impl<'a> Look<'a> {
     pub fn spread_out(self, width: f32) -> Element<'a, Message> {
         let room = (width - 2.0 * AROUND).min(WIDE);
         let mut parts = column![self.head()].extend(self.notes());
+        let mut aside = self.aside();
         for group in &self.page.groups {
             let is_whole = group.fields.iter().all(|field| self.is_scene(field));
             let has_title = is_whole && group.title.is_some();
@@ -285,9 +286,12 @@ impl<'a> Look<'a> {
                 column![head, self.scene(field, room)].spacing(14).into()
             });
             let others = scenes.map(|field| self.scene(field, room));
-            parts = parts.extend(first.into_iter().chain(others));
+            let shown: Vec<_> = first.into_iter().chain(others).collect();
+            let below = (!shown.is_empty()).then(|| aside.take()).flatten();
+            parts = parts.extend(shown).push(below);
         }
         parts = parts.push(self.sections(self.page.groups.iter(), room));
+        parts = parts.push(aside);
         Self::framed(parts.spacing(20), WIDE, self.palette)
     }
 }

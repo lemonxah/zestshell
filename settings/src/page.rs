@@ -28,6 +28,7 @@ pub const WIDTH: f32 = 780.0;
 pub const AROUND: f32 = 24.0;
 pub const HEAD: f32 = 50.0;
 const TITLE: f32 = 24.0;
+const ABOVE_TABS: f32 = 32.0;
 const CONTROL: f32 = 330.0;
 const NARROW: f32 = 600.0;
 const TWO_COLUMNS: f32 = 420.0;
@@ -195,7 +196,7 @@ impl<'a> Look<'a> {
         let note = said_of(self.section, self.page).or(note);
         let under = note.unwrap_or(program);
         let head = if has_tabs {
-            heading(program, note, &self.palette)
+            heading(program, None::<&str>, &self.palette)
         } else {
             heading(title, (under != title).then_some(under), &self.palette)
         };
@@ -207,9 +208,18 @@ impl<'a> Look<'a> {
         let buttons = (!buttons.is_empty()).then(|| self.buttons(&self.page.title, buttons));
         let head = row![head, undo, buttons];
         let head = head.spacing(16).align_y(Center);
-        column![head, has_tabs.then(|| self.pages())]
+        if !has_tabs {
+            return head.into();
+        }
+        column![head.height(ABOVE_TABS), self.pages()]
             .spacing(14)
             .into()
+    }
+
+    pub fn aside(&self) -> Option<Element<'a, Message>> {
+        let is_aside = self.has_tabs() && !self.is_listed() && !answers(self.page);
+        let note = self.page.note.as_deref().filter(|_| is_aside);
+        note.map(|note| small(note, &self.palette).into())
     }
 
     fn is_listed(&self) -> bool {
@@ -255,7 +265,12 @@ impl<'a> Look<'a> {
                 .style(move |_| style::banner(&palette, palette.warning))
                 .into()
         });
-        let note = self.page.note.as_deref().filter(|_| self.is_listed());
+        let note = self.page.note.as_deref();
+        let note = if self.has_tabs() && answers(self.page) {
+            said_of(self.section, self.page).or(note).or(Some(" "))
+        } else {
+            note.filter(|_| self.is_listed())
+        };
         let note = note.map(|note| small(note, &palette).into());
         problem.into_iter().chain(note)
     }
@@ -568,6 +583,10 @@ fn last_act<'a>(section: &Section, page: &'a Page) -> Option<&'a Button> {
 pub fn undo_of(section: &Section, page: &Page) -> Option<Message> {
     let last = last_act(section, page).map(|undo| Message::Run(undo.id.clone()));
     section.can_undo().then_some(Message::Undo).or(last)
+}
+
+fn answers(page: &Page) -> bool {
+    page.own.is_some() || page.bars.is_some() || page.strip.is_some()
 }
 
 pub fn said_of<'a>(section: &'a Section, page: &'a Page) -> Option<&'a str> {
