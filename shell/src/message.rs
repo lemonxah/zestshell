@@ -67,6 +67,8 @@ pub enum Message {
     Launch(Mode),
     Workspace(i64),
     NextWorkspace(String, i64),
+    NextLayout(String, i64),
+    NextMode(String),
     ClickToFocus,
     Appearance,
     KeepAwake,

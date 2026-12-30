@@ -138,6 +138,8 @@ fn fill_desktop(state: &mut State) {
             monitor: "A".into(),
             windows: u32::from(id == 1),
             title: "Editor".into(),
+            mode: "tiled".into(),
+            layout: "split".into(),
             ..Workspace::default()
         })
         .collect();

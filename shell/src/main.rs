@@ -20,6 +20,7 @@ mod services;
 mod spaces;
 mod state;
 mod system;
+mod tiling;
 mod timers;
 mod view;
 mod walls;

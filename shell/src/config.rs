@@ -229,7 +229,7 @@ impl Default for Bar {
             width: 52,
             opacity: 0.78,
             text_size: 13.0,
-            left: names(&["launcher", "apps", "workspaces", "title"]),
+            left: names(&["launcher", "apps", "workspaces", "tiling", "title"]),
             centre: names(&["media", "clock", "activity"]),
             right: names(&["privacy", "tray", "system", "quick", "notifications"]),
             monitors: Vec::new(),
@@ -239,12 +239,13 @@ impl Default for Bar {
     }
 }
 
-pub const MODULES: [&str; 20] = [
+pub const MODULES: [&str; 21] = [
     "launcher",
     "apps",
     "system",
     "title",
     "workspaces",
+    "tiling",
     "privacy",
     "media",
     "focus",
@@ -843,7 +844,10 @@ mod tests {
     #[test]
     fn a_part_of_an_own_list_leaves_the_usual_ones() {
         let config = Config::read("[bar]\nright = [\"media\", \"clock\", \"apps\"]\n").unwrap();
-        assert_eq!(config.bar.left, ["launcher", "workspaces", "title"]);
+        assert_eq!(
+            config.bar.left,
+            ["launcher", "workspaces", "tiling", "title"]
+        );
         assert_eq!(config.bar.centre, ["activity"]);
         assert_eq!(config.bar.right, ["media", "clock", "apps"]);
         let own = "[bar]\nleft = [\"clock\"]\ncentre = [\"clock\"]\n";

@@ -123,6 +123,8 @@ fn workspace(workspace: &Value, windows: &Value) -> Value {
         "windows": workspace["windows"],
         "lastwindow": address(last),
         "lastwindowtitle": title,
+        "mode": workspace["mode"],
+        "layout": workspace["layout"],
     })
 }
 
@@ -150,6 +152,14 @@ pub fn set_click_to_focus(click: bool) -> io::Result<()> {
     asked(&["dispatch", "focus-mode", mode])
         .or_else(|_| asked(&["keyword", FOCUS_FOLLOWS_MOUSE, &follows]))
         .map(|_| ())
+}
+
+pub fn set_layout(name: &str, workspace: i64) -> io::Result<()> {
+    asked(&["dispatch", "layout", name, &workspace.to_string()]).map(|_| ())
+}
+
+pub fn set_mode(name: &str, workspace: i64) -> io::Result<()> {
+    asked(&["dispatch", "mode", name, &workspace.to_string()]).map(|_| ())
 }
 
 pub fn read(what: &str) -> io::Result<Value> {
@@ -334,10 +344,17 @@ mod tests {
         assert_eq!(told["fullscreen"], 2);
         assert_eq!(told["pid"], -1);
         assert_eq!(told["identifier"], "a1");
-        let known = json!({"id": 1, "monitor": "DP-3", "windows": 1, "last": 26});
+        let known = json!({
+            "id": 1, "monitor": "DP-3", "windows": 1, "last": 26, "mode": "tiled",
+            "layout": "main",
+        });
         let known = workspace(&known, &windows);
         assert_eq!(known["lastwindow"], "0x1a");
         assert_eq!(known["lastwindowtitle"], "one");
+        assert_eq!(
+            (&known["mode"], &known["layout"]),
+            (&json!("tiled"), &json!("main"))
+        );
         let empty = json!({"id": 4, "monitor": "DP-2", "windows": 0, "last": null});
         assert_eq!(workspace(&empty, &windows)["lastwindow"], "");
         let known: Vec<Value> = all(&monitors).enumerate().map(monitor).collect();

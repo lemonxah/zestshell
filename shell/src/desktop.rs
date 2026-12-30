@@ -40,6 +40,8 @@ pub struct Workspace {
     pub last: String,
     #[serde(rename = "lastwindowtitle")]
     pub title: String,
+    pub mode: String,
+    pub layout: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -311,6 +313,11 @@ impl Desktop {
         self.monitors.iter().find(|monitor| monitor.name == name)
     }
 
+    pub fn workspace_on(&self, monitor: &str) -> Option<&Workspace> {
+        let id = self.monitor(monitor)?.active_workspace.id;
+        self.workspaces.iter().find(|workspace| workspace.id == id)
+    }
+
     fn ids(&self, monitor: &str) -> Vec<i64> {
         let mut ids: Vec<i64> = self
             .workspaces
@@ -556,6 +563,7 @@ mod tests {
             windows,
             last: format!("0x{id}"),
             title: format!("Window {id}"),
+            ..Workspace::default()
         };
         Desktop {
             is_there: true,
@@ -594,6 +602,16 @@ mod tests {
         assert_eq!(desktop.next("DP-3", &config, 1), Some(3));
         assert_eq!(desktop.next("DP-3", &config, 2), Some(1));
         assert_eq!(desktop.next("DP-3", &config, 3), None);
+    }
+
+    #[test]
+    fn a_screen_shows_the_workspace_that_is_open_on_it() {
+        let desktop = desktop();
+        let on = |monitor: &str| desktop.workspace_on(monitor).map(|workspace| workspace.id);
+        assert_eq!(
+            (on("DP-3"), on("DP-2"), on("DP-9")),
+            (Some(2), Some(4), None)
+        );
     }
 
     #[test]

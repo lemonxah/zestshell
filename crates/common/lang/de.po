@@ -3606,6 +3606,9 @@ msgstr "Donnerstag"
 msgid "Tiled: windows side by side"
 msgstr "Gekachelt: Fenster nebeneinander"
 
+msgid "Tiling style"
+msgstr "Anordnung der Fenster"
+
 msgid "Time"
 msgstr "Zeit"
 

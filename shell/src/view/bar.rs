@@ -11,7 +11,7 @@ use crate::services::vpn::{self, Link};
 use crate::services::{Order, bluetooth, media, network};
 use crate::state::State;
 use crate::system::amount;
-use crate::timers;
+use crate::{tiling, timers};
 use zestshell_common::time::Time;
 use zestshell_common::{lang, tr};
 use zestshell_hue::Mode as Appearance;
@@ -296,6 +296,21 @@ impl<'a> Strip<'a> {
             )
             .name(tr!("Workspaces"))
             .role(Role::RadioGroup)
+    }
+
+    fn tiling(&self) -> Option<View> {
+        let workspace = self.state.desktop.workspace_on(self.monitor)?;
+        let (sign, words) = tiling::shown(workspace)?;
+        let next = |step| Message::NextLayout(self.monitor.to_owned(), step);
+        Some(
+            self.button(sign, self.state.look.text)
+                .on(next(1))
+                .on_right(Message::NextMode(self.monitor.to_owned()))
+                .on_wheel(next(-1), next(1))
+                .tip(words)
+                .name(tr!("Tiling style"))
+                .about(words),
+        )
     }
 
     fn privacy(&self) -> Option<View> {
@@ -933,6 +948,7 @@ impl<'a> Strip<'a> {
             "system" => self.system(),
             "title" => self.title()?,
             "workspaces" => self.workspaces(),
+            "tiling" => self.tiling()?,
             "privacy" => self.privacy()?,
             "media" => self.media()?,
             "focus" => self.focus(),
@@ -1235,7 +1251,7 @@ mod tests {
         "[commands.pad]\nrun = \"a\"\nicon = \"gamepad-2\"\nclick = \"b\"\nlongest = \"100%\"\n";
     const MODERN: &str = "[bar]\nright = [\"privacy\", \"tray\", \"system\", \"pad\", \"devices\", \"quick\", \"notifications\", \"power\"]\n";
     const UPRIGHT: &str = "[bar]\nplace = \"left\"\nright = [\"privacy\", \"tray\", \"system\", \"pad\", \"quick\", \"notifications\"]\n";
-    const PARTED: &str = "[bar]\nstyle = \"solid\"\ncentre = [\"workspaces\"]\nleft = [\"launcher\", \"system\"]\nright = [\"media\", \"tray\", \"focus\", \"theme\", \"profile\", \"sound\", \"pad\", \"battery\", \"clock\", \"notifications\"]\n[system]\nnumbers = true\n";
+    const PARTED: &str = "[bar]\nstyle = \"solid\"\ncentre = [\"workspaces\", \"tiling\"]\nleft = [\"launcher\", \"system\"]\nright = [\"media\", \"tray\", \"focus\", \"theme\", \"profile\", \"sound\", \"pad\", \"battery\", \"clock\", \"notifications\"]\n[system]\nnumbers = true\n";
 
     fn state(text: &str) -> State {
         let text = format!("{text}{PAD_COMMAND}");
@@ -1259,6 +1275,8 @@ mod tests {
                 id,
                 name: id.to_string(),
                 monitor: "A".into(),
+                mode: "tiled".into(),
+                layout: "split".into(),
                 ..Workspace::default()
             })
             .collect();
@@ -1301,6 +1319,7 @@ mod tests {
             Message::Workspace(1),
             Message::Workspace(2),
             Message::Workspace(3),
+            Message::NextLayout("A".into(), 1),
             Message::ClickToFocus,
             Message::Appearance,
             Message::Profile,
@@ -1364,6 +1383,20 @@ mod tests {
         };
         assert_eq!(["groups", "parts"].map(&mut grounds), [3, 6]);
         assert!(grounds("islands") > 3);
+    }
+
+    #[test]
+    fn the_tiling_style_is_only_shown_when_it_is_known() {
+        let mut fonts = Fonts::new("sans-serif");
+        let mut state = state("");
+        let name = format!("{:?}", Message::NextLayout("A".into(), 1));
+        let mut is_shown = |state: &State| {
+            let places = places(state, &mut fonts);
+            places.iter().any(|(known, _)| *known == name)
+        };
+        assert!(is_shown(&state));
+        state.desktop.workspaces[0].mode.clear();
+        assert!(!is_shown(&state));
     }
 
     #[test]
@@ -1437,7 +1470,7 @@ mod tests {
     #[test]
     fn nothing_moves_when_a_value_changes() {
         type Change = (&'static str, fn(&mut State));
-        let changes: [Change; 23] = [
+        let changes: [Change; 25] = [
             ("a notification", |state| {
                 state.notes.history = vec![Note::default()];
             }),
@@ -1466,6 +1499,12 @@ mod tests {
                     part: 1.0,
                     ..Battery::default()
                 });
+            }),
+            ("another layout", |state| {
+                state.desktop.workspaces[0].layout = "scroll".into();
+            }),
+            ("a workspace with tabs", |state| {
+                state.desktop.workspaces[0].mode = "tabbed".into();
             }),
             ("another workspace", |state| {
                 state.desktop.monitors[0].active_workspace.id = 3;

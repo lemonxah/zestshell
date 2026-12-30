@@ -57,7 +57,7 @@ height = 42
 width = 52
 opacity = 0.78
 text-size = 13.0
-left = ["launcher", "apps", "workspaces", "title"]
+left = ["launcher", "apps", "workspaces", "tiling", "title"]
 centre = ["media", "clock", "activity"]
 right = ["privacy", "tray", "system", "quick", "notifications"]
 monitors = []
@@ -92,6 +92,7 @@ The settings app has both on the page Monitors, in a table with one column for e
 | `launcher` | A button | Launcher | Commands | | |
 | `apps` | The apps of `pinned` | Start the app | | | |
 | `workspaces` | The workspaces of this monitor | Go there | | | Next or previous |
+| `tiling` | How the workspace of this monitor places its windows. The tip names it | Next layout for tiles | Tiled, tabbed or stacked | | Previous or next layout |
 | `title` | The window of this monitor | | | | |
 | `media` | The song | Player | | Play or pause | Previous or next |
 | `clock` | The time | Calendar and timers | Other format | | |
@@ -119,6 +120,8 @@ These parts can be added. Most of what they do is also in the quick settings.
 | `power` | A button | Power menu | | | |
 
 `battery`, `profile`, `connections`, `media`, `activity` and `privacy` are not shown when there is nothing to show. While the tray is closed, a dot on its arrow means that an icon needs attention.
+
+`tiling` is shown in zestwm only. A click on a tabbed or stacked workspace makes it tiled again.
 
 In zestwm, `focus` changes `focus-follows-mouse` in `~/.config/zestwm/config.toml`, which is also on the page Windows of the settings app. In Hyprland it changes `input:follow_mouse`, and zestshell remembers it.
 

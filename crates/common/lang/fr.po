@@ -3606,6 +3606,9 @@ msgstr "jeudi"
 msgid "Tiled: windows side by side"
 msgstr "En mosaïque : fenêtres côte à côte"
 
+msgid "Tiling style"
+msgstr "Disposition des fenêtres"
+
 msgid "Time"
 msgstr "Durée"
 

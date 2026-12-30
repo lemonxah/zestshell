@@ -27,6 +27,7 @@ use crate::services::tray::{self, Item};
 use crate::services::{Event, Order};
 use crate::spaces::{self, Keep};
 use crate::system::System;
+use crate::tiling;
 use crate::timers::Timers;
 use crate::walls::Walls;
 use crate::work;
@@ -1139,6 +1140,22 @@ impl State {
                 let next = self.desktop.next(&monitor, &self.config.workspaces, step);
                 if let Some(id) = next {
                     report(desktop::go_to(id));
+                }
+            }
+            Message::NextLayout(monitor, step) => {
+                if let Some(workspace) = self.desktop.workspace_on(&monitor)
+                    && let Some(next) = tiling::beside(&tiling::LAYOUTS, &workspace.layout, step)
+                    && let Err(error) = zestwm::set_layout(next, workspace.id)
+                {
+                    self.problem(error.to_string());
+                }
+            }
+            Message::NextMode(monitor) => {
+                if let Some(workspace) = self.desktop.workspace_on(&monitor)
+                    && let Some(next) = tiling::beside(&tiling::MODES, &workspace.mode, 1)
+                    && let Err(error) = zestwm::set_mode(next, workspace.id)
+                {
+                    self.problem(error.to_string());
                 }
             }
             Message::ClickToFocus => {

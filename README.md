@@ -159,4 +159,4 @@ The tests need `dbus-daemon`. With `PICTURES=<folder>` they also save pictures o
 
 ## Licence
 
-MIT. The icons are from [Lucide](https://lucide.dev), ISC licence, in [crates/ui/icons](crates/ui/icons/LICENSE). The list of emoji is from [Unicode](https://www.unicode.org/license.txt), Unicode licence, in [shell/data](shell/data/LICENSE).
+MIT. The icons are from [Lucide](https://lucide.dev), ISC licence, in [crates/ui/icons](crates/ui/icons/LICENSE), except those whose names start with `tiles-`, which are part of zestshell. The list of emoji is from [Unicode](https://www.unicode.org/license.txt), Unicode licence, in [shell/data](shell/data/LICENSE).

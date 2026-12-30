@@ -77,6 +77,7 @@ pub fn title(name: &str) -> String {
         "activity" => "Recording, timers, events",
         "title" => "Window title",
         "workspaces" => "Workspaces",
+        "tiling" => "Tiling style",
         "privacy" => "Mic, camera, screen in use",
         "media" => "Media player",
         "focus" => "Focus mode",

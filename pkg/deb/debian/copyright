@@ -13,6 +13,10 @@ License: ISC and MIT
 Comment: Icons derived from the Feather project have the MIT license. The list
  of them is in crates/ui/icons/LICENSE.
 
+Files: crates/ui/icons/tiles-*
+Copyright: 2026 lemonxah
+License: MIT
+
 Files: shell/data/emoji.txt
 Copyright: 1991-2026 Unicode, Inc.
 License: Unicode-3.0

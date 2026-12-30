@@ -32,6 +32,7 @@ pub fn sign(part: &str, config: &Config) -> String {
         "activity" => "circle-dot",
         "title" => "app-window",
         "workspaces" => "columns-3",
+        "tiling" => "tiles-split",
         "privacy" => "mic",
         "media" => "music",
         "focus" => "focus",
