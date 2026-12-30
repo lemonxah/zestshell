@@ -120,8 +120,10 @@ fn wanted(parts: &[Part], request: &ActionRequest) -> Option<Message> {
     }
 }
 
-fn awake(event: Event, _: event::Status, _: window::Id) -> Option<Message> {
+fn awake(event: Event, _: event::Status, id: window::Id) -> Option<Message> {
     let is_awake = match event {
+        Event::Window(window::Event::Opened { .. }) => return Some(Message::Opened(id)),
+        Event::Window(window::Event::Rescaled(scale)) => return Some(Message::Scaled(scale)),
         Event::Window(window::Event::Focused) => true,
         Event::Window(window::Event::Unfocused) => false,
         _ => return None,
@@ -302,6 +304,7 @@ impl App {
         if is_still {
             return task;
         }
+        let task = Task::batch([task, self.draw()]);
         self.settle();
         self.set_bench();
         self.tell();

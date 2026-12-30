@@ -5,6 +5,7 @@ use std::path::Path;
 use zestshell_common::{files, hyprland};
 use zestshell_settings_protocol::{Choice, Field, Group, Page};
 
+const TITLE: &str = "Appearance";
 const SCHEMA: &str = "org.gnome.desktop.interface";
 
 fn get(key: &str) -> Option<String> {
@@ -55,7 +56,7 @@ pub fn page() -> Option<Page> {
     let icons = folders("icons", is_an_icon_theme);
     let scale = number(get("text-scaling-factor"), 1.0);
     Some(Page::new(
-        "Appearance",
+        TITLE,
         vec![
             Group::new(
                 "Colours",
@@ -120,6 +121,22 @@ pub fn page() -> Option<Page> {
     ))
 }
 
+pub fn with_themes(themes: Vec<Page>, mut pages: Vec<Page>) -> Vec<Page> {
+    for mut theme in themes {
+        match pages.iter_mut().find(|page| page.title == TITLE) {
+            Some(page) => {
+                theme.groups.append(&mut page.groups);
+                page.groups = theme.groups;
+            }
+            None => {
+                theme.title = TITLE.into();
+                pages.insert(0, theme);
+            }
+        }
+    }
+    pages
+}
+
 fn put(key: &str, value: &str) -> Result<(), String> {
     command("gsettings", &["set", SCHEMA, key, value]).map(|_| ())
 }
@@ -169,6 +186,27 @@ fn use_cursor() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn themes_come_first_in_the_appearance() {
+        let page = |title: &str, group: &str| Page::new(title, vec![Group::new(group, Vec::new())]);
+        let groups = |page: &Page| -> Vec<String> {
+            page.groups
+                .iter()
+                .map(|group| group.title.clone().unwrap_or_default())
+                .collect()
+        };
+        let all = vec![page(TITLE, "Colours"), page("About", "")];
+        let both = with_themes(vec![page("Themes", "Theme")], all.clone());
+        assert_eq!(both.len(), 2);
+        assert_eq!(
+            (&*both[0].title, groups(&both[0])),
+            (TITLE, vec!["Theme".into(), "Colours".into()])
+        );
+        assert_eq!(with_themes(Vec::new(), all.clone()), all);
+        let alone = with_themes(vec![page("Themes", "Theme")], vec![page("About", "")]);
+        assert_eq!((&*alone[0].title, alone.len()), (TITLE, 2));
+    }
 
     #[test]
     fn numbers_of_gsettings_are_read() {

@@ -1,6 +1,7 @@
 #[cfg(feature = "client")]
 pub mod client;
 mod description;
+mod drawn;
 mod fields;
 mod registration;
 #[cfg(feature = "service")]
@@ -11,6 +12,7 @@ pub use description::{
     Input, Item, Kind, Live, Monitor, Own, PROTOCOL, Page, Piece, Sample, Sets, Shape, Step, Strip,
     Tab, Typed, View, When, is_a_colour,
 };
+pub use drawn::{Draw, Drawn};
 pub use registration::{FOLDER, Registration, find, folders};
 
 pub const INTERFACE: &str = "org.zest.Settings1";

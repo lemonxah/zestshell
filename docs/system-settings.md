@@ -12,6 +12,7 @@
 | Keyboard, Mouse, Windows | Layout, speed, focus, gaps, borders, effects | Hyprland |
 | Displays, Shortcuts, Windows, Keyboard, Mouse, Startup, Apps, Colour picker | Everything zestwm offers | zestwm |
 | Appearance | Light or dark, themes, icons, pointer, fonts | `gsettings` |
+| Appearance | Themes of windows and title bars | zestwm |
 | Default apps | Browser, mail and others | `xdg-mime` |
 | Date and time | Time zone, time from the internet | `timedatectl` |
 
@@ -74,7 +75,19 @@ D-Bus starts `zestshell-system` with the environment of the session. When zestwm
 
 The pages and the values come from zestwm through `org.zest.Wm`. A change is given to zestwm, which checks it, uses it at once and keeps it in `~/.config/zestwm/config.toml`.
 
-The page Effects has a preview of shadows, glow and blur with the main background. It shows changes before they are applied. The borders, the opacity and the corners in it are those that are applied on the page Windows.
+The pages Appearance and Effects have a preview that zestwm draws with the main background. It shows changes before they are applied.
+
+The page Appearance has the themes in the folders of zestwm, each as a card with its picture:
+
+| Group | |
+| --- | --- |
+| Colours of the wallpaper | The themes of zestwm. Dynamic is the usual one |
+| Installed | The folders `zestwm/themes` in `/usr/share`, `/usr/local/share` and `~/.local/share` |
+| Your own | `~/.config/zestwm/themes` |
+
+A new or changed theme is shown without a restart. A mistake in the file of a theme is shown on its card. "New stylesheet" writes `my-theme.css` with an example to `~/.config/zestwm/themes` and opens it in the editor for text. How to write one is in the README of zestwm.
+
+The switches below the preview turn shadows, glow, gradient and blur on and off. They show what the chosen theme does. A switch that is changed wins over the theme and stays for the next theme.
 
 The page Displays has the arrangement of the monitors, and below it the settings of the monitor that is chosen there: whether it is in use, its resolution, scale, rotation, colour settings and workspaces. The main screen is chosen when the page opens. A monitor is moved with the pointer or the arrow keys. zestwm places the monitors in rows, so there is no exact position. The arrangement and the main screen are kept at once. The other settings are undone after 20 seconds if they are not kept, and are written to the file when they are kept. zestshell asks for this on every monitor. If zestshell does not run, the page has the buttons Keep and Undo. zestwm offers this page when it runs on the screens itself. In a window there is no page Displays.
 

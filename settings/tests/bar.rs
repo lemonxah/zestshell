@@ -427,6 +427,19 @@ fn a_part_is_dragged_between_the_lists_and_the_bar() {
 }
 
 #[test]
+fn a_failure_is_shown_above_the_page_and_moves_nothing() {
+    for size in [WIDE, USUAL, THIN] {
+        let mut window = open(size, 0);
+        let before = places(&mut window);
+        send(&mut window, Message::Applied(0, Err("it is full".into())));
+        window.picture(&format!("bar-failure-{}", size.width));
+        let error = window.place("it is full");
+        assert!(Rectangle::with_size(size).contains(error.center()));
+        is_same(&before, &places(&mut window));
+    }
+}
+
+#[test]
 fn keys_move_a_part_and_take_it_out() {
     let mut window = open(USUAL, 0);
     let id = strip::of_part("spaces");

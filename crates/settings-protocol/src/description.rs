@@ -221,6 +221,8 @@ pub struct Field {
     pub at_once: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spread: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawn: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub second: Option<String>,
     #[serde(flatten)]
@@ -482,6 +484,8 @@ pub struct Live {
     pub values: Changes,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub switches: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tip: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -869,6 +873,12 @@ impl Description {
             .find(|field| field.id == id)
     }
 
+    pub fn field_mut(&mut self, id: &str) -> Option<&mut Field> {
+        let pages = self.pages.iter_mut().flat_map(Page::all_groups_mut);
+        let mut fields = pages.flat_map(|group| &mut group.fields);
+        fields.find(|field| field.id == id)
+    }
+
     pub fn settled(&self, changes: Changes) -> Result<Changes, String> {
         let settle = |(id, value): (String, Value)| {
             let field = self
@@ -895,8 +905,19 @@ impl Description {
             let twice = (!known.insert(&field.id)).then(|| format!("{} is there twice", field.id));
             twice.into_iter().chain(field.mistake())
         });
+        let is_toggle = |id: &String| {
+            let field = self.field(id);
+            field.is_some_and(|field| field.kind == Kind::Toggle)
+        };
+        let switches = self.fields().flat_map(|(_, field)| match &field.kind {
+            Kind::Windows { live } => live.switches.as_slice(),
+            _ => &[],
+        });
+        let switches = switches.filter(|id| !is_toggle(id));
+        let switches = switches.map(|id| format!("{id} is not a switch"));
         fields
             .chain(self.pages.iter().flat_map(|page| page.mistakes(&all)))
+            .chain(switches)
             .collect()
     }
 }

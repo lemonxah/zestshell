@@ -159,6 +159,9 @@ impl<'a> Look<'a> {
     }
 
     pub fn windows(&self, field: &'a Field, live: &'a Live, room: f32) -> Element<'a, Message> {
+        if field.drawn {
+            return self.drawn_windows(field, live);
+        }
         let palette = self.palette;
         let wide = (room - 2.0 * EDGE).max(1.0);
         let places = places(Size::new(wide, HIGH));

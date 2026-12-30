@@ -2,7 +2,7 @@ use crate::zestwm;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use zestshell_common::files;
-use zestshell_settings_protocol::{Changes, Field, Group, Live, Page};
+use zestshell_settings_protocol::{Changes, Field, Group, Kind, Live, Page};
 
 const PREVIEW: &str = "effects.preview";
 const TIP: &str =
@@ -33,14 +33,17 @@ pub fn with_preview(mut pages: Vec<Page>, wallpapers: &toml::Table) -> Vec<Page>
         let own = page.fields();
         let own = own.filter_map(|field| Some((role(&field.id, &OWN)?, field.id.clone())));
         let own: BTreeMap<String, String> = own.collect();
-        if own.is_empty() {
+        let has_one = page
+            .fields()
+            .any(|field| matches!(field.kind, Kind::Windows { .. }));
+        if own.is_empty() || has_one {
             continue;
         }
         let live = Live {
             values: values.clone(),
             fields: own,
             tip: Some(TIP.into()),
-            card: None,
+            ..Live::default()
         };
         let preview = Field::windows(PREVIEW, "Preview", live);
         page.groups.insert(0, Group::new("", vec![preview]));
@@ -53,7 +56,7 @@ pub fn with_preview(mut pages: Vec<Page>, wallpapers: &toml::Table) -> Vec<Page>
 mod tests {
     use super::*;
     use serde_json::json;
-    use zestshell_settings_protocol::{Description, Kind, PROTOCOL};
+    use zestshell_settings_protocol::{Description, PROTOCOL};
 
     #[test]
     fn the_effects_have_a_preview() {

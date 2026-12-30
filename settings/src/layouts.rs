@@ -28,6 +28,10 @@ const BELOW: f32 = 8.0;
 const SHAPES: (f32, f32) = (0.4, 0.8);
 const CHECK: f32 = 16.0;
 const DESK: f32 = 1000.0;
+const ABOUT: f32 = 34.0;
+const DRAWN: f32 = 0.5;
+const DRAWN_CARD: f32 = 230.0;
+const MOST_DRAWN: usize = 4;
 
 pub struct Scene<'a> {
     pub field: &'a Field,
@@ -148,7 +152,9 @@ impl<'a> Look<'a> {
         options: &'a [Choice],
         room: f32,
     ) -> Element<'a, Message> {
-        let palette = self.palette;
+        if field.drawn {
+            return self.drawn_cards(field, options, room);
+        }
         let across = fitting(room, CARD);
         let own = wide(room, across);
         let scene = scene_of(self.page, field);
@@ -163,38 +169,118 @@ impl<'a> Look<'a> {
             let sketch = scene.as_ref().zip(wall.clone());
             let sketch = sketch.and_then(|(scene, wall)| self.sketch(scene, option, wall, true));
             let sketch = sketch.map_or_else(|| space().height(high).into(), Element::from);
-            let ring = container(sketch).width(Fill).padding(RING);
-            let ring = ring.style(move |_| style::chosen(&palette, is_chosen));
-            let colour = if is_chosen {
-                palette.accent
-            } else {
-                Color::TRANSPARENT
-            };
-            let name = text(option.label.as_str()).size(14).color(palette.text);
-            let name = name.wrapping(text::Wrapping::None);
-            let name = row![name, sign(Icon::Check, CHECK, colour)];
-            let name = container(name.spacing(8).align_y(Center));
-            let name = name.height(NAME).padding([0.0, RING + 2.0]).clip(true);
-            let press = Message::Set(field.id.clone(), option.value.as_str().into());
-            let card = button(column![ring, name].spacing(4))
-                .width(Fill)
-                .padding(0)
-                .style(move |_, status| style::card_button(&palette, status))
-                .on_press_maybe(self.is_free.then_some(press));
-            let id = of_field(&field.id, &format!("option {}", option.value));
-            container(stop(id, card)).width(Fill).into()
+            self.option_card(field, option, is_chosen, sketch, None)
         });
-        let mut cards: Vec<Element<'a, Message>> = cards.collect();
-        let mut rows = Column::new().spacing(BETWEEN);
-        while !cards.is_empty() {
-            let rest = cards.split_off(across.min(cards.len()));
-            let empty = (cards.len()..across).map(|_| space().width(Fill).into());
-            let line = Row::with_children(cards).extend(empty);
-            rows = rows.push(line.spacing(GAP));
-            cards = rest;
-        }
-        container(rows).padding([0.0, 0.0]).into()
+        rows(cards.collect(), across).into()
     }
+
+    fn option_card(
+        &self,
+        field: &'a Field,
+        option: &'a Choice,
+        is_chosen: bool,
+        picture: Element<'a, Message>,
+        about: Option<text::Text<'a>>,
+    ) -> Element<'a, Message> {
+        let palette = self.palette;
+        let ring = container(picture).width(Fill).padding(RING);
+        let ring = ring.style(move |_| style::chosen(&palette, is_chosen));
+        let colour = if is_chosen {
+            palette.accent
+        } else {
+            Color::TRANSPARENT
+        };
+        let name = text(option.label.as_str()).size(14).color(palette.text);
+        let name = name.wrapping(text::Wrapping::None);
+        let name = row![name, sign(Icon::Check, CHECK, colour)];
+        let name = container(name.spacing(8).align_y(Center));
+        let name = name.height(NAME).padding([0.0, RING + 2.0]).clip(true);
+        let about = about.map(|about| {
+            let about = container(about.size(12))
+                .height(ABOUT)
+                .width(Fill)
+                .clip(true);
+            about.padding([0.0, RING + 2.0])
+        });
+        let press = Message::Set(field.id.clone(), option.value.as_str().into());
+        let card = button(column![ring, name, about].spacing(4))
+            .width(Fill)
+            .padding(0)
+            .style(move |_, status| style::card_button(&palette, status))
+            .on_press_maybe(self.is_free.then_some(press));
+        let id = of_field(&field.id, &format!("option {}", option.value));
+        container(stop(id, card)).width(Fill).into()
+    }
+
+    fn drawn_cards(
+        &self,
+        field: &'a Field,
+        options: &'a [Choice],
+        room: f32,
+    ) -> Element<'a, Message> {
+        let across = many(room);
+        let high = ((wide(room, across) - 2.0 * RING) * DRAWN).round();
+        let value = self.open.value(field).as_str();
+        let chosen = value.or(field.usual.as_str());
+        let mut groups: Vec<(Option<&str>, Vec<Element<'a, Message>>)> = Vec::new();
+        for option in options {
+            let slot = (field.id.clone(), Some(option.value.clone()));
+            let picture = self.canvas(slot, high);
+            let is_chosen = chosen == Some(option.value.as_str());
+            let slot = (field.id.clone(), Some(option.value.clone()));
+            let problem = self.open.pictures.problem(&slot).map(short);
+            let about = match problem {
+                Some(problem) => text(problem).color(self.palette.danger),
+                None => text(option.note.as_deref().unwrap_or_default()).color(self.palette.muted),
+            };
+            let card = self.option_card(field, option, is_chosen, picture, Some(about));
+            let name = option.group.as_deref();
+            match groups.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, cards)) => cards.push(card),
+                None => groups.push((name, vec![card])),
+            }
+        }
+        let groups = groups.into_iter().map(|(name, cards)| {
+            let name = name.filter(|name| Some(*name) != leading(self.page, field));
+            let name = name.map(|name| text(name).size(14).color(self.palette.text));
+            column![name, rows(cards, across)].spacing(10).into()
+        });
+        Column::with_children(groups).spacing(BETWEEN).into()
+    }
+}
+
+pub fn leading<'a>(page: &Page, field: &'a Field) -> Option<&'a str> {
+    let Kind::Choice { options, .. } = &field.kind else {
+        return None;
+    };
+    let mut groups = page.groups.iter();
+    let own = groups.find(|group| group.fields.iter().any(|one| one.id == field.id))?;
+    let is_named = own.title.as_ref() == Some(&field.label);
+    let first = options.first().filter(|_| field.drawn && is_named)?;
+    first.group.as_deref()
+}
+
+fn short(problem: &str) -> &str {
+    let first = problem.lines().next().unwrap_or_default();
+    let path = first.split(':').next().unwrap_or_default();
+    let name = path.rfind('/').map_or(0, |at| at + 1);
+    &first[name..]
+}
+
+fn many(room: f32) -> usize {
+    (((room + GAP) / (DRAWN_CARD + GAP)) as usize).clamp(1, MOST_DRAWN)
+}
+
+fn rows(mut cards: Vec<Element<'_, Message>>, across: usize) -> Column<'_, Message> {
+    let mut rows = Column::new().spacing(BETWEEN);
+    while !cards.is_empty() {
+        let rest = cards.split_off(across.min(cards.len()));
+        let empty = (cards.len()..across).map(|_| space().width(Fill).into());
+        let line = Row::with_children(cards).extend(empty);
+        rows = rows.push(line.spacing(GAP));
+        cards = rest;
+    }
+    rows
 }
 
 pub fn height(options: usize, room: f32) -> f32 {

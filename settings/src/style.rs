@@ -4,7 +4,7 @@ use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{
     button, checkbox, container, scrollable, slider, text_editor, text_input, toggler,
 };
-use iced::{Background, Color, Shadow, Theme, Vector};
+use iced::{Background, Color, Theme};
 
 pub const RADIUS: f32 = 8.0;
 pub const CIRCLE: f32 = 24.0;
@@ -95,17 +95,6 @@ pub fn lit(palette: &Palette, is_lit: bool) -> container::Style {
             ..edge(fade(palette.accent, 0.7 * part), 1.0)
         },
         ..plain(fade(palette.accent, 0.16 * part), palette.text)
-    }
-}
-
-pub fn toast(palette: &Palette, colour: Color) -> container::Style {
-    container::Style {
-        shadow: Shadow {
-            color: Color::BLACK.scale_alpha(0.35),
-            offset: Vector::new(0.0, 4.0),
-            blur_radius: 16.0,
-        },
-        ..banner(palette, colour)
     }
 }
 

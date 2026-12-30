@@ -2,6 +2,7 @@ use crate::app::Message;
 use crate::dashed::fill;
 use crate::fonts;
 use crate::palette::Palette;
+use crate::shadow;
 use crate::signs::drawn;
 use crate::spots::{Spot, Spots};
 use crate::strip::{Act, of_part, of_side, of_spot, of_zone};
@@ -26,6 +27,12 @@ const HIGH: f32 = 42.0;
 const SIGN: f32 = 18.0;
 const LETTERS: f32 = 14.0;
 const AWAY: Vector = Vector::new(10.0, 8.0);
+const ROUND: f32 = 9.0;
+const SHADOW: Shadow = Shadow {
+    color: Color::from_rgba(0.0, 0.0, 0.0, 0.5),
+    offset: Vector::new(0.0, 6.0),
+    blur_radius: 16.0,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Face {
@@ -206,14 +213,10 @@ impl Carry<'_> {
         let place = Rectangle::new(held.now + AWAY, Size::new(wide, HIGH));
         let quad = renderer::Quad {
             bounds: place,
-            border: border::rounded(9.0).color(palette.accent).width(1.0),
-            shadow: Shadow {
-                color: Color::from_rgba(0.0, 0.0, 0.0, 0.5),
-                offset: Vector::new(0.0, 6.0),
-                blur_radius: 16.0,
-            },
+            border: border::rounded(ROUND).color(palette.accent).width(1.0),
             ..renderer::Quad::default()
         };
+        shadow::cast(renderer, place, ROUND, SHADOW);
         renderer.fill_quad(quad, style::mix(palette.surface, palette.accent, 0.3));
         let sign = Rectangle::new(
             Point::new(place.x + 12.0, place.center_y() - SIGN / 2.0),

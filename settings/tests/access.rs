@@ -17,7 +17,7 @@ use std::time::Duration;
 use window::{Window, spot, spots};
 use zestshell_settings::app::{App, Message, field_id};
 use zestshell_settings::bus::Listed;
-use zestshell_settings::outline::{FIND, Part, find, stops};
+use zestshell_settings::outline::{FIND, Part, find, of_field, stops};
 use zestshell_settings::palette::Palette;
 use zestshell_settings::reader::{self, Ask, id_of};
 use zestshell_settings::walk::Act;
@@ -71,6 +71,11 @@ fn every_kind() -> Json {
         {"title": "All", "note": "One of each", "groups": [{"title": "Kinds", "note": "All of them", "fields": all}]},
         {"title": "Second", "groups": [{"fields": [
             {"id": "other", "label": "Other", "type": "toggle", "value": false, "usual": false},
+            {"id": "look", "label": "Look", "type": "choice", "drawn": true, "value": "a", "usual": "a", "options": [
+                {"value": "a", "label": "Glass", "group": "Built in", "note": "Seen through"},
+                {"value": "b", "label": "Neon", "group": "Your own"},
+            ]},
+            {"id": "windows", "label": "Preview", "type": "windows", "drawn": true, "live": {"switches": ["other"], "tip": "As on the screen"}},
         ]}]},
     ]})
 }
@@ -298,13 +303,14 @@ fn everything_that_can_be_clicked_is_reached_with_the_keyboard() {
 #[test]
 fn the_list_of_controls_is_that_of_the_screen() {
     alone("the_list_of_controls_is_that_of_the_screen", || {
+        let preview = Id::from(of_field("windows", "preview"));
         for size in [HIGH, THIN] {
             let uncovered = |window: &Window| !window.app.shows_menu;
             for mut window in pages(size).into_iter().filter(uncovered) {
                 let shown: Vec<Id> = spots(&mut window)
                     .into_iter()
                     .map(|(id, ..)| id)
-                    .filter(|id| !is_a_line(&window.app, id))
+                    .filter(|id| !is_a_line(&window.app, id) && *id != preview)
                     .collect();
                 let listed: Vec<Id> = controls(&window.app)
                     .into_iter()
@@ -704,7 +710,7 @@ fn a_covered_page_is_not_read_and_not_reached() {
         go(&mut window, "page 0 1");
         key(&mut window, Named::Enter);
         assert!(!window.app.shows_menu);
-        assert_eq!(ring(&window), "field other/control");
+        assert_eq!(ring(&window), "field windows/switch other");
     });
 }
 

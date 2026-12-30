@@ -181,6 +181,11 @@ impl Window {
                 text_color: Color::WHITE,
             };
             interface.draw(renderer, &theme, &style, cursor);
+            let mut quads = renderer.layers().iter().flat_map(|layer| &layer.quads);
+            assert!(
+                quads.all(|(quad, _)| quad.shadow.color.a == 0.0),
+                "{name}: the shadow of a quad is not cleared when it moves, use shadow::cast"
+            );
             let whole = Size::new(size.width as u32, size.height as u32);
             renderer.screenshot(whole, 1.0, Color::BLACK)
         });

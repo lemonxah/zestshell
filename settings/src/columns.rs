@@ -163,7 +163,7 @@ impl<'a> Look<'a> {
         let title = group.title.as_deref();
         let above = above.into_iter().map(|field| {
             let label = Some(field.label.as_str()).filter(|label| Some(*label) != title);
-            look.pictured(field, label)
+            look.pictured(field, label.or(layouts::leading(self.page, field)))
         });
         let above = Column::with_children(above).spacing(BETWEEN);
         let count = fitting(room, COLUMN);

@@ -144,15 +144,17 @@ Labels are above the control. For a switch and a colour they are beside it. Help
 | Need | Place |
 | --- | --- |
 | Colours of a control in each state | `settings/src/style.rs` |
+| Shadow below something that floats. The `shadow` of a style in iced leaves trails | `settings/src/shadow.rs` |
 | Columns and groups | `settings/src/columns.rs` |
 | Title, buttons and controls of a page | `settings/src/page.rs` |
 | Preview of the screens | `settings/src/scene.rs`, `stage.rs` |
 | Cards for layouts | `settings/src/layouts.rs`, `sketch.rs` |
+| Pictures drawn by a program | `settings/src/drawn.rs`, cards in `layouts.rs` |
 | Bar and its parts | `settings/src/strip.rs` |
 | Table of the screens | `settings/src/bars.rs` |
 | Names and roles for the keyboard and screen readers | `settings/src/outline.rs` |
 
-A program that only describes its settings gets the columns from the settings app, and these with `live`, `spread`, `drawing` and `picker` in the [settings protocol](settings-protocol.md).
+A program that only describes its settings gets the columns from the settings app, and these with `live`, `spread`, `drawing`, `drawn` and `picker` in the [settings protocol](settings-protocol.md).
 
 ## Check a page
 

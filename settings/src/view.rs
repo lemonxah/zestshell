@@ -5,13 +5,14 @@ use crate::outline::{self, FIND, of_page, of_place, stop};
 use crate::page::{AROUND, DOT, HEAD, WIDTH, dot, heading, page_view, small, soft};
 use crate::palette::Palette;
 use crate::search::Hit;
+use crate::shadow;
 use crate::signs::{self, sign};
 use crate::style;
 use iced::widget::{
     Column, button, center, column, container, opaque, responsive, row, scrollable, space, stack,
     text, text_input,
 };
-use iced::{Alignment, Center, Element, Fill, Padding, Shrink, Size};
+use iced::{Alignment, Center, Color, Element, Fill, Padding, Shadow, Shrink, Size, Vector};
 use zestshell_common::{lang, tr};
 use zestshell_ui::Icon;
 
@@ -30,6 +31,11 @@ const COUNT: f32 = 100.0;
 const OPTION: f32 = 180.0;
 const ERROR: f32 = 140.0;
 const SPARE: usize = 3;
+const SHADOW: Shadow = Shadow {
+    color: Color::from_rgba(0.0, 0.0, 0.0, 0.35),
+    offset: Vector::new(0.0, 4.0),
+    blur_radius: 16.0,
+};
 
 pub fn side() -> f32 {
     let widths = WIDEST.map(|title| fonts::width(lang::known(title).unwrap_or(title), LABEL));
@@ -359,10 +365,10 @@ fn failure(section: &Section, palette: Palette) -> Option<Element<'_, Message>> 
     ];
     let line = container(line.spacing(12).align_y(Center))
         .width(Fill)
-        .max_width(WIDTH)
         .padding(12)
-        .style(move |_| style::toast(&palette, palette.danger));
-    let place = container(opaque(line))
+        .style(move |_| style::banner(&palette, palette.danger));
+    let line = stack![line].push_under(shadow::below(style::RADIUS, SHADOW));
+    let place = container(opaque(container(line).max_width(WIDTH)))
         .width(Fill)
         .height(Fill)
         .align_x(Center)

@@ -17,11 +17,12 @@ mod terminal;
 mod trial;
 mod zestwm;
 
+use serde_json::Value;
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::Duration;
 use zestshell_common::{hyprland, process, shell, zestwm as session};
-use zestshell_settings_protocol::service::{Provider, Tell, serve_until_idle};
+use zestshell_settings_protocol::service::{Answer, Provider, Tell, serve_until_idle};
 use zestshell_settings_protocol::{Changes, Description, PROTOCOL, Page};
 
 const NAME: &str = "org.zest.System";
@@ -90,6 +91,8 @@ impl System {
             pages.extend(displays.and_then(done));
             let mut pages: Vec<Page> = pages.into_iter().map(monitors::dressed_page).collect();
             let wallpapers = monitors::wallpapers();
+            let (themes, own): (Vec<Page>, Vec<Page>) =
+                own.into_iter().partition(zestwm::is_themes);
             for page in &mut pages {
                 monitors::with_wallpapers(page, &wallpapers);
             }
@@ -99,7 +102,8 @@ impl System {
             pages.extend(done(power));
             pages.extend(effects::with_preview(own, &wallpapers));
             pages.extend(windows.into_iter().flatten().filter_map(done));
-            pages.extend(rest.into_iter().filter_map(done));
+            let rest = rest.into_iter().filter_map(done).collect();
+            pages.extend(appearance::with_themes(themes, rest));
             pages
         })
     }
@@ -170,6 +174,10 @@ impl Provider for System {
             }
         }
         Ok(())
+    }
+
+    fn ask(&mut self, question: Value) -> Result<Answer, String> {
+        zestwm::ask(&question)
     }
 
     fn run(&mut self, id: &str) -> Result<(), String> {

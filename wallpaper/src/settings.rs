@@ -121,7 +121,7 @@ fn scene(screens: &[Screen], second: Option<String>, has_ways: bool) -> Field {
                 .map(|(role, id)| (role.to_owned(), id.to_owned()))
                 .collect(),
             tip: Some(tip.into()),
-            card: None,
+            ..Live::default()
         }));
     }
     field

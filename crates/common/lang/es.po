@@ -12,6 +12,9 @@ msgstr "%A, %d de %B de %Y"
 msgid "%H:%M, %A, %d %B"
 msgstr "%H:%M, %A, %d de %B"
 
+msgid "0 fits the size to the height of the bar."
+msgstr "0 ajusta el tamaño a la altura de la barra."
+
 msgid "0 goes from left to right, 90 from top to bottom."
 msgstr "0 va de izquierda a derecha, 90 de arriba abajo."
 
@@ -66,6 +69,9 @@ msgstr "Un archivo .pem o .p12"
 msgid "A built-in icon."
 msgstr "Un icono incluido."
 
+msgid "A button with a colour of its own is opaque. The others have the colour and the opacity of all buttons."
+msgstr "Un botón con color propio es opaco. Los demás tienen el color y la opacidad de todos los botones."
+
 msgid "A calendar is not loaded: {}"
 msgstr "Un calendario no está cargado: {}"
 
@@ -93,6 +99,9 @@ msgstr "Una red que no muestra su nombre."
 msgid "A right click forgets it"
 msgstr "Un clic derecho la olvida"
 
+msgid "A stylesheet that is read after the theme. Inside ~/.config, or a whole path."
+msgstr "Una hoja de estilos que se lee después del tema. Dentro de ~/.config, o una ruta completa."
+
 msgid "A switch or a key of this computer has turned it off."
 msgstr "Un interruptor o una tecla de este equipo lo ha apagado."
 
@@ -116,6 +125,9 @@ msgstr "Todas"
 
 msgid "Add"
 msgstr "Añadir"
+
+msgid "Add a button"
+msgstr "Añadir un botón"
 
 msgid "Add VPN or profile"
 msgstr "Añadir VPN o perfil"
@@ -171,6 +183,12 @@ msgstr "Añade su porcentaje a la lista de baterías."
 msgid "All"
 msgstr "Todas"
 
+msgid "All buttons"
+msgstr "Todos los botones"
+
+msgid "All buttons without focus"
+msgstr "Todos los botones sin foco"
+
 msgid "All day"
 msgstr "Todo el día"
 
@@ -183,6 +201,9 @@ msgstr "Todos los monitores, promediados"
 msgid "All screens"
 msgstr "Todas las pantallas"
 
+msgid "All workspaces"
+msgstr "Todos los espacios de trabajo"
+
 msgid "Allow"
 msgstr "Permitir"
 
@@ -191,6 +212,9 @@ msgstr "¿Permitir que {} se conecte?"
 
 msgid "Also programs on other computers, over ssh."
 msgstr "También programas en otros equipos, por ssh."
+
+msgid "Always"
+msgstr "Siempre"
 
 msgid "Always the same speed"
 msgstr "Siempre a la misma velocidad"
@@ -258,6 +282,12 @@ msgstr "Flecha"
 msgid "Arrow keys move it, Delete takes it out."
 msgstr "Las flechas lo mueven, Supr lo quita."
 
+msgid "As above"
+msgstr "Como arriba"
+
+msgid "As high as the bar"
+msgstr "Tan alto como la barra"
+
 msgid "As in strftime."
 msgstr "Como en strftime."
 
@@ -303,6 +333,9 @@ msgstr "Volver a los valores actuales"
 msgid "Background"
 msgstr "Fondo"
 
+msgid "Background of the buttons"
+msgstr "Fondo de los botones"
+
 msgid "Balanced"
 msgstr "Equilibrado"
 
@@ -332,6 +365,9 @@ msgstr "Batería: {} %, {}"
 
 msgid "Behaviour"
 msgstr "Comportamiento"
+
+msgid "Below the pointer"
+msgstr "Debajo del puntero"
 
 msgid "Blink"
 msgstr "Parpadeo"
@@ -366,8 +402,14 @@ msgstr "Desenfoque detrás de los paneles"
 msgid "Blur behind windows"
 msgstr "Desenfoque detrás de las ventanas"
 
+msgid "Blur what is behind the bar"
+msgstr "Desenfocar lo que hay detrás de la barra"
+
 msgid "Blur what is behind the window"
 msgstr "Desenfocar lo que hay detrás de la ventana"
+
+msgid "Bold"
+msgstr "Negrita"
 
 msgid "Border"
 msgstr "Borde"
@@ -411,6 +453,9 @@ msgstr "Mariposas"
 msgid "Button {}"
 msgstr "Botón {}"
 
+msgid "Buttons"
+msgstr "Botones"
+
 msgid "By percentage"
 msgstr "Por porcentaje"
 
@@ -450,6 +495,9 @@ msgstr "Bloqueo de mayúsculas desactivado"
 msgid "Caps lock on"
 msgstr "Bloqueo de mayúsculas activado"
 
+msgid "Centre: the large window is in the middle"
+msgstr "Centro: la ventana grande está en medio"
+
 msgid "Certificate of the server"
 msgstr "Certificado del servidor"
 
@@ -464,6 +512,9 @@ msgstr "Cambio a otro panel"
 
 msgid "Changed, not applied"
 msgstr "Cambiado, sin aplicar"
+
+msgid "Changes for all themes"
+msgstr "Cambios para todos los temas"
 
 msgid "Charging"
 msgstr "Cargando"
@@ -561,6 +612,9 @@ msgstr "Color y juegos"
 msgid "Colour gradient"
 msgstr "Degradado de color"
 
+msgid "Colour of the line"
+msgstr "Color de la línea"
+
 msgid "Colour picker"
 msgstr "Selector de color"
 
@@ -576,6 +630,15 @@ msgstr "Temperatura de color"
 msgid "Colour the folders of the Papirus icons"
 msgstr "Colorear las carpetas de los iconos Papirus"
 
+msgid "Colour with focus"
+msgstr "Color con foco"
+
+msgid "Colour without focus"
+msgstr "Color sin foco"
+
+msgid "Coloured dots"
+msgstr "Puntos de colores"
+
 msgid "Colours"
 msgstr "Colores"
 
@@ -585,8 +648,14 @@ msgstr "Los colores se copian como"
 msgid "Colours of everything else"
 msgstr "Colores de todo lo demás"
 
+msgid "Colours of the wallpaper"
+msgstr "Colores del fondo de pantalla"
+
 msgid "Columns and rows"
 msgstr "Columnas y filas"
+
+msgid "Columns: all windows side by side"
+msgstr "Columnas: todas las ventanas una al lado de otra"
 
 msgid "Command"
 msgstr "Orden"
@@ -726,6 +795,9 @@ msgstr "No molestar está activado mientras se comparte la pantalla"
 msgid "Dots"
 msgstr "Puntos"
 
+msgid "Double click"
+msgstr "Doble clic"
+
 msgid "Down"
 msgstr "Abajo"
 
@@ -749,6 +821,9 @@ msgstr "Duplicar"
 
 msgid "Duplicate this part"
 msgstr "Duplicar esta parte"
+
+msgid "Dynamic"
+msgstr "Dinámico"
 
 msgid "Each"
 msgstr "Cada una"
@@ -800,6 +875,12 @@ msgstr "Final"
 
 msgid "End it"
 msgstr "Terminarla"
+
+msgid "End of the gradient with focus"
+msgstr "Final del degradado con foco"
+
+msgid "End of the gradient without focus"
+msgstr "Final del degradado sin foco"
 
 msgid "End the session"
 msgstr "Terminar la sesión"
@@ -903,6 +984,9 @@ msgstr "Archivo de la autoridad"
 msgid "File transfer"
 msgstr "Transferencia de archivos"
 
+msgid "File with the colours"
+msgstr "Archivo con los colores"
+
 msgid "Files"
 msgstr "Archivos"
 
@@ -923,6 +1007,9 @@ msgstr "Primer monitor"
 
 msgid "Flash for the bell"
 msgstr "Destello del timbre"
+
+msgid "Flat"
+msgstr "Plano"
 
 msgid "Float"
 msgstr "Flotante"
@@ -965,6 +1052,9 @@ msgstr "Fuente"
 
 msgid "Font of documents"
 msgstr "Fuente de los documentos"
+
+msgid "Font of the system"
+msgstr "Fuente del sistema"
 
 msgid "Font with a fixed width"
 msgstr "Fuente de ancho fijo"
@@ -1041,6 +1131,12 @@ msgstr "viernes"
 msgid "From"
 msgstr "Desde"
 
+msgid "From left to right"
+msgstr "De izquierda a derecha"
+
+msgid "From top to bottom"
+msgstr "De arriba abajo"
+
 msgid "From {}"
 msgstr "Desde {}"
 
@@ -1077,6 +1173,15 @@ msgstr "General"
 msgid "Git branch and changes"
 msgstr "Rama y cambios de git"
 
+msgid "Glass in the colours of the wallpaper."
+msgstr "Cristal con los colores del fondo de pantalla."
+
+msgid "Glass with buttons as high as the bar."
+msgstr "Cristal con botones tan altos como la barra."
+
+msgid "Glass with round, coloured buttons on the left."
+msgstr "Cristal con botones redondos de colores a la izquierda."
+
 msgid "Glow"
 msgstr "Resplandor"
 
@@ -1086,17 +1191,29 @@ msgstr "Volver ahora"
 msgid "Go back to the settings before"
 msgstr "Volver a los ajustes anteriores"
 
+msgid "Go to the layout for tiles before"
+msgstr "Ir a la disposición anterior del mosaico"
+
 msgid "Go to the left window"
 msgstr "Ir a la ventana izquierda"
 
+msgid "Go to the next layout for tiles"
+msgstr "Ir a la siguiente disposición del mosaico"
+
 msgid "Go to the next tab"
 msgstr "Ir a la pestaña siguiente"
+
+msgid "Go to the next tab, or without tabs to the window before"
+msgstr "Ir a la pestaña siguiente o, sin pestañas, a la ventana anterior"
 
 msgid "Go to the next window"
 msgstr "Ir a la ventana siguiente"
 
 msgid "Go to the right window"
 msgstr "Ir a la ventana derecha"
+
+msgid "Go to the tab before"
+msgstr "Ir a la pestaña anterior"
 
 msgid "Go to the window above"
 msgstr "Ir a la ventana de arriba"
@@ -1112,6 +1229,9 @@ msgstr "Ir al espacio {}"
 
 msgid "Gradient"
 msgstr "Degradado"
+
+msgid "Grid: cells of the same size"
+msgstr "Cuadrícula: celdas del mismo tamaño"
 
 msgid "Grow and fade"
 msgstr "Crecer y aparecer"
@@ -1182,6 +1302,9 @@ msgstr "Icono"
 msgid "Icon of the last window"
 msgstr "Icono de la última ventana"
 
+msgid "Icon of the program"
+msgstr "Icono del programa"
+
 msgid "Icons"
 msgstr "Iconos"
 
@@ -1200,6 +1323,9 @@ msgstr "Imagen, {}"
 msgid "Import a VPN file"
 msgstr "Importar un archivo VPN"
 
+msgid "In the middle"
+msgstr "En el centro"
+
 msgid "In use"
 msgstr "En uso"
 
@@ -1215,11 +1341,20 @@ msgstr "Entrada"
 msgid "Input device"
 msgstr "Dispositivo de entrada"
 
+msgid "Inside ~/.config, or a whole path. Empty uses fixed colours."
+msgstr "Dentro de ~/.config, o una ruta completa. Vacío usa colores fijos."
+
 msgid "Install nm-connection-editor for other kinds of VPN."
 msgstr "Instale nm-connection-editor para otros tipos de VPN."
 
+msgid "Installed"
+msgstr "Instalados"
+
 msgid "Internet"
 msgstr "Internet"
+
+msgid "Into a tab"
+msgstr "A una pestaña"
 
 msgid "Is a network missing?"
 msgstr "¿Falta una red?"
@@ -1386,6 +1521,9 @@ msgstr "Botón del lanzador"
 msgid "Layout"
 msgstr "Distribución"
 
+msgid "Layout for tiles"
+msgstr "Disposición del mosaico"
+
 msgid "Leave vi mode after copying"
 msgstr "Salir del modo vi tras copiar"
 
@@ -1427,6 +1565,9 @@ msgstr "Datos limitados"
 
 msgid "Line"
 msgstr "Línea"
+
+msgid "Line below"
+msgstr "Línea debajo"
 
 msgid "Line height"
 msgstr "Altura de línea"
@@ -1488,8 +1629,17 @@ msgstr "Pantalla principal"
 msgid "Main screen, where new windows open first"
 msgstr "Pantalla principal, donde se abren primero las ventanas nuevas"
 
+msgid "Main: one large window, the others beside it"
+msgstr "Principal: una ventana grande y las demás al lado"
+
 msgid "Make a part unreadable"
 msgstr "Hacer ilegible una parte"
+
+msgid "Make the screen larger"
+msgstr "Ampliar la pantalla"
+
+msgid "Make the screen smaller"
+msgstr "Reducir la pantalla"
 
 msgid "Make this the main screen"
 msgstr "Hacer que sea la pantalla principal"
@@ -1514,6 +1664,15 @@ msgstr "Se compara con el estado que envía la orden. Cualquier otro estado no m
 
 msgid "Matched with the state the command sends. Any other state shows {}."
 msgstr "Se compara con el estado que envía la orden. Cualquier otro estado muestra {}."
+
+msgid "Maximise"
+msgstr "Maximizar"
+
+msgid "Maximise and back"
+msgstr "Maximizar y volver"
+
+msgid "Maximise the window in stacked mode, or make it smaller"
+msgstr "Maximizar la ventana en el modo apilado, o hacerla más pequeña"
 
 msgid "May"
 msgstr "mayo"
@@ -1746,6 +1905,9 @@ msgstr "Redes que no muestran su nombre"
 msgid "Networks you know"
 msgstr "Redes conocidas"
 
+msgid "Never"
+msgstr "Nunca"
+
 msgid "New"
 msgstr "Nuevo"
 
@@ -1763,6 +1925,9 @@ msgstr "Notificaciones nuevas"
 
 msgid "New part"
 msgstr "Parte nueva"
+
+msgid "New stylesheet"
+msgstr "Nueva hoja de estilos"
 
 msgid "Newest"
 msgstr "Recientes"
@@ -1875,6 +2040,9 @@ msgstr "No está listo"
 msgid "Not set"
 msgstr "Sin definir"
 
+msgid "Not shown"
+msgstr "No se muestra"
+
 msgid "Not turned"
 msgstr "Sin girar"
 
@@ -1932,11 +2100,17 @@ msgstr "Desactivado"
 msgid "Off shows only the branch and a stopped rebase or merge."
 msgstr "Desactivado muestra solo la rama y un rebase o merge detenido."
 
+msgid "Off shows small marks above the window."
+msgstr "Desactivado muestra marcas pequeñas sobre la ventana."
+
 msgid "Off while typing"
 msgstr "Desactivado al escribir"
 
 msgid "On"
 msgstr "Activado"
+
+msgid "On a tab it closes the window."
+msgstr "En una pestaña cierra la ventana."
 
 msgid "On battery"
 msgstr "Con batería"
@@ -1946,6 +2120,12 @@ msgstr "Activado solo"
 
 msgid "On every screen"
 msgstr "En todos los monitores"
+
+msgid "On the left"
+msgstr "A la izquierda"
+
+msgid "On the right"
+msgstr "A la derecha"
 
 msgid "Once"
 msgstr "Una vez"
@@ -2000,6 +2180,9 @@ msgstr "Opacidad con foco"
 
 msgid "Opacity without focus"
 msgstr "Opacidad sin foco"
+
+msgid "Opaque title bars in the colours of the wallpaper."
+msgstr "Barras de título opacas con los colores del fondo de pantalla."
 
 msgid "Open"
 msgstr "Abierta"
@@ -2066,6 +2249,9 @@ msgstr "Direcciones propias"
 
 msgid "Own text"
 msgstr "Texto propio"
+
+msgid "Own themes"
+msgstr "Temas propios"
 
 msgid "PDF documents"
 msgstr "Documentos PDF"
@@ -2298,8 +2484,20 @@ msgstr "Apartar al abrirse"
 msgid "Put the window aside"
 msgstr "Apartar la ventana"
 
+msgid "Put the window into a tab with the left one"
+msgstr "Poner la ventana en una pestaña con la de la izquierda"
+
+msgid "Put the window into a tab with the one above"
+msgstr "Poner la ventana en una pestaña con la de arriba"
+
 msgid "Put the window into a tab with the one before, or take it out"
 msgstr "Poner la ventana en una pestaña con la anterior, o sacarla"
+
+msgid "Put the window into a tab with the one below"
+msgstr "Poner la ventana en una pestaña con la de abajo"
+
+msgid "Put the window into a tab with the right one"
+msgstr "Poner la ventana en una pestaña con la de la derecha"
 
 msgid "Put two windows beside or below each other"
 msgstr "Poner dos ventanas al lado o debajo"
@@ -2409,11 +2607,20 @@ msgstr "Pétalos de rosa"
 msgid "Rotation"
 msgstr "Rotación"
 
+msgid "Round"
+msgstr "Redondo"
+
 msgid "Round corners"
 msgstr "Esquinas redondas"
 
 msgid "Rounded corners"
 msgstr "Esquinas redondeadas"
+
+msgid "Rounded square"
+msgstr "Cuadrado redondeado"
+
+msgid "Rows: all windows on top of each other"
+msgstr "Filas: todas las ventanas una encima de otra"
 
 msgid "Run"
 msgstr "Ejecutar"
@@ -2426,6 +2633,27 @@ msgstr "Programa en ejecución"
 
 msgid "Runs when a program rings the bell, such as canberra-gtk-play -i bell."
 msgstr "Se ejecuta cuando un programa hace sonar el timbre, por ejemplo canberra-gtk-play -i bell."
+
+msgid "Scroll: columns that go on past the screen"
+msgstr "Desplazar: columnas que siguen más allá de la pantalla"
+
+msgid "Shadow"
+msgstr "Sombra"
+
+msgid "Sharp X11 programs on scaled screens"
+msgstr "Programas X11 nítidos en pantallas escaladas"
+
+msgid "Shine"
+msgstr "Brillo"
+
+msgid "Show the background"
+msgstr "Mostrar el fondo"
+
+msgid "Show the signs"
+msgstr "Mostrar los signos"
+
+msgid "Show the whole screen"
+msgstr "Mostrar toda la pantalla"
 
 msgid "SIM card"
 msgstr "Tarjeta SIM"
@@ -2655,6 +2883,9 @@ msgstr "Se muestran en la barra en este orden. Se pueden crear más partes en la
 msgid "Shut down"
 msgstr "Apagar"
 
+msgid "Single workspaces"
+msgstr "Espacios de trabajo individuales"
+
 msgid "Sixth monitor"
 msgstr "Sexto monitor"
 
@@ -2712,8 +2943,17 @@ msgstr "Ajustes de sonido"
 msgid "Sound source"
 msgstr "Fuente de sonido"
 
+msgid "Space"
+msgstr "Espacio"
+
 msgid "Space around the text"
 msgstr "Espacio alrededor del texto"
+
+msgid "Space at the ends"
+msgstr "Espacio en los extremos"
+
+msgid "Space between buttons"
+msgstr "Espacio entre botones"
 
 msgid "Space between windows"
 msgstr "Espacio entre ventanas"
@@ -2732,6 +2972,18 @@ msgstr "Velocidad"
 
 msgid "Split the last window"
 msgstr "Dividir la última ventana"
+
+msgid "Split: a new window halves the one with focus"
+msgstr "Dividir: una ventana nueva parte en dos la que tiene el foco"
+
+msgid "Square"
+msgstr "Cuadrado"
+
+msgid "Stacked mode of the workspace on or off"
+msgstr "Activar o desactivar el modo apilado del espacio de trabajo"
+
+msgid "Stacked: windows with title bars that overlap"
+msgstr "Apiladas: ventanas con barra de título que se superponen"
 
 msgid "Start a timer, {}"
 msgstr "Iniciar un temporizador, {}"
@@ -2838,6 +3090,9 @@ msgstr "dom"
 msgid "Sunday"
 msgstr "domingo"
 
+msgid "Super and the wheel zoom the screen"
+msgstr "Súper y la rueda amplían la pantalla"
+
 msgid "Super, Alt, Ctrl, Shift and a key, with + between them. Empty turns it off."
 msgstr "Super, Alt, Ctrl, Shift y una tecla, con + entre ellas. Vacío lo desactiva."
 
@@ -2852,6 +3107,12 @@ msgstr "Deslizar con estos dedos a la izquierda o derecha en el panel táctil. 0
 
 msgid "System"
 msgstr "Sistema"
+
+msgid "Tabbed mode of the workspace on or off"
+msgstr "Activar o desactivar el modo con pestañas del espacio de trabajo"
+
+msgid "Tabbed: one window below a row of tabs"
+msgstr "Con pestañas: una ventana debajo de una fila de pestañas"
 
 msgid "Tablet"
 msgstr "Tableta"
@@ -2915,6 +3176,12 @@ msgstr "Esa orden ha fallado. La barra sigue usando la anterior."
 
 msgid "That was not correct. Try again"
 msgstr "No era correcta. Volver a intentarlo"
+
+msgid "The icon moves the window, as the title does. Tiles have no buttons."
+msgstr "El icono mueve la ventana, como el título. Los mosaicos no tienen botones."
+
+msgid "The look of windows and title bars. A theme is a stylesheet such as ocean.css, or a folder with style.css, theme.toml and pictures, in ~/.config/zestwm/themes."
+msgstr "El aspecto de las ventanas y las barras de título. Un tema es una hoja de estilos como ocean.css, o una carpeta con style.css, theme.toml e imágenes, en ~/.config/zestwm/themes."
 
 msgid "The VPN does not accept the login"
 msgstr "La VPN no acepta el acceso"
@@ -3234,6 +3501,9 @@ msgstr "Tema"
 msgid "Theme of GTK apps"
 msgstr "Tema de los programas GTK"
 
+msgid "Themes"
+msgstr "Temas"
+
 msgid "Then press Enter on the device"
 msgstr "Después pulsar Enter en el dispositivo"
 
@@ -3333,6 +3603,9 @@ msgstr "jue"
 msgid "Thursday"
 msgstr "jueves"
 
+msgid "Tiled: windows side by side"
+msgstr "En mosaico: ventanas una al lado de otra"
+
 msgid "Time"
 msgstr "Tiempo"
 
@@ -3365,6 +3638,15 @@ msgstr "Título"
 
 msgid "Title bar"
 msgstr "Barra de título"
+
+msgid "Title bars"
+msgstr "Barras de título"
+
+msgid "Title bars are above windows in stacked mode that do not draw their own, and in tabbed mode. These settings change the chosen theme."
+msgstr "Las barras de título están sobre las ventanas apiladas que no dibujan la suya, y en el modo con pestañas. Estos ajustes cambian el tema elegido."
+
+msgid "Titles above tiles with tabs"
+msgstr "Títulos sobre mosaicos con pestañas"
 
 msgid "To"
 msgstr "Hasta"
@@ -3512,6 +3794,21 @@ msgstr "Volumen del micrófono"
 
 msgid "Volume of {}"
 msgstr "Volumen de {}"
+
+msgid "What a workspace starts with. Shortcuts change it until the session ends."
+msgstr "Con qué empieza un espacio de trabajo. Los atajos lo cambian hasta que acaba la sesión."
+
+msgid "Wheel"
+msgstr "Rueda"
+
+msgid "Wide buttons"
+msgstr "Botones anchos"
+
+msgid "Windows wobble while they are dragged"
+msgstr "Las ventanas se tambalean al arrastrarlas"
+
+msgid "With tabs it changes the tab."
+msgstr "Con pestañas cambia de pestaña."
 
 msgid "WPA personal"
 msgstr "WPA personal"
@@ -3720,6 +4017,9 @@ msgstr "Espacios de cada monitor"
 msgid "Workspaces that open here"
 msgstr "Espacios de trabajo que se abren aquí"
 
+msgid "X11 programs draw with all pixels and choose their own size. Turn it off if a program is too small: it is then enlarged and less sharp."
+msgstr "Los programas X11 dibujan con todos los píxeles y eligen su propio tamaño. Desactívalo si un programa es demasiado pequeño: entonces se amplía y es menos nítido."
+
 msgid "Yes"
 msgstr "Sí"
 
@@ -3728,6 +4028,9 @@ msgstr "Necesita su nombre exacto."
 
 msgid "Your address"
 msgstr "Su dirección"
+
+msgid "Your own"
+msgstr "Propios"
 
 msgid "Your own parts"
 msgstr "Partes propias"

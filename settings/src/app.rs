@@ -1,6 +1,7 @@
 use crate::bars::{self, Table};
 use crate::bus::{self, Listed};
 use crate::desk::{self, Rows, Towards};
+use crate::drawn::{Pictures, Shown, Slot};
 use crate::fonts::{self, Fonts};
 use crate::outline::{of_page, of_place};
 use crate::own::{self, Bench, Own};
@@ -17,7 +18,7 @@ use iced::advanced::widget::Id;
 use iced::theme::{self, Style};
 use iced::widget::image::Handle;
 use iced::widget::operation::{AbsoluteOffset, focus, scroll_to, select_all};
-use iced::{Subscription, Task, Theme};
+use iced::{Size, Subscription, Task, Theme, window};
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -118,6 +119,10 @@ pub enum Message {
     Point(String),
     Unpoint(String),
     Undo,
+    Opened(window::Id),
+    Scaled(f32),
+    Want(Slot, Size),
+    Drawn(usize, Slot, Box<Result<Shown, String>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,6 +247,7 @@ pub struct Open {
     pub list: Option<List>,
     pub marked: BTreeMap<String, String>,
     pub fonts: Arc<Fonts>,
+    pub(crate) pictures: Pictures,
     used: BTreeMap<String, (Json, bool)>,
     icons: BTreeMap<PathBuf, Option<Handle>>,
     thumbnails: BTreeMap<Small, (Option<Handle>, bool)>,
@@ -301,6 +307,7 @@ pub struct App {
     pub pointed: Option<String>,
     pub(crate) side: f32,
     pub(crate) walk: Walk,
+    pub(crate) scale: Option<f32>,
     lit: Option<Lit>,
     jumps: u64,
     copied: Option<(String, u64)>,
@@ -332,6 +339,7 @@ impl Open {
             list: None,
             marked: BTreeMap::new(),
             fonts: Arc::default(),
+            pictures: Pictures::default(),
             used: BTreeMap::new(),
             icons: BTreeMap::new(),
             thumbnails: BTreeMap::new(),
@@ -495,6 +503,12 @@ impl Open {
     }
 
     fn carry(&mut self, old: &Self) {
+        self.pictures = old.pictures.carried(!old.changes.is_empty());
+        for (id, value) in self.pictures.bases() {
+            if let Some(field) = self.description.field_mut(id) {
+                field.value.clone_from(value);
+            }
+        }
         self.used.extend(
             old.used
                 .iter()
@@ -1987,6 +2001,22 @@ impl App {
                 return self.send(at, form);
             }
             Message::Picked(..) => {}
+            Message::Opened(id) => return window::scale_factor(id).map(Message::Scaled),
+            Message::Scaled(scale) => self.scale = Some(scale),
+            Message::Want(slot, size) => {
+                if let Some(State::Open(open)) =
+                    self.sections.get_mut(&at).map(|one| &mut one.state)
+                {
+                    open.pictures.want(slot, size);
+                }
+            }
+            Message::Drawn(at, slot, shown) => {
+                if let Some(State::Open(open)) =
+                    self.sections.get_mut(&at).map(|one| &mut one.state)
+                {
+                    open.show(&slot, *shown);
+                }
+            }
             Message::Point(part) => self.pointed = Some(part),
             Message::Unpoint(part) => {
                 if self.pointed.as_ref() == Some(&part) {

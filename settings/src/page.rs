@@ -276,9 +276,10 @@ impl<'a> Look<'a> {
     }
 
     pub fn shown(&self, group: &'a Group) -> impl Iterator<Item = &'a Field> + use<'a> {
-        let look = *self;
         let fields = group.fields.iter();
-        fields.filter(move |field| !look.is_apart(field))
+        let mut fields: Vec<&Field> = fields.filter(|field| !self.is_apart(field)).collect();
+        fields.sort_by_key(|field| !is_drawn(field));
+        fields.into_iter()
     }
 
     pub fn group(&self, group: &'a Group) -> Option<Element<'a, Message>> {

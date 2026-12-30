@@ -254,6 +254,7 @@ impl Field {
             when: None,
             at_once: false,
             spread: false,
+            drawn: false,
             second: None,
             kind,
         }
@@ -371,6 +372,11 @@ impl Field {
 
     pub fn spread(mut self) -> Self {
         self.spread = true;
+        self
+    }
+
+    pub fn drawn(mut self) -> Self {
+        self.drawn = true;
         self
     }
 

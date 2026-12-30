@@ -107,6 +107,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `tall` | Optional, for a text and for an input. `true` shows several lines, in a font with fixed width |
 | `at_once` | Optional. `true` applies a change of this field without Apply |
 | `spread` | Optional, for a choice. `true` shows the options side by side instead of in a list |
+| `drawn` | Optional, for a choice and for the type `windows`. `true` when the program draws the pictures itself, see [Drawn pictures](#drawn-pictures) |
 | `second` | Optional, for a choice whose options have a `group`. The group is then chosen first, and `second` is the label of the rest, such as "Refresh rate in Hz" |
 
 `value` and `usual` can be `null` for a choice or font with `unset` and for a file.
@@ -290,6 +291,16 @@ A window with focus, one without focus, a bar and a panel, drawn with the settin
 
 The window with focus is drawn with 72 % of its opacity, so that the blur behind it is seen. The picture is drawn again only when a value changes.
 
+With `drawn`, the program draws the picture and `live` has no `values` and `fields`.
+
+`switches` in `live` is an optional list of `id`. Each has to be a field of the type `toggle`, on any page of the program. They are shown as switches below the preview and change these fields.
+
+### Drawn pictures
+
+A field with `drawn` gets its pictures from the program. For the type `windows` this is the preview. For a choice it is a card for each option, in up to four columns, with the label and the `note` of the option below the picture. The options of a `group` are together, below its name. A choice with `unset` or `second` has no cards.
+
+The settings app asks for a picture with the question `draw`, see [Questions](#questions). It asks when the picture is on the screen, and again when its size, the scale of the screen, a change or the description is new. The last picture stays until the new one is there.
+
 ## Changes
 
 An object with the `id` and the new value of each setting that was changed. `null` sets a setting back to its usual value. A setting that is not named stays as it is.
@@ -302,14 +313,38 @@ The program checks every value itself. If one is wrong, it should change nothing
 
 ## Questions
 
-The settings app calls `Ask` on a page with `own`. A program without such a page does not need it.
+The settings app calls `Ask` on a page with `own` and for fields with `drawn`. A program without them does not need it.
 
 | Question | Answer |
 | --- | --- |
 | `{"say": "NAME"}` | What the command of the part printed last, or `null` |
 | `{"try": {"run": "COMMAND", "stays": false}}` | Runs the command once and answers with what it printed. With `stays`, the first line is enough. It is stopped after 10 seconds |
 
-An answer is `{"raw", "code", "failed"}`: the text, the exit code and whether it failed.
+An answer to these two is `{"raw", "code", "failed"}`: the text, the exit code and whether it failed.
+
+`draw` asks for a picture:
+
+```json
+{"draw": {"id": "theme.name", "option": "flat", "width": 320, "height": 180, "scale": 1.5, "changes": {"glow.enabled": true}, "titles": ["Files", "Terminal"]}}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `id` | The field |
+| `option` | The `value` of the option that is drawn. It is left out for a preview |
+| `width`, `height`, `scale` | Size on the screen, and pixels for each of its units. The picture has `width` × `scale` pixels |
+| `changes` | The changes that are not applied yet. The program draws with them and does not keep them |
+| `titles` | Words for the windows, in the language of the user |
+
+The answer is `{"picture", "values", "problem"}`:
+
+| Key | Meaning |
+| --- | --- |
+| `picture` | Full path of the picture. Another picture needs another path, because the settings app keeps the ones it knows |
+| `values` | Optional. The values of the `switches` with these changes, but without a change of the switch itself. A switch without a change shows this value |
+| `problem` | Optional. A mistake, such as one in the file of a theme. It is shown on the card in place of the note |
+
+An error of `Ask` is shown in the same place.
 
 ## Check a program
 

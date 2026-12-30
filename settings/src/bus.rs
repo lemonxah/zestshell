@@ -11,7 +11,9 @@ use zestshell_common::command::Printed;
 use zestshell_common::zestwm;
 pub use zestshell_settings_protocol::client::{apply, describe, run};
 use zestshell_settings_protocol::client::{ask, proxy, text};
-use zestshell_settings_protocol::{Button, Changes, Description, Kind, Page, Registration, find};
+use zestshell_settings_protocol::{
+    Button, Changes, Description, Draw, Drawn, Kind, Page, Registration, find,
+};
 
 const AGAIN: Duration = Duration::from_secs(2);
 const WINDOW_MANAGER: &str = "org.zest.Wm";
@@ -124,7 +126,10 @@ fn put_within(page: &mut Page, bus: &str) {
                 live.for_each(&within);
                 monitors.iter_mut().for_each(|one| maybe(&mut one.opens));
             }
-            Kind::Windows { live } => live.fields.values_mut().for_each(&within),
+            Kind::Windows { live } => {
+                live.fields.values_mut().for_each(&within);
+                live.switches.iter_mut().for_each(&within);
+            }
             _ => {}
         }
     }
@@ -182,6 +187,26 @@ pub async fn run_in_place(
 async fn ask_in_place(place: &Registration, id: &str, question: &Json) -> Result<Json, String> {
     let (owner, _) = owner(place, id);
     ask(session().await?, owner, question).await
+}
+
+pub async fn draw_in_place(place: &Registration, mut draw: Draw) -> Result<Drawn, String> {
+    let id = draw.id.clone();
+    let (bus, own) = owner(place, &id);
+    draw.id = own.to_owned();
+    let changes = std::mem::take(&mut draw.changes).into_iter();
+    let own = changes.filter_map(|(id, value)| {
+        let (owner, id) = owner(place, &id);
+        (owner == bus).then(|| (id.to_owned(), value))
+    });
+    draw.changes = own.collect();
+    let answer = ask(session().await?, bus, &draw.question()).await?;
+    let mut drawn: Drawn = serde_json::from_value(answer).map_err(|error| error.to_string())?;
+    if bus != place.bus {
+        let values = std::mem::take(&mut drawn.values).into_iter();
+        let values = values.map(|(id, value)| (format!("{bus}/{id}"), value));
+        drawn.values = values.collect();
+    }
+    Ok(drawn)
 }
 
 pub async fn try_in_place(

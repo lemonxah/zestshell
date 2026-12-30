@@ -1,6 +1,7 @@
 use crate::app::{App, Form, LONG_LIST, List, Message, Notice, Open, Section, State, press};
 use crate::bars::{Act, EVERYTHING, Table, of_cell, of_every};
 use crate::desk;
+use crate::drawn::switches;
 use crate::page::{UNDO, has_undo, said_of, undo_of};
 use crate::screens::{about as about_of, item_of, side_name, unplaced};
 use crate::strip::{self, Order, USUAL, WAYS, of_out, of_part, of_step, step_words};
@@ -273,6 +274,7 @@ fn fits<'a>(mut options: impl Iterator<Item = &'a Choice>, count: usize) -> bool
 
 pub fn is_drawn(field: &Field) -> bool {
     match &field.kind {
+        Kind::Choice { unset: None, .. } if field.drawn => field.second.is_none(),
         Kind::Choice {
             options,
             unset: None,
@@ -702,7 +704,8 @@ impl<'a> Look<'a> {
     ) -> impl Iterator<Item = Part> {
         let shown = groups.enumerate().filter_map(move |(at, group)| {
             let own = |field: &&Field| !is_apart(self.open, self.page, self.item, field);
-            let fields: Vec<&Field> = group.fields.iter().filter(own).collect();
+            let mut fields: Vec<&Field> = group.fields.iter().filter(own).collect();
+            fields.sort_by_key(|field| !is_drawn(field));
             if fields.is_empty() && !group.fields.is_empty() {
                 return None;
             }
@@ -1301,7 +1304,21 @@ impl<'a> Look<'a> {
             }
             Kind::Windows { live } => {
                 let about = joined(&[&about, live.tip.as_deref().unwrap_or_default()]);
-                vec![Part::new(of_field(&field.id, "preview"), Role::Image, label).about(about)]
+                let shown = Part::new(of_field(&field.id, "preview"), Role::Image, label);
+                let switches = switches(self.open, field).map(|target| {
+                    let id = of_field(&field.id, &format!("switch {}", target.id));
+                    let is_on = self.open.value(target).as_bool().unwrap_or(false);
+                    let press = self.set(target, (!is_on).into());
+                    let press = press.filter(|_| self.open.is_usable(target));
+                    Part {
+                        is_on: Some(is_on),
+                        ..Part::control(id, Role::Switch, target.label.as_str(), press)
+                            .about(self.about(target))
+                    }
+                });
+                std::iter::once(shown.about(about))
+                    .chain(switches)
+                    .collect()
             }
             Kind::Unknown => {
                 vec![words(id, label).about(tr!("This needs a newer settings app"))]
