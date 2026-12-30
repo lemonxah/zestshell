@@ -2,7 +2,7 @@
 %{!?cargo_target:%global cargo_target target}
 
 Name:           zestshell
-Version:        0.1.7
+Version:        0.1.8
 Release:        1%{?dist}
 Summary:        Bar, launcher, notifications, wallpaper and settings for Hyprland
 
