@@ -1,7 +1,11 @@
 mod window;
 
-use iced::{Point, Rectangle, Size};
+use iced::mouse::{self, Button, Cursor};
+use iced::window::RedrawRequest;
+use iced::{Event, Point, Rectangle, Size, Vector};
+use iced_test::core::clipboard;
 use iced_test::core::widget::Id;
+use iced_test::runtime::user_interface::State;
 use image::{Rgb, RgbImage, RgbaImage};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -295,6 +299,87 @@ fn displays_show_their_wallpapers() {
     send(&mut window, Message::Shift("order".into(), Towards::Right));
     assert!(spot(&mut window, "field order/monitor A-1").x > before.x);
     assert_shows(&mut window, "order", [RED, BLUE]);
+}
+
+fn moved(window: &mut Window, position: Point) -> (bool, bool) {
+    let event = Event::Mouse(mouse::Event::CursorMoved { position });
+    let state = window.interface(|interface, renderer| {
+        let cursor = Cursor::Available(position);
+        let mut messages = Vec::new();
+        let clipboard = &mut clipboard::Null;
+        let (state, _) = interface.update(&[event], cursor, renderer, clipboard, &mut messages);
+        assert!(messages.is_empty(), "{messages:?}");
+        state
+    });
+    match state {
+        State::Updated {
+            redraw_request,
+            has_layout_changed,
+            ..
+        } => (has_layout_changed, redraw_request != RedrawRequest::Wait),
+        State::Outdated => panic!("the window has to be made again"),
+    }
+}
+
+#[test]
+fn a_screen_is_dragged_without_a_new_layout_for_each_step() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_displays(folder.path());
+    send(&mut window, Message::Mark("order".into(), "A-1".into()));
+    let before = spots(&mut window);
+    let (first, second) = (
+        before["field order/monitor A-1"],
+        before["field order/monitor B-1"],
+    );
+    let from = first.position() + Vector::new(20.0, 20.0);
+    window.send([
+        Event::Mouse(mouse::Event::CursorMoved { position: from }),
+        Event::Mouse(mouse::Event::ButtonPressed(Button::Left)),
+    ]);
+    assert_eq!(
+        moved(&mut window, from + Vector::new(8.0, 0.0)),
+        (true, true)
+    );
+    for step in 9..30 {
+        let to = from + Vector::new(step as f32, 0.0);
+        assert_eq!(moved(&mut window, to), (false, true), "{step}");
+    }
+    let picture = window.picture("desk-dragged");
+    let seen = |area: Rectangle| {
+        let [red, green, blue, _] = picture.get_pixel(area.x as u32 + 6, area.y as u32 + 20).0;
+        [red, green, blue]
+    };
+    assert!(is_like(seen(first + Vector::new(29.0, 0.0)), RED));
+    assert!(!is_like(seen(first), RED));
+
+    let far = from + Vector::new(second.x - first.x, 0.0);
+    assert_eq!(moved(&mut window, far), (true, true));
+    let own = |spots| all_but(spots, &["field order/monitor"]);
+    assert_eq!(own(spots(&mut window)), own(before));
+    let place = spot(&mut window, "field order/monitor B-1");
+    assert_eq!(place.position(), first.position());
+    assert_eq!(opened(&window.app).changes.len(), 0);
+    window.send([
+        Event::Mouse(mouse::Event::CursorMoved { position: far }),
+        Event::Mouse(mouse::Event::ButtonReleased(Button::Left)),
+    ]);
+    assert_eq!(
+        opened(&window.app).changes["order"],
+        json!([["B-1", "A-1"]])
+    );
+    assert_shows(&mut window, "order", [RED, BLUE]);
+}
+
+#[test]
+fn the_displays_are_drawn_again_only_when_the_pointer_enters_another() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_displays(folder.path());
+    let [first, second] =
+        ["A-1", "B-1"].map(|name| spot(&mut window, &format!("field order/monitor {name}")));
+    assert_eq!(moved(&mut window, first.center()), (false, true));
+    let beside = first.center() + Vector::new(5.0, 5.0);
+    assert_eq!(moved(&mut window, beside), (false, false));
+    assert_eq!(moved(&mut window, second.center()), (false, true));
 }
 
 #[test]

@@ -202,6 +202,10 @@ impl Stage {
         self.is_asleep = is_asleep;
     }
 
+    pub fn has_effects(&self) -> bool {
+        self.effects.is_some()
+    }
+
     pub fn picture(&self, name: &str) -> Option<&Handle> {
         self.shown.get(name)
     }

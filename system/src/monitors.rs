@@ -303,23 +303,6 @@ pub fn with_wallpapers(page: &mut Page, wallpapers: &toml::Table) {
     if let Some(fit) = wallpapers.get("fit").and_then(toml::Value::as_str) {
         values.insert("way".into(), fit.into());
     }
-    let effects = wallpapers.get("effects").and_then(toml::Value::as_table);
-    let effect = |name: &str| effects.and_then(|effects| effects.get(name));
-    let trails = ["ripples", "gas", "particles"].into_iter();
-    let trails: Vec<&str> = trails
-        .filter(|name| effect(name).and_then(toml::Value::as_bool) == Some(true))
-        .collect();
-    values.insert("pointer".into(), trails.into());
-    if let Some(falling) = effect("falling").and_then(toml::Value::as_str) {
-        values.insert("falling".into(), falling.into());
-    }
-    for name in ["amount", "wind"] {
-        let number = effect(name).and_then(|one| match one {
-            toml::Value::Integer(number) => Some(*number as f64),
-            other => other.as_float(),
-        });
-        values.extend(number.map(|number| (name.to_owned(), number.into())));
-    }
     for field in page.groups.iter_mut().flat_map(|group| &mut group.fields) {
         let Kind::Monitors { monitors, live, .. } = &mut field.kind else {
             continue;
@@ -413,7 +396,7 @@ mod tests {
         let values = &live.as_ref().unwrap().values;
         assert_eq!(
             json!(values),
-            json!({"picture": "/all.png", "way": "spread", "pointer": ["gas"], "falling": "snow", "amount": 2.0})
+            json!({"picture": "/all.png", "way": "spread"})
         );
     }
 

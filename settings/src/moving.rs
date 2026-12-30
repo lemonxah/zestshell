@@ -8,8 +8,8 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::{Operation, Tree, Widget, tree};
 use iced::advanced::{Clipboard, Renderer as _, Shell, renderer};
 use iced::{
-    Color, Element, Event, Length, Point, Rectangle, Renderer, Shadow, Size, Theme, Vector, mouse,
-    touch, window,
+    Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, mouse, touch,
+    window,
 };
 use std::time::Instant;
 use zestshell_settings_protocol::Monitor;
@@ -51,12 +51,24 @@ struct Held {
     name: String,
     from: Point,
     now: Point,
+    target: Rows,
     is_moving: bool,
+}
+
+impl Held {
+    fn way(&self) -> Vector {
+        if self.is_moving {
+            self.now - self.from
+        } else {
+            Vector::ZERO
+        }
+    }
 }
 
 #[derive(Default)]
 struct State {
     held: Option<Held>,
+    over: Option<usize>,
     stage: Stage,
 }
 
@@ -127,7 +139,7 @@ impl<'a> Desk<'a> {
         let Some((_, area)) = own else {
             return self.rows.clone();
         };
-        let at = area.center() + (held.now - held.from);
+        let at = area.center() + held.way();
         desk::nearest(&self.rows, &held.name, self.monitors, room, at)
     }
 
@@ -142,11 +154,9 @@ impl<'a> Desk<'a> {
         self.is_free && !self.is_fixed
     }
 
-    fn over(&self, layout: Layout<'_>, at: Point) -> Option<&String> {
-        let mut parts = self.names.iter().zip(layout.children());
-        parts
-            .find(|(_, part)| part.bounds().contains(at))
-            .map(|(name, _)| name)
+    fn over(&self, layout: Layout<'_>, at: Point) -> Option<usize> {
+        let mut parts = layout.children().take(self.names.len());
+        parts.position(|part| part.bounds().contains(at))
     }
 }
 
@@ -226,9 +236,7 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
                 own.map(|(_, area)| *area)
             };
             match &held {
-                Some(held) if held.is_moving && held.name == *name => {
-                    find(&start).map(|area| area + (held.now - held.from))
-                }
+                Some(held) if held.is_moving && held.name == *name => find(&start),
                 _ => find(&areas),
             }
         };
@@ -277,11 +285,19 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
             .filter(|(name, _)| moving.is_none_or(|held| held.name != *name))
             .cloned()
             .collect();
-        if !self.is_fixed {
-            for edge in desk::edges(&resting) {
-                fill(renderer, edge + origin, self.palette.text);
+        let target = moving.and_then(|held| areas.iter().find(|(name, _)| *name == held.name));
+        renderer.with_layer(*viewport, |renderer| {
+            if !self.is_fixed {
+                for edge in desk::edges(&resting) {
+                    fill(renderer, edge + origin, self.palette.text);
+                }
             }
-        }
+            if let Some((_, target)) = target {
+                for dash in dashes(shown(*target) + origin) {
+                    fill(renderer, dash, self.palette.text);
+                }
+            }
+        });
         let parts: Vec<_> = self
             .parts
             .iter()
@@ -317,11 +333,6 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
                 let quad = renderer::Quad {
                     bounds,
                     border: look.1,
-                    shadow: Shadow {
-                        color: Color::BLACK.scale_alpha(if is_held(at) { 0.4 } else { 0.0 }),
-                        offset: Vector::new(0.0, 4.0),
-                        blur_radius: if is_held(at) { 14.0 } else { 0.0 },
-                    },
                     ..renderer::Quad::default()
                 };
                 let back = if picture.is_some() {
@@ -336,15 +347,10 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
                     part.draw(tree, renderer, theme, &own, inside, cursor, &bounds);
                 }
             };
-            if is_held(at) {
-                let target = areas.iter().find(|(name, _)| *name == self.names[at]);
-                if let Some((_, target)) = target {
-                    for dash in dashes(shown(*target) + origin) {
-                        fill(renderer, dash, self.palette.text);
-                    }
-                }
-                renderer.with_layer(*viewport, shade);
-                renderer.with_layer(*viewport, draw);
+            if let Some(held) = moving.filter(|_| is_held(at)) {
+                let way = held.way();
+                renderer.with_layer(*viewport, |own| own.with_translation(way, shade));
+                renderer.with_layer(*viewport, |own| own.with_translation(way, draw));
             } else if let Some(seen) = bounds.intersection(viewport) {
                 renderer.with_layer(seen, shade);
                 renderer.with_layer(seen, draw);
@@ -392,7 +398,9 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
         let inside = |at: Point| at - (bounds.position() - Point::ORIGIN);
         match event {
             Event::Window(window::Event::RedrawRequested(now)) => {
-                if bounds.intersects(viewport) {
+                state.over = cursor.position().and_then(|at| self.over(layout, at));
+                let is_moving = state.held.as_ref().is_some_and(|held| held.is_moving);
+                if bounds.intersects(viewport) && !is_moving {
                     let (places, room) = (self.places(layout), self.room(bounds.width));
                     let next = state.stage.refresh(&self.show, &places, room, *now);
                     if let Some(next) = next {
@@ -406,20 +414,23 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
                 shell.request_redraw();
             }
             Event::Mouse(mouse::Event::CursorLeft) => {
+                state.over = None;
                 state.stage.point(None, Instant::now());
                 shell.request_redraw();
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 let at = cursor.position().filter(|at| viewport.contains(*at));
-                let Some((name, at)) = at.and_then(|at| Some((self.over(layout, at)?, at))) else {
+                let Some((over, at)) = at.and_then(|at| Some((self.over(layout, at)?, at))) else {
                     return;
                 };
+                let name = &self.names[over];
                 state.stage.press(inside(at));
                 state.held = Some(Held {
                     name: name.clone(),
                     from: at,
                     now: at,
+                    target: self.rows.clone(),
                     is_moving: false,
                 });
                 shell.publish(Message::Mark(self.field.to_owned(), name.clone()));
@@ -428,17 +439,27 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
                 let at = cursor.land().position();
-                let over = at.filter(|at| self.over(layout, *at).is_some());
-                state.stage.point(over.map(inside), Instant::now());
+                let over = at.and_then(|at| self.over(layout, at));
+                let pointed = at.filter(|_| over.is_some()).map(inside);
+                state.stage.point(pointed, Instant::now());
+                if state.over != over || state.stage.has_effects() {
+                    state.over = over;
+                    shell.request_redraw();
+                }
                 if let (Some(held), Some(at)) = (&mut state.held, at) {
+                    let was_moving = held.is_moving;
                     held.now = at;
                     held.is_moving |= self.can_move() && at.distance(held.from) > FAR;
                     if held.is_moving {
-                        shell.invalidate_layout();
+                        let target = self.target(held, self.room(bounds.width));
+                        if !was_moving || target != held.target {
+                            held.target = target;
+                            shell.invalidate_layout();
+                        }
+                        shell.request_redraw();
                         shell.capture_event();
                     }
                 }
-                shell.request_redraw();
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. }) => {

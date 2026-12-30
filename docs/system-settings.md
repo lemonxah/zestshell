@@ -88,7 +88,7 @@ The file has only the settings that were changed in the settings app. For a moni
 
 ## Displays
 
-The monitors on the page show their wallpaper and its effects, from `~/.config/zestshell/wallpaper.toml`. "Show names on the screens" shows the name of each monitor on it for some seconds and needs `zestshell`.
+The monitors on the page show their wallpaper without its effects, from `~/.config/zestshell/wallpaper.toml`. "Show names on the screens" shows the name of each monitor on it for some seconds and needs `zestshell`.
 
 A change of the displays is undone after 20 seconds unless it is kept. zestshell asks for this on every monitor. If zestshell does not run, the page has the buttons Keep and Undo. The last monitor cannot be turned off. HDR and colour settings from the configuration of Hyprland are kept.
 
