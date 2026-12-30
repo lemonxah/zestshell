@@ -10,10 +10,12 @@ pub const ICON: u32 = 22;
 const SIDE: u32 = 640;
 const BROAD: u32 = 1600;
 const FACE: u32 = 112;
+const SLOT: [u32; 2] = [374, 220];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shape {
     Small,
+    Slot,
     Round,
     Broad,
 }
@@ -39,10 +41,14 @@ fn read(path: &Path, shape: Shape) -> Option<Handle> {
     let largest = Size::new(side as f32, side as f32);
     let (Background::Still(picture) | Background::Moving(_, picture)) =
         picture::open(path, largest).ok()?;
-    let small = if shape == Shape::Round {
-        circle(&picture)
-    } else {
-        picture.thumbnail(side, side).into_rgba8()
+    let small = match shape {
+        Shape::Round => circle(&picture),
+        Shape::Slot => {
+            let [width, height] = SLOT;
+            let slot = picture.resize_to_fill(width, height, FilterType::Triangle);
+            slot.into_rgba8()
+        }
+        Shape::Small | Shape::Broad => picture.thumbnail(side, side).into_rgba8(),
     };
     let (width, height) = small.dimensions();
     Some(Handle::from_rgba(width, height, small.into_raw()))
@@ -83,6 +89,10 @@ mod tests {
             panic!("no picture");
         };
         assert_eq!(width, FACE);
+        let Some(Handle::Rgba { width, height, .. }) = read(&file, Shape::Slot) else {
+            panic!("no picture");
+        };
+        assert_eq!([width, height], SLOT);
         assert_eq!(
             (pixels[3], pixels[(FACE * FACE * 2 + FACE * 2 + 3) as usize]),
             (0, 255)

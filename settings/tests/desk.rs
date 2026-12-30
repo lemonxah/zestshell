@@ -105,6 +105,13 @@ fn look(folder: &Path) -> Json {
                     },
                 },
             }]},
+            {"title": "Layout", "fields": [
+                {"id": "panels", "label": "Panels", "type": "choice", "spread": true,
+                 "value": "solid", "options": [
+                    {"value": "frosted", "label": "Frosted glass"},
+                    {"value": "solid", "label": "Solid"},
+                 ]},
+            ]},
             {"title": "Background", "fields": [
                 {"id": "way", "label": "Screens", "type": "choice", "spread": true, "value": "each",
                  "options": [
@@ -134,6 +141,10 @@ fn more() -> Json {
 }
 
 fn open(programs: &[(&str, &str, Vec<Json>)]) -> Window {
+    open_at(SIZE, programs)
+}
+
+fn open_at(size: Size, programs: &[(&str, &str, Vec<Json>)]) -> Window {
     let place = |(id, name, _): &(&str, &str, Vec<Json>)| Registration {
         id: (*id).into(),
         name: (*name).into(),
@@ -144,7 +155,7 @@ fn open(programs: &[(&str, &str, Vec<Json>)]) -> Window {
         places: programs.iter().map(place).collect(),
         mistakes: Vec::new(),
     };
-    let mut window = Window::of(App::new(Palette::default(), None), SIZE);
+    let mut window = Window::of(App::new(Palette::default(), None), size);
     drop(window.app.update(Message::Listed(Ok(listed))));
     for (at, (.., pages)) in programs.iter().enumerate() {
         let text = json!({"protocol": 1, "pages": pages}).to_string();
@@ -402,6 +413,73 @@ fn a_click_on_a_screen_shows_its_picture_to_change() {
     assert_shows(&mut window, "scene", [GREEN, BLUE]);
     let now = all_but(spots(&mut window), &["own."]);
     assert_eq!(now, before);
+}
+
+#[test]
+fn the_pictures_are_directly_below_the_screens() {
+    let folder = tempfile::tempdir().unwrap();
+    for (width, height) in [(1500.0, 860.0), (1040.0, 860.0), (700.0, 900.0)] {
+        let pages = vec![look(folder.path()), more()];
+        let size = Size::new(width, height);
+        let mut window = open_at(size, &[("login", "Login", pages)]);
+        window.picture("look-near");
+        let order = ids(&window.app);
+        let place = |id: &str| order.iter().position(|one| one == id).unwrap();
+        let screen = "field scene/monitor A-1";
+        let choose = "field own.B-1/choose";
+        assert!(place(screen) < place(choose));
+        assert!(place(screen) < place("field own.B-1/offer 0"));
+        assert!(place("field own.B-1/offer 0") < place(choose));
+        assert!(place(choose) < place("field panels/option solid"));
+        let [screen, choose, panels] =
+            [screen, choose, "field panels/option solid"].map(|id| spot(&mut window, id));
+        assert!(screen.y + screen.height < choose.y, "{width}");
+        assert!(choose.y + choose.height < panels.y, "{width}");
+        assert!(
+            choose.y + choose.height < height - 60.0,
+            "{width}: {choose:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tall_picture_stays_in_its_slot() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut page = look(folder.path());
+    let tall = folder.path().join("tall.png");
+    RgbImage::from_pixel(90, 640, Rgb(GREEN))
+        .save(&tall)
+        .unwrap();
+    for field in page["groups"][2]["fields"].as_array_mut().unwrap() {
+        if field["id"] == "own.A-1" {
+            field["value"] = json!(tall);
+            field["picture"] = json!(tall);
+        }
+    }
+    let mut window = open(&[("login", "Login", vec![page])]);
+    window.picture("look-tall");
+    let offers = opened(&window.app).description.field("own.B-1").unwrap();
+    let offers = opened(&window.app).offers(offers);
+    let tall = offers.iter().position(|path| *path == tall).unwrap();
+    let slot = spot(&mut window, &format!("field own.B-1/offer {tall}"));
+    let picture = window.picture("look-tall");
+    let colour = |x: f32, y: f32| {
+        let [red, green, blue, _] = picture.get_pixel(x as u32, y as u32).0;
+        [red, green, blue]
+    };
+    let part = find(&window.app.outline(), &|part| part.name == "tall.png").cloned();
+    assert_eq!(part.map(|part| part.is_on), Some(Some(false)));
+    let middle = slot.center();
+    assert!(is_like(colour(middle.x, middle.y), GREEN));
+    let (right, bottom) = (slot.x + slot.width, slot.y + slot.height);
+    for (x, y) in [
+        (middle.x, slot.y - 2.0),
+        (middle.x, bottom + 2.0),
+        (slot.x - 2.0, middle.y),
+        (right + 2.0, middle.y),
+    ] {
+        assert!(!is_like(colour(x, y), GREEN), "{x} {y} {slot:?}");
+    }
 }
 
 #[test]

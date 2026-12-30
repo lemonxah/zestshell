@@ -46,6 +46,7 @@ pub enum Length {
     Fit,
     Fill(f32),
     Px(f32),
+    UpTo(f32),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -483,8 +484,10 @@ impl<M> Node<M> {
         if let Some(most) = self.most {
             room.width = room.width.min(most);
         }
-        if let Length::Px(width) = self.width {
-            room.width = width;
+        match self.width {
+            Length::Px(width) => room.width = width,
+            Length::UpTo(width) => room.width = room.width.min(width),
+            Length::Fit | Length::Fill(_) => {}
         }
         if let Length::Px(height) = self.height {
             room.height = height;
@@ -499,10 +502,9 @@ impl<M> Node<M> {
         let content = self.content(inner, fonts, scale);
         let size = Size::new(content.width + self.across(), content.height + self.up());
         Size::new(
-            if let Length::Px(width) = self.width {
-                width
-            } else {
-                size.width.min(room.width)
+            match self.width {
+                Length::Px(_) | Length::UpTo(_) => room.width,
+                Length::Fit | Length::Fill(_) => size.width.min(room.width),
             },
             if let Length::Px(height) = self.height {
                 height

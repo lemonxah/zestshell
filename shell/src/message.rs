@@ -67,6 +67,7 @@ pub enum Message {
     StopRecording,
     Launch(Mode),
     Workspace(i64),
+    Window(String),
     NextWorkspace(String, i64),
     NextLayout(String, i64),
     NextMode(String),

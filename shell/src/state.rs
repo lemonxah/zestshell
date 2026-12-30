@@ -1165,6 +1165,7 @@ impl State {
             Message::StopRecording => work::start(&["record", "stop"]),
             Message::Launch(mode) => self.launch(mode, monitor.map(str::to_owned)),
             Message::Workspace(id) => report(desktop::go_to(id)),
+            Message::Window(address) => report(desktop::show_or_hide(&address)),
             Message::NextWorkspace(monitor, step) => {
                 let next = self.desktop.next(&monitor, &self.config.workspaces, step);
                 if let Some(id) = next {

@@ -4257,6 +4257,9 @@ msgstr "arriba a la derecha"
 msgid "vibrant"
 msgstr "vivo"
 
+msgid "zestwm does not answer, so its pages are missing, such as Displays, Shortcuts and Windows. Run zwmctl restart, or log in again."
+msgstr "zestwm no responde, por eso faltan sus páginas, como Pantallas, Atajos y Ventanas. Ejecute zwmctl restart o vuelva a iniciar sesión."
+
 msgid "{} (native)"
 msgstr "{} (nativa)"
 

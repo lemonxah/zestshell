@@ -93,7 +93,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | Key | Meaning |
 | --- | --- |
 | `protocol` | 1. A description with another number is refused |
-| `problem` | Optional. Shown above every page, for example a mistake in the configuration file |
+| `problem` | Optional. Shown above every page of the program, for example a mistake in the configuration file. That of the program with the section is above every page of the section |
 | `pages` | The pages of the program, see [Pages](#pages) |
 | `note` | Optional text of a page or group |
 | `admin` | The changes of this group need the password of an administrator. The program asks for it, the settings app only says so |
@@ -204,6 +204,8 @@ With `within`, the pages of several programs are in one section. Pages with the 
 | `picture` of a monitor | Path of its own background |
 
 The main monitor is chosen when the page opens.
+
+The group with the pictures of `fixed` monitors is shown directly below them, before the other groups. It is the first group with a field that a monitor `opens`, or with the field that has the `picture` of all monitors.
 
 `live` has `values`, an object with the values below, and `fields`, an object with the `id` of the field that has the value. A field is used before a value, so that a change is seen before it is applied.
 

@@ -11,6 +11,7 @@ use iced::advanced::widget::Id;
 use iced::widget::container;
 use serde_json::Value as Json;
 use std::path::Path;
+use std::ptr;
 use zestshell_common::tr;
 use zestshell_settings_protocol::{
     Bars, Button, Choice, Field, Group, Input, Item, Kind, Monitor, Page, Strip, Typed,
@@ -308,6 +309,26 @@ pub fn are_parts_spread(field: &Field) -> bool {
 
 pub fn is_scene(field: &Field) -> bool {
     matches!(field.kind, Kind::Monitors { .. } | Kind::Windows { .. })
+}
+
+pub fn is_picture_of(scene: &Field, field: &Field) -> bool {
+    let Kind::Monitors {
+        monitors,
+        live,
+        fixed: true,
+        ..
+    } = &scene.kind
+    else {
+        return false;
+    };
+    let common = live.as_ref().and_then(|live| live.fields.get("picture"));
+    let mut own = monitors.iter().filter_map(|monitor| monitor.opens.as_ref());
+    common == Some(&field.id) || own.any(|id| *id == field.id)
+}
+
+pub fn pictures<'a>(page: &'a Page, scene: &Field) -> Option<&'a Group> {
+    let has_picture = |group: &&Group| group.fields.iter().any(|field| is_picture_of(scene, field));
+    page.groups.iter().find(has_picture)
 }
 
 pub fn is_claimed(page: &Page, field: &Field) -> bool {
@@ -660,11 +681,15 @@ impl App {
             }
             None => {
                 parts.extend(page.strip.iter().flat_map(|strip| look.strip(strip)));
-                let fields = page.groups.iter().flat_map(|group| &group.fields);
-                for field in fields.filter(|field| is_scene(field)) {
+                let mut placed = Vec::new();
+                for field in page.fields().filter(|field| is_scene(field)) {
                     parts.extend(look.scene(field));
+                    placed.extend(pictures(page, field));
                 }
-                parts.extend(look.groups("", page.groups.iter()));
+                let is_placed = |group: &&Group| placed.iter().any(|one| ptr::eq(*one, *group));
+                let (first, others): (Vec<&Group>, Vec<&Group>) =
+                    page.groups.iter().partition(is_placed);
+                parts.extend(look.groups("", first.into_iter().chain(others)));
             }
         }
         parts
@@ -1411,6 +1436,25 @@ impl<'a> Look<'a> {
         self.whole(field, about, boxes.collect())
     }
 
+    fn offers(&self, field: &Field) -> Option<Part> {
+        let chosen = self.open.value(field).as_str();
+        let offers = self.open.offers(field).into_iter().enumerate();
+        let offers = offers.map(|(at, path)| {
+            let file = path.to_string_lossy();
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let press = self.set(field, Json::from(&*file));
+            let id = of_field(&field.id, &format!("offer {at}"));
+            Part {
+                is_on: Some(chosen == Some(&*file)),
+                ..Part::control(id, Role::RadioButton, name, press)
+            }
+        });
+        let offers: Vec<Part> = offers.collect();
+        let whole = of_field(&field.id, "whole");
+        let whole = Part::new(whole, Role::RadioGroup, field.label.as_str());
+        (!offers.is_empty()).then(|| whole.holding(offers))
+    }
+
     fn file(&self, field: &Field, about: String) -> Vec<Part> {
         let (id, label) = (&field.id, &field.label);
         let path = self.open.value(field).as_str();
@@ -1440,10 +1484,12 @@ impl<'a> Look<'a> {
             field.kind,
             Kind::File { round: true, .. } | Kind::File { offers: true, .. }
         );
-        if is_plain && (self.item.is_none() || self.page.picker.is_some()) {
+        let is_stacked = self.item.is_none() || self.page.picker.is_some();
+        if is_plain && is_stacked {
             parts.reverse();
         }
-        parts
+        let offers = is_stacked.then(|| self.offers(field)).flatten();
+        offers.into_iter().chain(parts).collect()
     }
 
     fn picker(&self, field: &Field, slot: Option<usize>, name: String, about: String) -> Vec<Part> {

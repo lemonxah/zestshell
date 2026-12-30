@@ -100,6 +100,7 @@ Numbers that change have the width of their longest usual value. A label that is
 | Order | Rows with a grip, that can be dragged, and buttons in the menu of the row |
 | A command | Input in the font with fixed width, and a button that tries it |
 | A picture | The picture itself, with a button to choose another |
+| The picture of a screen | Directly below the preview of the screens, so that both are seen at once. A click on a screen chooses whose picture is shown |
 
 Labels are above the control. For a switch and a colour they are beside it. Help is below the control and one or two lines long. It says something that the label does not: a limit, a unit, an example, or what an empty value means.
 

@@ -81,6 +81,8 @@ The pages and the values come from zestwm through `org.zest.Wm`. A change is giv
 
 Shortcuts, window rules, programs that start with the session, environment variables, keyboard layouts and the other lists are added, changed and removed without Apply. Undo takes back the last of these changes on the page, until the file changes again. Record beside a shortcut waits for the keys, which do nothing else during that time. Escape or 15 seconds without a key end it.
 
+If zestwm does not answer, its pages are missing and every page of the section says so. `zwmctl restart` or a new login brings them back.
+
 The pages Appearance and Effects have a preview that zestwm draws with the main background. It shows changes before they are applied.
 
 The page Appearance has the themes in the folders of zestwm, each as a card with its picture:

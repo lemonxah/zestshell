@@ -1,5 +1,5 @@
 use futures_util::StreamExt;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -19,12 +19,17 @@ struct Bus {
 
 struct Program {
     seen: Vec<String>,
+    problem: Option<&'static str>,
 }
 
 #[interface(name = "org.zest.Settings1")]
 impl Program {
     fn describe(&self) -> String {
-        include_str!("login.json").to_owned()
+        let mut description: Value = serde_json::from_str(include_str!("login.json")).unwrap();
+        if let Some(problem) = self.problem {
+            description["problem"] = json!(problem);
+        }
+        description.to_string()
     }
 
     async fn apply(
@@ -95,8 +100,13 @@ impl Bus {
     }
 
     async fn serve_as(&self, name: &str) -> Connection {
+        self.serve_with(name, None).await
+    }
+
+    async fn serve_with(&self, name: &str, problem: Option<&'static str>) -> Connection {
+        let seen = Vec::new();
         connection::Builder::address(self.address.as_str())
-            .serve_at(PATH, Program { seen: Vec::new() })
+            .serve_at(PATH, Program { seen, problem })
             .name(name.to_owned())
             .build()
             .await
@@ -214,6 +224,32 @@ async fn the_pages_of_a_guest_are_in_the_section_of_its_host() {
     let whole = bus::describe_place(&bus, place).await.unwrap();
     assert_eq!(whole.pages.len(), 3);
     assert!(whole.problem.unwrap().starts_with("Lock: "));
+}
+
+#[tokio::test]
+async fn a_problem_of_the_host_is_on_every_page_and_that_of_a_guest_on_its_own() {
+    let daemon = Bus::start();
+    let folder = daemon.register("login", NAME);
+    let guest = "org.example.Lock";
+    let text = format!("name = \"Lock\"\nbus = \"{guest}\"\nwithin = \"login\"\n");
+    std::fs::write(folder.join("lock.toml"), text).unwrap();
+    let host = daemon.serve_with(NAME, Some("pages are missing")).await;
+    let _lock = daemon.serve_with(guest, Some("a mistake")).await;
+    let bus = daemon.connect().await;
+    let listed = bus::list(&bus, std::slice::from_ref(&folder))
+        .await
+        .unwrap();
+    let place = &listed.places[0];
+    let whole = bus::describe_place(&bus, place).await.unwrap();
+    assert_eq!(whole.problem.as_deref(), Some("pages are missing"));
+    for page in &whole.pages {
+        assert_eq!(page.problem.as_deref(), Some("a mistake"));
+    }
+
+    drop(host);
+    let _host = daemon.serve().await;
+    let whole = bus::describe_place(&bus, place).await.unwrap();
+    assert_eq!(whole.problem, None);
 }
 
 #[tokio::test]

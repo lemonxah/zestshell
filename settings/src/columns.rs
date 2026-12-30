@@ -1,10 +1,12 @@
 use crate::app::{Message, field_id};
 use crate::layouts;
-use crate::outline::{has_reset, is_claimed, is_drawn, is_scene, is_spread};
+use crate::outline::{
+    has_reset, is_claimed, is_drawn, is_picture_of, is_scene, is_spread, pictures,
+};
 use crate::page::{AROUND, Frame, Look, line, scrolled, small};
 use crate::palette::Palette;
 use crate::screens::WIDE;
-use iced::widget::{Column, Row, column, container, text};
+use iced::widget::{Column, Row, column, container, row, text};
 use iced::{Center, Element, Fill};
 use zestshell_settings_protocol::{Field, Group, Kind};
 
@@ -100,6 +102,10 @@ pub fn beside<'a>(columns: Vec<Vec<Element<'a, Message>>>, between: f32) -> Elem
         parts.width(Fill).into()
     });
     Row::with_children(columns).spacing(GAP).into()
+}
+
+fn is_in(groups: &[&Group], group: &Group) -> bool {
+    groups.iter().any(|one| std::ptr::eq(*one, group))
 }
 
 impl<'a> Look<'a> {
@@ -265,6 +271,33 @@ impl<'a> Look<'a> {
         container(shown).id(field_id(&field.id)).into()
     }
 
+    fn pictures(&self, scene: &Field, group: &'a Group, room: f32) -> Element<'a, Message> {
+        let count = fitting(room, COLUMN);
+        let own = wide(room, count);
+        let rest = if count > 1 { room - own - GAP } else { room };
+        let (mut shown, mut others): (Vec<&Field>, Vec<&Field>) = self
+            .shown(group)
+            .partition(|field| is_picture_of(scene, field));
+        others.extend(shown.split_off(shown.len().min(1)));
+        let stacked = |fields: Vec<&'a Field>, room: f32| {
+            let look = self.with(Frame::Column, room);
+            let fields = fields.into_iter().map(move |field| look.stacked(field));
+            Column::with_children(fields).spacing(BETWEEN).width(room)
+        };
+        let shown = stacked(shown, rest);
+        let fields: Element<'a, Message> = if others.is_empty() {
+            shown.into()
+        } else if count > 1 {
+            row![stacked(others, own), shown].spacing(GAP).into()
+        } else {
+            column![stacked(others, own), shown].spacing(BETWEEN).into()
+        };
+        column![self.top_of(group, group.title.is_some()), fields]
+            .spacing(14)
+            .width(Fill)
+            .into()
+    }
+
     pub fn framed(parts: Column<'a, Message>, most: f32, palette: Palette) -> Element<'a, Message> {
         let parts = container(parts.width(Fill).max_width(most))
             .width(Fill)
@@ -277,20 +310,27 @@ impl<'a> Look<'a> {
         let room = (width - 2.0 * AROUND).min(WIDE);
         let mut parts = column![self.head()].extend(self.notes());
         let mut aside = self.aside();
+        let mut placed: Vec<&Group> = Vec::new();
         for group in &self.page.groups {
             let is_whole = group.fields.iter().all(|field| self.is_scene(field));
             let has_title = is_whole && group.title.is_some();
-            let mut scenes = group.fields.iter().filter(|field| self.is_scene(field));
-            let first = scenes.next().map(|field| {
-                let head = has_title.then(|| self.top_of(group, true));
-                column![head, self.scene(field, room)].spacing(14).into()
-            });
-            let others = scenes.map(|field| self.scene(field, room));
-            let shown: Vec<_> = first.into_iter().chain(others).collect();
+            let scenes = group.fields.iter().filter(|field| self.is_scene(field));
+            let mut shown = Vec::new();
+            for field in scenes {
+                let head = (has_title && shown.is_empty()).then(|| self.top_of(group, true));
+                shown.push(column![head, self.scene(field, room)].spacing(14).into());
+                let own = pictures(self.page, field);
+                if let Some(own) = own.filter(|own| !is_in(&placed, own)) {
+                    placed.push(own);
+                    shown.push(self.pictures(field, own, room));
+                }
+            }
             let below = (!shown.is_empty()).then(|| aside.take()).flatten();
             parts = parts.extend(shown).push(below);
         }
-        parts = parts.push(self.sections(self.page.groups.iter(), room));
+        let others = self.page.groups.iter();
+        let others = others.filter(|group| !is_in(&placed, group));
+        parts = parts.push(self.sections(others, room));
         parts = parts.push(aside);
         Self::framed(parts.spacing(20), WIDE, self.palette)
     }

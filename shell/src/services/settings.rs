@@ -680,9 +680,9 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         ),
                         ],
                     ),
+                    pages::motion(config, &usual),
                 ],
             ),
-            Page::new("Effects", vec![pages::motion(config, &usual)]),
             Page::new("Wallpaper", vec![lists::folders(config)])
             .last(),
             pages::light(config, &usual),

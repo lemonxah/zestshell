@@ -175,6 +175,7 @@ pub fn goes_away(message: &Message) -> bool {
             | Message::Press(_, Press::Click | Press::Right | Press::Middle)
             | Message::Capture(_)
             | Message::Workspace(_)
+            | Message::Window(_)
             | Message::Session(_)
             | Message::Order(Order::Tray(
                 tray::Order::Click(..) | tray::Order::MiddleClick(..)

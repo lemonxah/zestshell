@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 const LINE: f32 = 1.3;
+const NARROW: f32 = 1.5;
+const ENDLESS: f32 = 1e6;
 const MOST_IMAGES: usize = 1200;
 const CUTS: usize = 6;
 const WEIGHTS: [u16; 3] = [400, 600, 700];
@@ -306,6 +308,10 @@ impl Fonts {
         width: f32,
     ) {
         let scale = canvas.scale();
+        let is_narrow = width < text.size * NARROW;
+        if is_narrow && self.measure(text, ENDLESS, scale).width > width.ceil() {
+            return;
+        }
         let shaped = self.find(text, width, scale);
         let (left, top) = ((x * scale).round(), (y * scale).round());
         let glyphs: Vec<_> = shaped

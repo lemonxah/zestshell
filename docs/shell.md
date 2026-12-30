@@ -14,7 +14,7 @@ fixed-font = "JetBrainsMono Nerd Font"
 fonts-everywhere = true
 ```
 
-These keys are at the top of the file, before the first table. In the settings app they are on the pages Appearance, Effects and Time and language.
+These keys are at the top of the file, before the first table. In the settings app they are on the pages Appearance and Time and language.
 
 - `font` is used by the bar, the launcher, all popups and the settings app. It can be a list such as `"Adwaita Sans,Inter,sans-serif"`, where the first installed font is used
 - `fixed-font` is for terminals and code. Without it, each program keeps its own
@@ -95,7 +95,7 @@ The settings app has both on the page Bar on each screen, in a table with one co
 | `apps` | The apps of `pinned` | Start the app | | | |
 | `workspaces` | The workspaces of this monitor | Go there | | | Next or previous |
 | `tiling` | How the workspace of this monitor places its windows. The tip names it | All styles to choose from | Next mode: tiled, tabbed or stacked | | Previous or next layout for tiles |
-| `title` | The window of this monitor | | | | |
+| `title` | The window of this monitor. On a stacked workspace of zestwm, a button for each window | Show the window. In front, put it aside | | | |
 | `media` | The song | Player | | Play or pause | Previous or next |
 | `clock` | The time | Calendar and timers | Other format | | |
 | `activity`, recording | The time since a recording started | Stop it | | | |
@@ -122,6 +122,8 @@ These parts can be added. Most of what they do is also in the quick settings.
 | `power` | A button | Power menu | | | |
 
 `battery`, `profile`, `connections`, `media`, `activity` and `privacy` are not shown when there is nothing to show. While the tray is closed, a dot on its arrow means that an icon needs attention.
+
+In zestwm, `title` also has a button for each window that was put aside on the workspace of this monitor, in all modes. A window that is put aside has a dimmed title and no line below it. The buttons are in the order in which the windows were opened, and get narrower when there is no more room.
 
 `tiling` is shown in zestwm only. A layout for tiles makes a tabbed or stacked workspace tiled again.
 
@@ -277,7 +279,7 @@ zestshell wallpapers           Wallpaper picker
 The same command closes it again. Tab changes between the lists.
 
 - Apps: apps that are used often come first. The actions of an app, such as a private window, are found by their name. A sum such as `12*1.21` shows its result, and Enter copies it
-- Windows: a window that was put aside in zestwm is listed too. Enter brings it back to the current workspace
+- Windows: a window that was put aside in zestwm is listed too. Enter brings it back. From a stacked workspace it goes back to its place there, otherwise to the current workspace
 - Files: without a word, the files that were used last. Enter opens a file, Ctrl+Enter its folder
 - Clipboard: pictures have a preview. Delete removes an entry
 - Emoji: found by their English names. Enter copies the emoji

@@ -787,6 +787,10 @@ impl Open {
         self.drawn(path.to_owned(), Shape::Small)
     }
 
+    pub fn slot(&self, path: &Path) -> Option<&Handle> {
+        self.drawn(path.to_owned(), Shape::Slot)
+    }
+
     pub fn broad(&self, path: &Path) -> Option<&Handle> {
         self.drawn(path.to_owned(), Shape::Broad)
     }
@@ -916,7 +920,7 @@ impl Open {
         for (_, field) in self.description.fields() {
             all.extend(self.picture(field).map(|path| (path, shape_of(field))));
             let offers = self.offers(field).into_iter();
-            all.extend(offers.map(|path| (path.to_owned(), Shape::Small)));
+            all.extend(offers.map(|path| (path.to_owned(), Shape::Slot)));
             if let Kind::Monitors {
                 monitors,
                 live: Some(live),

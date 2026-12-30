@@ -109,13 +109,16 @@ pub async fn describe_place(bus: &Connection, place: &Registration) -> Result<De
             }
         };
         translate::description(&mut description);
-        let problem = description.problem.take();
-        if description.pages.is_empty() {
-            problems.extend(problem.clone());
+        let mut problem = description.problem.take();
+        let is_guest = one.bus != place.bus;
+        if description.pages.is_empty() || !is_guest {
+            problems.extend(problem.take());
         }
         for page in &mut description.pages {
-            page.problem.clone_from(&problem);
-            if one.bus != place.bus {
+            if problem.is_some() {
+                page.problem.clone_from(&problem);
+            }
+            if is_guest {
                 page.rename(&|id| *id = format!("{}/{id}", one.bus));
             }
         }

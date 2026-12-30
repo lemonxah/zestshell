@@ -9,6 +9,7 @@ use zestshell_settings_protocol::{Changes, Description, Draw, Drawn, Page, Recor
 const NAME: &str = "org.zest.Wm";
 pub const ID: &str = "zestwm.";
 pub const DISPLAYS: &str = "zestwm.displays.";
+const MISSING: &str = "zestwm does not answer, so its pages are missing, such as Displays, Shortcuts and Windows. Run zwmctl restart, or log in again.";
 
 fn wait<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
     tokio::runtime::Builder::new_current_thread()
@@ -24,8 +25,10 @@ async fn session() -> Result<Connection, String> {
 
 fn marked(mut description: Description) -> Description {
     let mark = |id: &mut String| id.insert_str(0, ID);
+    let problem = description.problem.take();
     for page in &mut description.pages {
         page.rename(&mark);
+        page.problem.clone_from(&problem);
     }
     description
 }
@@ -62,9 +65,10 @@ fn own(changes: &Changes) -> Changes {
 
 pub fn describe() -> Result<Description, String> {
     let described = wait(async { client::describe(&session().await?, NAME).await });
-    described
-        .map(marked)
-        .map_err(|error| format!("zestwm: {error}"))
+    described.map(marked).map_err(|error| {
+        eprintln!("zestshell-system: zestwm: {error}");
+        MISSING.into()
+    })
 }
 
 pub fn apply(changes: &Changes) -> Result<(), String> {
@@ -188,6 +192,17 @@ mod tests {
         rules.rename(&|id| id.insert_str(0, ID));
         assert_eq!(rules.items[0].id, "zestwm.rule.mpv");
         assert!(!is_displays(&rules));
+    }
+
+    #[test]
+    fn a_mistake_in_the_file_of_zestwm_is_on_its_pages_only() {
+        let description = marked(Description {
+            protocol: PROTOCOL,
+            problem: Some("a mistake".into()),
+            pages: vec![Page::new("Windows", Vec::new())],
+        });
+        assert_eq!(description.problem, None);
+        assert_eq!(description.pages[0].problem.as_deref(), Some("a mistake"));
     }
 
     #[test]

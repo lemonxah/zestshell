@@ -4257,6 +4257,9 @@ msgstr "oben rechts"
 msgid "vibrant"
 msgstr "kräftig"
 
+msgid "zestwm does not answer, so its pages are missing, such as Displays, Shortcuts and Windows. Run zwmctl restart, or log in again."
+msgstr "zestwm antwortet nicht, daher fehlen seine Seiten, zum Beispiel Anzeigen, Tastenkürzel und Fenster. Führen Sie zwmctl restart aus oder melden Sie sich neu an."
+
 msgid "{} (native)"
 msgstr "{} (nativ)"
 

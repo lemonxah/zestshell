@@ -556,6 +556,25 @@ mod tests {
     }
 
     #[test]
+    fn parts_share_a_row_that_has_a_largest_width() {
+        for (count, width) in [(1, 60.0), (2, 60.0), (5, 38.0)] {
+            let parts = (0..count).map(|part| {
+                let inside = space().width(Length::Px(f32::from(part)));
+                row([inside]).height(Length::Px(9.0)).wide().on(part)
+            });
+            let list = row(parts).width(Length::UpTo(f32::from(count) * 60.0));
+            let mut board = Board::default();
+            board.show(row([row([space().width(Length::Px(10.0)), list])]));
+            drawn(&mut board);
+            for part in 0..count {
+                let place = board.place_of(&part).unwrap();
+                let at = 10.0 + f32::from(part) * width;
+                assert_eq!((place.x, place.width), (at, width), "{part} of {count}");
+            }
+        }
+    }
+
+    #[test]
     fn a_colour_changes_over_a_few_frames() {
         let tree = |colour: Colour| {
             stack([space::<u8>()

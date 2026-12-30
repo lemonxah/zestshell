@@ -37,6 +37,7 @@ pub struct Workspace {
     pub name: String,
     pub monitor: String,
     pub windows: u32,
+    pub aside: u32,
     #[serde(rename = "lastwindow")]
     pub last: String,
     #[serde(rename = "lastwindowtitle")]
@@ -55,13 +56,33 @@ pub struct Window {
     pub workspace: Named,
     #[serde(rename = "aside")]
     pub is_aside: bool,
+    #[serde(rename = "from")]
+    pub came_from: i64,
+    #[serde(rename = "visible")]
+    pub is_visible: bool,
     #[serde(rename = "focusHistoryID")]
     pub age: i64,
     #[serde(deserialize_with = "fills")]
     pub fullscreen: bool,
 }
 
+impl Window {
+    fn number(&self) -> u64 {
+        let digits = self.address.trim_start_matches("0x");
+        u64::from_str_radix(digits, 16).unwrap_or_default()
+    }
+
+    pub fn name(&self) -> &str {
+        if self.title.is_empty() {
+            &self.class
+        } else {
+            &self.title
+        }
+    }
+}
+
 const FULLSCREEN: u64 = 2;
+const STACKED: &str = "stacked";
 
 pub fn fills<'a, D: serde::Deserializer<'a>>(value: D) -> Result<bool, D::Error> {
     let value = serde_json::Value::deserialize(value)?;
@@ -93,6 +114,7 @@ pub struct Desktop {
     pub monitors: Vec<Monitor>,
     pub workspaces: Vec<Workspace>,
     pub window: Window,
+    pub windows: Vec<Window>,
     pub casts: u32,
     pub click_to_focus: bool,
     classes: BTreeMap<String, String>,
@@ -171,6 +193,8 @@ impl Desktop {
         self.monitors = monitors()?;
         self.workspaces = workspaces()?;
         self.window = hyprland::read("activewindow").unwrap_or_default();
+        self.windows = hyprland::read("clients").unwrap_or_default();
+        self.windows.sort_by_key(Window::number);
         for monitor in &self.monitors {
             self.urgent.remove(&monitor.active_workspace.id);
         }
@@ -193,8 +217,8 @@ impl Desktop {
     }
 
     fn load_full(&mut self) {
-        let windows: Vec<Window> = hyprland::read("clients").unwrap_or_default();
-        self.full = windows
+        self.full = self
+            .windows
             .iter()
             .filter(|window| window.fullscreen)
             .map(|window| window.workspace.id)
@@ -223,12 +247,11 @@ impl Desktop {
             .iter()
             .any(|workspace| workspace.windows > 0 && !classes.contains_key(&workspace.last));
         if is_missing {
-            let windows: Vec<Window> = hyprland::read("clients").unwrap_or_default();
-            let windows = windows.into_iter();
+            let windows = self.windows.iter();
             classes.extend(
                 windows
                     .filter(|window| is_shown(&window.address))
-                    .map(|window| (window.address, window.class)),
+                    .map(|window| (window.address.clone(), window.class.clone())),
             );
         }
         self.classes = classes;
@@ -254,6 +277,26 @@ impl Desktop {
         (!title.is_empty()).then_some((title, class))
     }
 
+    pub fn is_stacked(&self, monitor: &str) -> bool {
+        self.workspace_on(monitor)
+            .is_some_and(|workspace| workspace.mode == STACKED)
+    }
+
+    pub fn listed(&self, monitor: &str) -> Vec<&Window> {
+        let Some(workspace) = self.workspace_on(monitor) else {
+            return Vec::new();
+        };
+        let is_stacked = workspace.mode == STACKED;
+        let is_listed = |window: &&Window| {
+            if window.is_aside {
+                window.came_from == workspace.id
+            } else {
+                is_stacked && window.workspace.id == workspace.id
+            }
+        };
+        self.windows.iter().filter(is_listed).collect()
+    }
+
     pub fn hear(&mut self, name: &str, data: &str) -> Changed {
         let mut changed = Changed {
             monitors: name == "monitoraddedv2",
@@ -269,13 +312,16 @@ impl Desktop {
                 changed.config = true;
             }
             "windowtitlev2" => {
-                if let Some((address, title)) = data.split_once(',')
-                    && let Some(workspace) = self
-                        .workspaces
-                        .iter_mut()
-                        .find(|workspace| workspace.last.trim_start_matches("0x") == address)
-                {
-                    title.clone_into(&mut workspace.title);
+                if let Some((address, title)) = data.split_once(',') {
+                    let is_it = |known: &str| known.trim_start_matches("0x") == address;
+                    let mut workspaces = self.workspaces.iter_mut();
+                    if let Some(workspace) = workspaces.find(|workspace| is_it(&workspace.last)) {
+                        title.clone_into(&mut workspace.title);
+                    }
+                    let mut windows = self.windows.iter_mut();
+                    if let Some(window) = windows.find(|window| is_it(&window.address)) {
+                        title.clone_into(&mut window.title);
+                    }
                 }
             }
             "screencast" => {
@@ -380,7 +426,7 @@ impl Desktop {
                     name: known.map_or_else(|| id.to_string(), |known| known.name.clone()),
                     place: at + 1,
                     is_active: id == own || (config.all_screens && active.contains(&id)),
-                    is_used: known.is_some_and(|known| known.windows > 0),
+                    is_used: known.is_some_and(|known| known.windows + known.aside > 0),
                     is_urgent: self.urgent.contains(&id),
                     class: known
                         .filter(|known| known.windows > 0)
@@ -439,6 +485,26 @@ pub fn focus_window(address: &str) -> Result<(), String> {
         &format!("hl.dsp.focus({{ window = {} }})", text(&window)),
         &format!("focuswindow {window}"),
     )
+}
+
+fn is_in_front(windows: &[Window], address: &str) -> bool {
+    let Some(own) = windows.iter().find(|window| window.address == address) else {
+        return false;
+    };
+    let mut beside = windows
+        .iter()
+        .filter(|window| window.is_visible && window.workspace.id == own.workspace.id);
+    own.age == 0 && beside.next_back() == Some(own)
+}
+
+pub fn show_or_hide(address: &str) -> Result<(), String> {
+    let windows: Vec<Window> = hyprland::read("clients").unwrap_or_default();
+    if is_in_front(&windows, address) {
+        let window = format!("putaside address:{address}");
+        hyprland::dispatch(&window).map_err(|error| error.to_string())
+    } else {
+        focus_window(address)
+    }
 }
 
 pub fn close_window(address: &str) -> Result<(), String> {
@@ -597,6 +663,65 @@ mod tests {
             ]),
             ..Desktop::default()
         }
+    }
+
+    fn window(address: &str, space: i64, came_from: i64, age: i64) -> Window {
+        Window {
+            address: address.into(),
+            title: address.into(),
+            workspace: Named {
+                id: space,
+                name: space.to_string(),
+            },
+            is_aside: came_from > 0,
+            came_from,
+            is_visible: space > 0,
+            age,
+            ..Window::default()
+        }
+    }
+
+    #[test]
+    fn windows_of_a_stacked_workspace_and_hidden_ones_are_listed() {
+        let mut desktop = desktop();
+        desktop.windows = vec![
+            window("0x1", 2, 0, 1),
+            window("0x2", 0, 2, 2),
+            window("0x3", 4, 0, 0),
+            window("0x4", 0, 1, 3),
+            window("0x5", 0, 4, 4),
+        ];
+        let listed = |desktop: &Desktop, monitor: &str| -> Vec<String> {
+            let windows = desktop.listed(monitor).into_iter();
+            windows.map(|window| window.address.clone()).collect()
+        };
+        assert_eq!(listed(&desktop, "DP-3"), ["0x2"]);
+        assert_eq!(listed(&desktop, "DP-2"), ["0x5"]);
+        desktop.workspaces[2].mode = "stacked".into();
+        assert!(desktop.is_stacked("DP-3") && !desktop.is_stacked("DP-2"));
+        assert_eq!(listed(&desktop, "DP-3"), ["0x1", "0x2"]);
+        assert_eq!(listed(&desktop, "DP-9"), [""; 0]);
+        desktop.hear("windowtitlev2", "2,new title");
+        assert_eq!(desktop.listed("DP-3")[1].name(), "new title");
+        assert!(!desktop.slots("DP-3", &Workspaces::default())[1].is_used);
+        desktop.workspaces[2].aside = 1;
+        assert!(desktop.slots("DP-3", &Workspaces::default())[1].is_used);
+    }
+
+    #[test]
+    fn only_the_window_in_front_is_hidden_by_a_click() {
+        let mut windows = vec![
+            window("0x3", 1, 0, 1),
+            window("0x1", 1, 0, 0),
+            window("0x2", 0, 1, 2),
+            window("0x4", 2, 0, 3),
+        ];
+        assert!(is_in_front(&windows, "0x1"));
+        for address in ["0x2", "0x3", "0x4", "0x5"] {
+            assert!(!is_in_front(&windows, address), "{address}");
+        }
+        windows.swap(0, 1);
+        assert!(!is_in_front(&windows, "0x1"), "another window is above");
     }
 
     fn ids(slots: &[Slot]) -> Vec<i64> {

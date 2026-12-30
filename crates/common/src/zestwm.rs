@@ -88,6 +88,8 @@ fn window(window: &Value, monitors: &Value) -> Value {
         "xwayland": window["x11"],
         "focusHistoryID": number("recent"),
         "aside": window["aside"] == true,
+        "from": number("from"),
+        "visible": window["visible"] == true,
         "identifier": window["identifier"],
     })
 }
@@ -121,6 +123,7 @@ fn workspace(workspace: &Value, windows: &Value) -> Value {
         "name": workspace["id"].to_string(),
         "monitor": workspace["monitor"],
         "windows": workspace["windows"],
+        "aside": workspace["aside"].as_u64().unwrap_or_default(),
         "lastwindow": address(last),
         "lastwindowtitle": title,
         "mode": workspace["mode"],
@@ -230,6 +233,7 @@ fn words(what: &str) -> Option<Vec<String>> {
         }
         "focuswindow" => vec!["focus".into(), id(rest)?],
         "closewindow" => vec!["close".into(), id(rest)?],
+        "putaside" => vec!["put-aside".into(), id(rest)?],
         "focusmonitor" => vec!["focus-monitor".into(), rest.into()],
         "dpms" => vec!["screens".into(), rest.into()],
         "exec" => vec!["exec".into(), rest.into()],
@@ -335,7 +339,7 @@ mod tests {
         let windows = json!([{
             "id": 26, "class": "zestterm", "title": "one", "monitor": "DP-3", "workspace": 1,
             "x": 1920, "y": 0, "width": 800, "height": 600, "fullscreen": true, "pid": null,
-            "identifier": "a1",
+            "identifier": "a1", "visible": true, "from": null,
         }]);
         let told = window(&windows[0], &monitors);
         assert_eq!(told["address"], "0x1a");
@@ -344,19 +348,28 @@ mod tests {
         assert_eq!(told["fullscreen"], 2);
         assert_eq!(told["pid"], -1);
         assert_eq!(told["identifier"], "a1");
+        assert_eq!((&told["visible"], &told["from"]), (&json!(true), &json!(0)));
+        let hidden = json!({"id": 27, "workspace": 0, "monitor": "DP-2", "aside": true, "from": 4});
+        let hidden = window(&hidden, &monitors);
+        assert_eq!(
+            (&hidden["aside"], &hidden["from"]),
+            (&json!(true), &json!(4))
+        );
         let known = json!({
             "id": 1, "monitor": "DP-3", "windows": 1, "last": 26, "mode": "tiled",
-            "layout": "main",
+            "layout": "main", "aside": 2,
         });
         let known = workspace(&known, &windows);
         assert_eq!(known["lastwindow"], "0x1a");
         assert_eq!(known["lastwindowtitle"], "one");
+        assert_eq!(known["aside"], 2);
         assert_eq!(
             (&known["mode"], &known["layout"]),
             (&json!("tiled"), &json!("main"))
         );
         let empty = json!({"id": 4, "monitor": "DP-2", "windows": 0, "last": null});
         assert_eq!(workspace(&empty, &windows)["lastwindow"], "");
+        assert_eq!(workspace(&empty, &windows)["aside"], 0);
         let known: Vec<Value> = all(&monitors).enumerate().map(monitor).collect();
         assert_eq!(known[0]["transform"], 1);
         assert_eq!(known[0]["colorManagementPreset"], "srgb");
@@ -395,6 +408,10 @@ mod tests {
         assert_eq!(
             said("focuswindow address:0x1a").as_deref(),
             Some("focus 26")
+        );
+        assert_eq!(
+            said("putaside address:0x1a").as_deref(),
+            Some("put-aside 26")
         );
         assert_eq!(said("dpms off").as_deref(), Some("screens off"));
         assert_eq!(said("exec a b").as_deref(), Some("exec a b"));

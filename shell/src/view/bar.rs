@@ -1,6 +1,7 @@
 use super::words::{choice, device_words, tray_name, workspace_name, workspace_state};
 use super::{SMALL_ICON, View, gibibytes, image, named, of_window, side, volume_icon};
 use crate::config::{Edge, Labels, Style};
+use crate::desktop::Window;
 use crate::launcher::Mode;
 use crate::message::{Message, Panel, Press, Section};
 use crate::services::commands::Output;
@@ -29,6 +30,8 @@ const GAUGE: f32 = 22.0;
 const SIGN: f32 = 16.0;
 const SHIELD: f32 = 10.0;
 const COVER: f32 = 22.0;
+const WINDOW: f32 = 170.0;
+const BETWEEN: f32 = 2.0;
 const RECORDING: Colour = Colour::new(0xff, 0x45, 0x4d, 0xff);
 pub const ALONE: [&str; 5] = ["title", "media", "clock", "activity", "privacy"];
 pub const FIRST: [&str; 1] = ["quick"];
@@ -198,7 +201,94 @@ impl<'a> Strip<'a> {
             .opened(state.is_open(Panel::System))
     }
 
+    fn window(&self, window: &Window) -> View {
+        let (state, look) = (self.state, &self.state.look);
+        let has_focus = state.desktop.window.address == window.address;
+        let (ink, line) = if window.is_aside {
+            (look.muted.fade(0.6), None)
+        } else if has_focus {
+            (look.text, Some(look.accent))
+        } else {
+            (look.muted, Some(look.muted.fade(0.6)))
+        };
+        let words: String = window.name().chars().take(160).collect();
+        let sign = image(
+            of_window(state, &window.class, SMALL_ICON),
+            SMALL_ICON,
+            look,
+        );
+        let inside = if self.is_upright {
+            sign.place(Align::Middle, Align::Middle)
+        } else {
+            let label = text(words.clone(), state.config.bar.text_size, ink).weight(500);
+            row([sign, label])
+                .gap(8.0)
+                .edges(0.0, 6.0, 0.0, 6.0)
+                .place(Align::Start, Align::Middle)
+        };
+        let mut layers = vec![inside];
+        layers.extend(line.map(|ink| {
+            let line = space().radius(1.0).fill(ink);
+            let (long, thin) = (Length::Px(14.0), Length::Px(2.0));
+            if self.is_upright {
+                line.width(thin)
+                    .height(long)
+                    .place(Align::Start, Align::Middle)
+            } else {
+                line.width(long)
+                    .height(thin)
+                    .place(Align::Middle, Align::End)
+            }
+        }));
+        let part = stack(layers);
+        let part = if self.is_upright {
+            self.sized(part, SLOT)
+        } else {
+            self.across(part.wide())
+        };
+        let part = if has_focus {
+            part.fill(look.muted.fade(0.28))
+        } else {
+            part.hover(look.raised)
+        };
+        let part = part
+            .radius(10.0)
+            .on(Message::Window(window.address.clone()))
+            .name(words.clone())
+            .key(format!("window {}", window.address));
+        if window.is_aside {
+            let place = tr!("Put aside");
+            part.tip(format!("{words}\n{place}")).about(place)
+        } else {
+            part.tip(words)
+        }
+    }
+
+    fn windows(&self) -> Option<View> {
+        let windows = self.state.desktop.listed(self.monitor);
+        let count = windows.len() as f32;
+        let parts = windows.into_iter().map(|window| self.window(window));
+        let list = self.line(parts.collect(), BETWEEN);
+        let list = if self.is_upright {
+            list
+        } else {
+            list.width(Length::UpTo(count * (WINDOW + BETWEEN) - BETWEEN))
+        };
+        (count > 0.0).then(|| list.name(tr!("Windows")).role(Role::Group))
+    }
+
     fn title(&self) -> Option<View> {
+        let windows = self.windows();
+        if self.state.desktop.is_stacked(self.monitor) {
+            return windows;
+        }
+        match (windows, self.shown_title()) {
+            (Some(windows), Some(title)) => Some(self.line(vec![windows, title], 8.0)),
+            (windows, title) => windows.or(title),
+        }
+    }
+
+    fn shown_title(&self) -> Option<View> {
         let state = self.state;
         let (words, class) = state.desktop.title(self.monitor)?;
         let sign = image(of_window(state, class, SMALL_ICON), SMALL_ICON, &state.look);
@@ -1384,6 +1474,65 @@ mod tests {
         };
         assert_eq!(["groups", "parts"].map(&mut grounds), [3, 6]);
         assert!(grounds("islands") > 3);
+    }
+
+    #[test]
+    fn windows_keep_their_places_in_the_bar() {
+        let fonts = &mut Fonts::new("sans-serif");
+        for (place, count) in [("top", 3), ("top", 40), ("left", 3)] {
+            let text = format!(
+                "[bar]\nplace = \"{place}\"\nleft = [\"launcher\", \"title\"]\ncentre = [\"workspaces\"]\n"
+            );
+            let mut state = state(&text);
+            state.desktop.workspaces[0].mode = "stacked".into();
+            state.desktop.windows = (1..=count)
+                .map(|id| Window {
+                    address: format!("0x{id:x}"),
+                    title: "Name".repeat(id),
+                    workspace: Named {
+                        id: 1,
+                        name: "1".into(),
+                    },
+                    ..Window::default()
+                })
+                .collect();
+            let is_upright = state.config.bar.place.is_upright();
+            let mut placed = |state: &State| -> Vec<Rect> {
+                let (width, height) = if is_upright { (52, 1440) } else { (2560, 42) };
+                let mut data = vec![0; width as usize * height as usize * 4];
+                let mut canvas = Canvas::new(&mut data, width, height, 1.0).unwrap();
+                let mut board = Board::default();
+                board.show(bar(state, "A"));
+                let size = Size::new(width as f32, height as f32);
+                board.draw(&mut canvas, size, fonts, state.look.text);
+                let windows = (1..=count).map(|id| Message::Window(format!("0x{id:x}")));
+                let mut places: Vec<Rect> = windows
+                    .filter_map(|message| board.place_of(&message))
+                    .collect();
+                places.extend(board.place_of(&Message::Workspace(1)));
+                places
+            };
+            let before = placed(&state);
+            assert_eq!(before.len(), count + 1);
+            let gap = |two: &[Rect]| {
+                if is_upright {
+                    two[1].y - two[0].y - two[0].height
+                } else {
+                    two[1].x - two[0].x - two[0].width
+                }
+            };
+            assert!(before.windows(2).all(|two| gap(two) >= 1.9), "{before:?}");
+            state.desktop.windows[0].title = "A much longer title than before".into();
+            state.desktop.windows[1].title.clear();
+            assert_eq!(placed(&state), before, "other titles");
+            state.desktop.window.address = "0x2".into();
+            assert_eq!(placed(&state), before, "focus");
+            (
+                state.desktop.windows[2].is_aside,
+                state.desktop.windows[2].came_from,
+            ) = (true, 1);
+            assert_eq!(placed(&state), before, "a hidden window");
+        }
     }
 
     #[test]

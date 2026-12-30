@@ -174,13 +174,13 @@ impl<'a> Look<'a> {
         let slots = offers.into_iter().enumerate().map(|(at, path)| {
             let name = path.to_string_lossy();
             let is_chosen = chosen == Some(&*name);
-            let picture = self.open.small(path).map(|picture| {
+            let picture = self.open.slot(path).map(|picture| {
                 image(picture.clone())
                     .width(Fill)
                     .height(Fill)
-                    .content_fit(ContentFit::Cover)
+                    .content_fit(ContentFit::Fill)
             });
-            let picture = container(picture).width(Fill).height(Fill).clip(true);
+            let picture = container(picture).width(Fill).height(Fill);
             let press = Message::Set(field.id.clone(), Json::from(&*name));
             let slot = button(picture)
                 .width(Fill)
