@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use zbus::{OwnedVariant, Variant};
-use zestshell_settings_protocol::{Button, Choice, Field, Group, Kind as Type};
+use zestshell_settings_protocol::{Button, Choice, Field, Group, Kind as Type, Tab};
 
 pub type Settings = HashMap<String, Values>;
 
@@ -12,6 +12,7 @@ pub const CABLE: &str = "802-3-ethernet";
 pub const WIRELESS: &str = "802-11-wireless";
 const MAGIC_PACKET: u32 = 0x40;
 const USUAL_WAKE: u32 = 1;
+const LONGEST_NAME: usize = 32;
 const WITHOUT_RECONNECT: [&str; 2] = ["name", "auto"];
 
 struct Family {
@@ -52,8 +53,65 @@ const V6: Family = Family {
     ],
 };
 
-fn owned<'a>(value: impl Into<Variant<'a>>) -> Result<OwnedVariant, String> {
+pub fn owned<'a>(value: impl Into<Variant<'a>>) -> Result<OwnedVariant, String> {
     OwnedVariant::try_from(value.into()).map_err(|error| error.to_string())
+}
+
+fn connection(name: &str, uuid: &str, kind: &str) -> Result<Values, String> {
+    Ok(Values::from([
+        ("id".to_owned(), owned(name)?),
+        ("uuid".to_owned(), owned(uuid)?),
+        ("type".to_owned(), owned(kind)?),
+        ("autoconnect".to_owned(), owned(false)?),
+    ]))
+}
+
+pub fn cable(name: &str, uuid: &str) -> Result<Settings, String> {
+    Ok(Settings::from([
+        ("connection".to_owned(), connection(name, uuid, CABLE)?),
+        (CABLE.to_owned(), Values::new()),
+    ]))
+}
+
+pub fn tunnel(name: &str, uuid: &str, interface: &str) -> Result<Values, String> {
+    let mut all = connection(name, uuid, "wireguard")?;
+    all.insert("interface-name".into(), owned(interface)?);
+    Ok(all)
+}
+
+pub fn password(words: &str, only_sae: bool) -> Result<Settings, String> {
+    let is_key = words.len() == 64 && words.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if !(is_key || (8..=63).contains(&words.len())) {
+        return Err("The password has 8 to 63 characters".into());
+    }
+    let kind = if only_sae { "sae" } else { "wpa-psk" };
+    let guard = Values::from([
+        ("key-mgmt".to_owned(), owned(kind)?),
+        ("psk".to_owned(), owned(words)?),
+    ]);
+    Ok(Settings::from([(
+        "802-11-wireless-security".to_owned(),
+        guard,
+    )]))
+}
+
+pub fn hidden(name: &str, words: Option<&str>) -> Result<Settings, String> {
+    if name.len() > LONGEST_NAME {
+        return Err("The name is too long. It has up to 32 bytes".into());
+    }
+    let mut all = words.map_or_else(|| Ok(Settings::new()), |words| password(words, false))?;
+    let wireless = Values::from([
+        ("ssid".to_owned(), owned(name.as_bytes().to_vec())?),
+        ("mode".to_owned(), owned("infrastructure")?),
+        ("hidden".to_owned(), owned(true)?),
+    ]);
+    let connection = Values::from([
+        ("id".to_owned(), owned(name)?),
+        ("type".to_owned(), owned(WIRELESS)?),
+    ]);
+    all.insert("connection".into(), connection);
+    all.insert(WIRELESS.into(), wireless);
+    Ok(all)
 }
 
 fn choice(id: &str, label: &str, value: &str, usual: &str, known: &[(&str, &str)]) -> Field {
@@ -105,26 +163,34 @@ fn family(id: &dyn Fn(&str) -> String, family: &Family, values: &Values) -> Vec<
         "fd00::20/64"
     };
     let gateway = text(values, "gateway").unwrap_or_default();
+    let own = addresses(values).join(", ");
     let is_set = |key: &str| truth(values, key).unwrap_or(false);
+    let mut with_own = vec!["manual", "shared"];
+    if !own.is_empty() {
+        with_own.push(&method);
+    }
+    let chosen = id("method");
+    let with_servers = ["auto", "dhcp", "manual"];
     vec![
-        choice(&id("method"), "Addresses", &method, "auto", family.methods),
-        Field::text(
-            &id("addresses"),
-            "Own addresses",
-            &addresses(values).join(", "),
-            "",
-        )
-        .help(format!(
-            "For Manual. With the length of the network, such as {example}"
-        )),
-        Field::text(&id("gateway"), "Gateway", &gateway, "").help("For Manual."),
-        Field::text(&id("dns"), "DNS servers", &servers(values).join(", "), ""),
+        choice(&chosen, "Addresses", &method, "auto", family.methods),
+        Field::text(&id("addresses"), "Own addresses", &own, "")
+            .help(format!(
+                "For Manual. With the length of the network, such as {example}"
+            ))
+            .when(&chosen, &with_own),
+        Field::text(&id("gateway"), "Gateway", &gateway, "")
+            .help("For Manual.")
+            .when(&chosen, &with_own),
+        Field::text(&id("dns"), "DNS servers", &servers(values).join(", "), "")
+            .help("Empty uses those of the network.")
+            .when(&chosen, &with_servers),
         Field::toggle(
             &id("own-dns"),
             "Use only these DNS servers",
             is_set("ignore-auto-dns"),
             false,
-        ),
+        )
+        .when(&chosen, &with_servers[..2]),
         Field::toggle(
             &id("local"),
             "Only for the addresses of this network",
@@ -171,7 +237,7 @@ fn hardware(id: &dyn Fn(&str) -> String, values: &Values) -> Vec<Field> {
     ]
 }
 
-pub fn groups(part: &str, profile: &Profile) -> Vec<Group> {
+pub fn tabs(part: &str, profile: &Profile) -> Vec<Tab> {
     let none = Values::new();
     let settings = |name: &str| profile.settings.get(name).unwrap_or(&none);
     let id = |key: &str| format!("{part}.at.{}.{key}", profile.uuid);
@@ -204,11 +270,12 @@ pub fn groups(part: &str, profile: &Profile) -> Vec<Group> {
     let known = [("auto", "Automatic"), ("yes", "Yes"), ("no", "No")];
     let metered = choice(&id("metered"), "Limited data", metered, "auto", &known);
     fields.push(metered.help("Programs that follow this load less over it."));
+    let mut card = Vec::new();
     match profile.kind {
         Kind::Cable => {
             let cable = settings(CABLE);
             let wake = number(cable, "wake-on-lan").unwrap_or(USUAL_WAKE);
-            fields.extend(hardware(&id, cable));
+            card.extend(hardware(&id, cable));
             let is_on = wake & MAGIC_PACKET != 0;
             let wake = Field::toggle(
                 &id("wake"),
@@ -216,23 +283,31 @@ pub fn groups(part: &str, profile: &Profile) -> Vec<Group> {
                 is_on,
                 false,
             );
-            fields.push(wake.help("With a magic packet."));
+            card.push(wake.help("With a magic packet."));
         }
         Kind::Wifi => {
-            fields.extend(wireless(&id, settings(WIRELESS)));
-            fields.extend(hardware(&id, settings(WIRELESS)));
+            card.extend(wireless(&id, settings(WIRELESS)));
+            card.extend(hardware(&id, settings(WIRELESS)));
         }
         Kind::Vpn => {}
     }
     let forget = Button::new(format!("{part}.forget.{}", profile.uuid), "Forget");
     let about = "It is deleted with its password.";
-    fields.push(Field::buttons(&id("forget"), "Forget this connection", vec![forget]).help(about));
-    let admin = |group: Group| if profile.is_own { group } else { group.admin() };
-    vec![
-        admin(Group::new(&profile.name, fields).named()),
-        admin(Group::new(V4.name, family(&id, &V4, settings(V4.group)))),
-        admin(Group::new(V6.name, family(&id, &V6, settings(V6.group)))),
-    ]
+    let forget = Field::buttons(&id("forget"), "Forget this connection", vec![forget]).help(about);
+    let group = |title: &str, fields: Vec<Field>| {
+        let group = Group::new(title, fields);
+        if profile.is_own { group } else { group.admin() }
+    };
+    let mut general = vec![group("", fields)];
+    if !card.is_empty() {
+        general.push(group("Hardware", card));
+    }
+    general.push(group("", vec![forget]));
+    let addresses = |one: &Family| {
+        let fields = family(&id, one, settings(one.group));
+        Tab::new(one.name, vec![group("", fields)])
+    };
+    vec![addresses(&V4), addresses(&V6), Tab::new("General", general)]
 }
 
 fn words(text: &str) -> impl Iterator<Item = &str> {
@@ -461,7 +536,7 @@ pub fn needs_reconnect(changes: &HashMap<&str, &Value>) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
-    use zestshell_settings_protocol::{Description, PROTOCOL, Page};
+    use zestshell_settings_protocol::{Description, Item, PROTOCOL, Page};
 
     fn table(pairs: Vec<(&str, Variant<'_>)>) -> Values {
         let pairs = pairs.into_iter();
@@ -520,14 +595,39 @@ mod tests {
             settings,
             ..Profile::default()
         };
-        let groups = groups("network", &profile);
+        let mut page = Page::new("Network", Vec::new());
+        page.items = vec![Item::new("one", "Desk", tabs("network", &profile))];
+        let groups = page.all_groups().cloned().collect();
         let known = Description {
             protocol: PROTOCOL,
-            pages: vec![Page::new("Network", groups.clone())],
+            pages: vec![page],
             ..Description::default()
         };
         assert_eq!(known.mistakes(), Vec::<String>::new());
         groups
+    }
+
+    #[test]
+    fn a_password_is_checked_before_it_is_used() {
+        let guard = |words: &str, only_sae| {
+            let all = password(words, only_sae)?;
+            let guard = &all["802-11-wireless-security"];
+            Ok::<_, String>((text(guard, "key-mgmt"), text(guard, "psk")))
+        };
+        let (kind, words) = guard("long enough", false).unwrap();
+        assert_eq!(kind.as_deref(), Some("wpa-psk"));
+        assert_eq!(words.as_deref(), Some("long enough"));
+        assert_eq!(
+            guard("long enough", true).unwrap().0.as_deref(),
+            Some("sae")
+        );
+        assert!(guard(&"a".repeat(64), false).is_ok());
+        assert!(guard(&"z".repeat(64), false).is_err() && guard("short", false).is_err());
+        let all = hidden("Cellar é", None).unwrap();
+        assert_eq!(truth(&all[WIRELESS], "hidden"), Some(true));
+        assert!(!all.contains_key("802-11-wireless-security"));
+        assert!(hidden(&"é".repeat(17), None).is_err());
+        assert_eq!(hidden("Cellar", Some("long enough")).unwrap().len(), 3);
     }
 
     #[test]
@@ -548,6 +648,17 @@ mod tests {
             assert_eq!(*value(&groups, key), wanted, "{key}");
         }
         assert!(groups.iter().all(|group| group.admin));
+        let usable = |groups: &[Group], key: &str, method: &str| {
+            let id = format!("network.at.u-1.{key}");
+            let mut fields = groups.iter().flat_map(|group| &group.fields);
+            let field = fields.find(|field| field.id == id).unwrap();
+            let when = field.when.as_ref().unwrap();
+            when.values.iter().any(|value| value == method)
+        };
+        assert!(usable(&groups, "v4-addresses", "manual"));
+        assert!(!usable(&groups, "v4-addresses", "auto"));
+        assert!(!usable(&groups, "v6-gateway", "auto"));
+        assert!(!usable(&groups, "v4-dns", "disabled"));
         let mut odd = cable();
         odd.get_mut("ipv4")
             .unwrap()

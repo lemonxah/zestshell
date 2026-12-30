@@ -1,24 +1,37 @@
 mod manager;
 mod profile;
+mod way;
 mod wifi;
+mod wireguard;
 
 use crate::bus;
-use manager::{Card, Found, Kind, Link, Profile};
+use manager::{Card, Found, Guard, Kind, Link, Point, Profile};
+use profile::Settings;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use wireguard::Tunnel;
 use zbus::Connection;
 use zestshell_common::{files, process};
 use zestshell_settings_protocol::service::Tell;
-use zestshell_settings_protocol::{Button, Changes, Field, Group, Page};
+use zestshell_settings_protocol::{Button, Changes, Field, Group, Input, Item, Page, Tab, Typed};
 
 const EDITOR: &str = "nm-connection-editor";
 const NOTHING: &str = "–";
+const FILE: &str = "network.add.file";
+const TUNNEL: &str = "network.add.wireguard";
+const PROFILE: &str = "network.add.cable";
+const ENDINGS: [&str; 2] = ["conf", "ovpn"];
+const USB: [&str; 4] = ["cdc_ncm", "cdc_ether", "rndis_host", "ipheth"];
+const READY: u32 = 30;
+const CONNECTING: u32 = 40;
 
 #[derive(Default)]
 struct Shown {
-    open: Option<String>,
     problems: BTreeMap<String, String>,
+    busy: BTreeSet<String>,
+    hidden: Option<String>,
     seen: Vec<Vec<u8>>,
 }
 
@@ -48,37 +61,57 @@ fn state(card: &Card) -> &'static str {
     }
 }
 
-fn first(all: &[String]) -> String {
-    let is_far = |address: &&String| !address.starts_with("fe80:");
-    match (all.iter().find(is_far).or(all.first()), all.len()) {
-        (None, _) => NOTHING.into(),
-        (Some(one), 1) => one.clone(),
-        (Some(one), count) => format!("{one} (+{})", count - 1),
-    }
+fn is_usb(card: &Card) -> bool {
+    card.interface.starts_with("usb") || USB.contains(&card.driver.as_str())
 }
 
-fn or_nothing(text: &str) -> &str {
-    if text.is_empty() { NOTHING } else { text }
+fn joined(parts: &[&str]) -> String {
+    let parts = parts.iter().filter(|part| !part.is_empty());
+    parts.copied().collect::<Vec<_>>().join(" · ")
 }
 
-fn details(card: &Card) -> String {
+fn addresses(key: &str, card: Option<&Card>) -> Group {
+    let is_local = |address: &String| address.starts_with("fe80:");
+    let mut fields = Vec::new();
+    let mut add = |part: &str, label: &str, all: &[String]| {
+        let (near, far): (Vec<_>, Vec<_>) = all.iter().partition(|one| is_local(one));
+        let mut all: Vec<&str> = far.into_iter().chain(near).map(String::as_str).collect();
+        if all.is_empty() {
+            all.push("");
+        }
+        fields.extend(all.into_iter().enumerate().map(|(at, value)| {
+            let id = format!("network.fact.{key}.{part}.{at}");
+            let help = if is_local(&value.to_owned()) {
+                "This network only"
+            } else {
+                ""
+            };
+            Field::fact(&id, label, value).help(help)
+        }));
+    };
+    let all = |list: fn(&Card) -> &Vec<String>| card.map(list).map_or(&[][..], Vec::as_slice);
+    add("v4", "IPv4", all(|card| &card.v4));
+    add("gateway", "Gateway", all(|card| &card.gateways));
+    add("dns", "DNS", all(|card| &card.servers));
+    add("v6", "IPv6", all(|card| &card.v6));
+    Group::new("Addresses", fields)
+}
+
+fn hardware(key: &str, card: &Card) -> Group {
     let speed = match card.speed {
-        0 => NOTHING.into(),
+        0 => String::new(),
         speed => format!("{speed} Mbit/s"),
     };
-    let servers = card.servers.join(", ");
-    [
-        ("State", state(card)),
-        ("IPv4", &first(&card.v4)),
-        ("IPv6", &first(&card.v6)),
-        ("Gateway", &first(&card.gateways)),
-        ("DNS", or_nothing(&servers)),
-        ("Speed", &speed),
-        ("MAC address", or_nothing(&card.mac)),
-        ("Driver", or_nothing(&card.driver)),
-    ]
-    .map(|(name, value)| format!("{name}: {value}"))
-    .join("\n")
+    let facts = [
+        ("device", "Device", &card.interface),
+        ("mac", "MAC address", &card.mac),
+        ("driver", "Driver", &card.driver),
+        ("speed", "Speed", &speed),
+    ];
+    let facts = facts.map(|(part, label, value)| {
+        Field::fact(&format!("network.fact.{key}.{part}"), label, value)
+    });
+    Group::new("Hardware", facts.into())
 }
 
 impl Shown {
@@ -93,19 +126,6 @@ impl Shown {
         }
     }
 
-    fn is_open(&self, uuid: &str) -> bool {
-        self.open.as_deref() == Some(uuid)
-    }
-
-    fn settings(&self, part: &str, uuid: &str) -> Button {
-        let (words, other) = if self.is_open(uuid) {
-            ("Close", "Settings")
-        } else {
-            ("Settings", "Close")
-        };
-        Button::new(format!("{part}.open.{uuid}"), words).or(other)
-    }
-
     fn link(part: &str, at: &str, profile: &Profile) -> Button {
         let uuid = &profile.uuid;
         match profile.link {
@@ -114,92 +134,200 @@ impl Shown {
         }
     }
 
-    fn row(&self, part: &str, at: &str, profile: &Profile) -> Field {
+    fn cable(&self, profile: &Profile, found: &Found) -> Item {
         let uuid = &profile.uuid;
-        let link = Self::link(part, &format!(".{at}"), profile);
-        let buttons = vec![link, self.settings(part, uuid)];
-        Field::buttons(&format!("{part}.row.{uuid}.{at}"), &profile.name, buttons)
-            .named()
-            .help(self.state(profile))
-    }
-
-    fn opened(&self, part: &str, found: &Found, extra: &[String], shown: &[&str]) -> Vec<Group> {
-        let is_open = |uuid: &&&str| self.is_open(uuid) || extra.iter().any(|one| one == **uuid);
-        let open = shown.iter().filter(is_open);
-        let open = open.filter_map(|uuid| found.profile(uuid));
-        open.flat_map(|profile| profile::groups(part, profile))
-            .collect()
-    }
-
-    fn card(&self, card: &Card, found: &Found) -> Group {
-        let kind = if card.kind == Kind::Wifi {
-            "Wi-Fi"
-        } else {
-            "Cable"
-        };
-        let title = format!("{kind}: {}", card.interface);
-        let rows = found.profiles.iter().filter(|profile| {
-            let is_used = card.profile.as_ref() == Some(&profile.uuid);
-            is_used || (card.kind == Kind::Cable && card.fits.contains(&profile.uuid))
-        });
-        let rows = rows.map(|profile| self.row("network", &card.interface, profile));
-        Group::new(&title, rows.collect()).note(details(card))
-    }
-
-    fn page(&self, found: &Found, extra: &[String]) -> Page {
-        let mut groups = Vec::new();
-        let mut placed: Vec<&str> = Vec::new();
-        for card in &found.cards {
-            let group = self.card(card, found);
-            let is_here = |uuid: &str| {
-                let start = format!("network.row.{uuid}.");
-                group
-                    .fields
-                    .iter()
-                    .any(|field| field.id.starts_with(&start))
-            };
-            let here = found.profiles.iter().map(|profile| profile.uuid.as_str());
-            let here: Vec<&str> = here
-                .filter(|uuid| is_here(uuid) && !placed.contains(uuid))
-                .collect();
-            groups.push(group);
-            groups.extend(self.opened("network", found, extra, &here));
-            placed.extend(here);
-        }
-        let mut others = |title: &str, kind: Kind| {
-            let rest = found.profiles.iter().filter(|one| one.kind == kind);
-            let rest: Vec<&Profile> = rest
-                .filter(|one| !placed.contains(&one.uuid.as_str()))
-                .collect();
-            let rows = rest.iter().map(|profile| match kind {
-                Kind::Vpn => self.row("network", "", profile),
-                _ => {
-                    let buttons = vec![self.settings("network", &profile.uuid)];
-                    let id = format!("network.row.{}.", profile.uuid);
-                    Field::buttons(&id, &profile.name, buttons)
-                        .named()
-                        .help("Its card is not there or not ready.")
-                }
+        let fits = |card: &&Card| card.kind == Kind::Cable && card.fits.contains(uuid);
+        let used = |card: &&Card| card.profile.as_ref() == Some(uuid);
+        let cards: Vec<&Card> = found.cards.iter().filter(fits).collect();
+        let used = found.cards.iter().find(used);
+        let card = used.or_else(|| cards.first().copied());
+        let is_on = profile.link == Link::On;
+        let mut groups: Vec<Group> = card.map(|card| hardware(uuid, card)).into_iter().collect();
+        if cards.len() > 1 {
+            let rows = cards.iter().map(|card| {
+                let name = &card.interface;
+                let is_here = card.profile.as_ref() == Some(uuid);
+                let button = if is_here {
+                    Button::new(format!("network.off.{uuid}"), "Disconnect").or("Connect")
+                } else {
+                    Button::new(format!("network.on.{uuid}.{name}"), "Connect").or("Disconnect")
+                };
+                Field::buttons(&format!("network.row.{uuid}.{name}"), name, vec![button])
+                    .named()
+                    .help(state(card))
             });
-            let rows: Vec<Field> = rows.collect();
-            if !rows.is_empty() {
-                groups.push(Group::new(title, rows));
-            }
-            let rest: Vec<&str> = rest.iter().map(|profile| profile.uuid.as_str()).collect();
-            groups.extend(self.opened("network", found, extra, &rest));
-        };
-        others("Other connections", Kind::Cable);
-        others("VPN", Kind::Vpn);
-        let mut more = vec![
-            Field::action("network.new", "New connection for a cable", "Add")
-                .help("For example with a fixed address."),
-        ];
-        if files::has_program(EDITOR) {
-            let editor = Field::action("network.editor", "Add a VPN and more", "Open the editor");
-            more.push(editor);
+            groups.push(Group::new("Network cards", rows.collect()));
         }
-        groups.push(Group::new("More", more));
-        Page::new("Network", groups)
+        groups.push(addresses(uuid, card.filter(|_| is_on)));
+        let mut tabs = vec![Tab::new("Overview", groups)];
+        tabs.extend(profile::tabs("network", profile));
+        let kind = "Cable";
+        let (state, at) = match card {
+            Some(card) => (self.state(profile), card.interface.as_str()),
+            None => ("Its card is not there or not ready.", ""),
+        };
+        let short = match (card, profile.link) {
+            (None, _) => "Not ready",
+            (_, Link::Off) => "Not connected",
+            _ => state,
+        };
+        let button = Self::link("network", &format!(".{at}"), profile);
+        Item {
+            on: is_on,
+            buttons: vec![button.only_if(card.is_some())],
+            steps: way::steps(card, is_on),
+            ..Item::new(format!("network.{uuid}"), &profile.name, tabs)
+                .named()
+                .sign(if card.is_some_and(is_usb) {
+                    "usb"
+                } else {
+                    "cable"
+                })
+                .state(joined(&[kind, short]))
+                .about(joined(&[kind, at, state]))
+        }
+    }
+
+    fn card(&self, card: &Card) -> Item {
+        let name = &card.interface;
+        let key = format!("card-{name}");
+        let known = state(card);
+        let state = match self.problems.get(name) {
+            Some(problem) if card.state < CONNECTING => problem,
+            _ => known,
+        };
+        let (title, sign) = if is_usb(card) {
+            ("USB network", "usb")
+        } else {
+            ("Cable", "cable")
+        };
+        let groups = vec![hardware(&key, card), addresses(&key, Some(card))];
+        let button = Button::new(format!("network.start.{name}"), "Connect").or("Disconnect");
+        Item {
+            buttons: vec![button.only_if(card.state == READY)],
+            steps: way::steps(Some(card), false),
+            ..Item::new(
+                format!("network.{key}"),
+                title,
+                vec![Tab::new("Overview", groups)],
+            )
+            .sign(sign)
+            .state(joined(&[name, known]))
+            .about(joined(&[name, state]))
+        }
+    }
+
+    fn vpn(&self, profile: &Profile) -> Item {
+        let mut tabs = profile::tabs("network", profile);
+        tabs.rotate_right(1);
+        let short = match profile.link {
+            Link::Off => "Not connected",
+            _ => self.state(profile),
+        };
+        Item {
+            on: profile.link == Link::On,
+            buttons: vec![Self::link("network", ".", profile)],
+            ..Item::new(format!("network.{}", profile.uuid), &profile.name, tabs)
+                .named()
+                .sign("lock-keyhole")
+                .state(joined(&["VPN", short]))
+                .about(joined(&["VPN", self.state(profile)]))
+        }
+    }
+
+    fn page(&self, found: &Found) -> Page {
+        let of = |kind: Kind| found.profiles.iter().filter(move |one| one.kind == kind);
+        let is_free = |card: &&Card| {
+            let is_fit = |profile: &Profile| {
+                card.fits.contains(&profile.uuid) || card.profile.as_ref() == Some(&profile.uuid)
+            };
+            card.kind == Kind::Cable && !of(Kind::Cable).any(is_fit)
+        };
+        let mut items: Vec<Item> = of(Kind::Cable).map(|one| self.cable(one, found)).collect();
+        items.extend(
+            found
+                .cards
+                .iter()
+                .filter(is_free)
+                .map(|card| self.card(card)),
+        );
+        items.extend(wifi::items(self, found));
+        items.extend(of(Kind::Vpn).map(|profile| self.vpn(profile)));
+        items.push(self.adding(found));
+        Page {
+            items,
+            ..Page::new("Network", Vec::new())
+        }
+    }
+}
+
+impl Shown {
+    fn adding(&self, found: &Found) -> Item {
+        let endings = ENDINGS.map(str::to_owned).into();
+        let file = Input::new("file", "File", Typed::File { endings }).least(1);
+        let choose = Button::new("network.choose", "Choose a file").sends();
+        let input = |id, label: &str| Input::new(id, label, Typed::Text);
+        let secret = |id, label: &str| Input::new(id, label, Typed::Secret);
+        let typed = vec![
+            input("name", "Name").least(1),
+            input("server", "Server")
+                .least(1)
+                .help("Such as vpn.example.org:51820"),
+            input("public", "Public key of the server").least(1),
+            secret("private", "Your private key").least(1),
+            input("address", "Your address")
+                .least(1)
+                .help("Such as 10.8.0.2/24"),
+            input("dns", "DNS servers").help("Empty uses those of the network."),
+            input("networks", "Networks behind it").value("0.0.0.0/0, ::/0"),
+            secret("shared", "Shared key").help("Only when the server has one."),
+        ];
+        let has_editor = files::has_program(EDITOR);
+        let other = if has_editor {
+            "The editor has other kinds of VPN."
+        } else {
+            "Install nm-connection-editor for other kinds of VPN."
+        };
+        let add = |id: &str| Button::new(id, "Add").sends();
+        let editor = Button::new("network.editor", "Open the editor").only_if(has_editor);
+        let mut ways = vec![
+            Field::form(
+                FILE,
+                "Import a VPN file",
+                "download",
+                vec![file],
+                vec![choose],
+            )
+            .help("WireGuard .conf or OpenVPN .ovpn. Most providers give you one.")
+            .telling("It is added without connecting.", None),
+            Field::form(
+                TUNNEL,
+                "Set up a VPN by hand",
+                "shield",
+                typed,
+                vec![add("network.tunnel"), editor],
+            )
+            .help("WireGuard. Type the server and keys yourself.")
+            .telling(other, None),
+            Field::form(
+                PROFILE,
+                "Another profile for a cable",
+                "cable",
+                vec![input("name", "Name").least(1)],
+                vec![add("network.profile")],
+            )
+            .help("For example with a fixed address for one place."),
+        ];
+        if found.cards.iter().any(|card| card.kind == Kind::Wifi) {
+            ways.push(wifi::joining(self, found.wifi_is_on));
+        }
+        let tabs = vec![Tab::new("Add", vec![Group::new("", ways)])];
+        Item {
+            adds: true,
+            ..Item::new("network.add", "Add VPN or profile", tabs)
+                .sign("plus")
+                .about("What do you want to set up?")
+        }
     }
 }
 
@@ -217,40 +345,31 @@ impl Network {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn pages(&self, changes: &Changes) -> Vec<Page> {
-        let read = async {
-            manager::read(&bus::system().await?)
-                .await
-                .map_err(|error| bus::words(&error))
-        };
-        let Ok(found) = bus::wait(read) else {
-            return Vec::new();
-        };
-        let extra: Vec<String> = changes
-            .keys()
-            .filter_map(|id| Some(setting(id)?.0.to_owned()))
-            .collect();
+    pub fn page(&self) -> Option<Page> {
+        let mut found = look().ok()?;
+        way::look(&mut found);
         let mut shown = self.shown();
         shown.remember(&found);
-        let wifi = wifi::page(&shown, &found, &extra);
-        wifi.into_iter()
-            .chain([shown.page(&found, &extra)])
-            .collect()
+        Some(shown.page(&found))
     }
 
     fn work<F>(&self, key: &str, work: impl FnOnce(Connection) -> F + Send + 'static)
     where
         F: Future<Output = Option<String>> + Send,
     {
-        self.shown().problems.remove(key);
+        let mut shown = self.shown();
+        shown.problems.remove(key);
+        shown.busy.insert(key.to_owned());
+        drop(shown);
         let (key, shown) = (key.to_owned(), self.shown.clone());
         bus::start(self.tell.clone(), async move {
             let problem = match bus::system().await {
                 Ok(bus) => work(bus).await,
                 Err(error) => Some(error),
             };
+            let mut shown = shown.lock().unwrap_or_else(PoisonError::into_inner);
+            shown.busy.remove(&key);
             if let Some(problem) = problem {
-                let mut shown = shown.lock().unwrap_or_else(PoisonError::into_inner);
                 shown.problems.insert(key, problem);
             }
         });
@@ -277,66 +396,100 @@ impl Network {
         });
     }
 
+    fn start_card(&self, name: &str) {
+        let own = name.to_owned();
+        self.work(name, async move |bus| {
+            let found = match manager::read(&bus).await {
+                Ok(found) => found,
+                Err(error) => return Some(bus::words(&error)),
+            };
+            let card = found.cards.iter().find(|card| card.interface == own)?;
+            manager::connect_card(&bus, &card.path).await
+        });
+    }
+
     pub fn run(&self, name: &str) -> Result<(), String> {
         let (what, rest) = split(name);
         match what {
-            "open" => {
-                let mut shown = self.shown();
-                shown.open = (!shown.is_open(rest)).then(|| rest.to_owned());
-                Ok(())
-            }
             "on" => {
                 let (uuid, at) = split(rest);
                 self.turn_on(uuid, at);
                 Ok(())
             }
             "off" => with(async |bus| manager::disconnect(&bus, rest).await),
-            "forget" => {
-                with(async |bus| manager::forget(&bus, rest).await)?;
-                self.shown().open.take_if(|open| open == rest);
+            "start" => {
+                self.start_card(rest);
                 Ok(())
             }
-            "new" => {
-                let add = async { manager::add_cable(&bus::system().await?).await };
-                let uuid = bus::wait(add)?;
-                self.shown().open = Some(uuid);
-                Ok(())
-            }
+            "forget" => with(async |bus| manager::forget(&bus, rest).await),
             "editor" => process::start(EDITOR),
             "scan" => with(async |bus| {
                 let found = manager::read(&bus).await?;
                 manager::scan(&bus, &found).await
             }),
             "hidden" => ask_shell(&["join"]),
-            "join" => self.join(rest),
+            "join" => self.join(rest, None),
             _ => Err(format!("{name} is not known")),
         }
     }
 
-    fn join(&self, code: &str) -> Result<(), String> {
+    fn join(&self, code: &str, words: Option<&str>) -> Result<(), String> {
         let ssid = wifi::decoded(code).ok_or("The name of the network cannot be read")?;
-        let read = async {
-            manager::read(&bus::system().await?)
-                .await
-                .map_err(|error| bus::words(&error))
-        };
-        let found = bus::wait(read)?;
-        let point = found.points.into_iter().find(|point| point.ssid == ssid);
+        let point = look()?.points.into_iter().find(|point| point.ssid == ssid);
         let point = point.ok_or("The network was not found")?;
-        if point.guard != manager::Guard::Open {
-            return ask_shell(&["join", &String::from_utf8_lossy(&ssid)]);
-        }
+        let settings = match (point.guard, words) {
+            (Guard::Open, _) => Settings::new(),
+            (Guard::Password, Some(words)) => profile::password(words, point.only_sae)?,
+            _ => return ask_shell(&["join", &String::from_utf8_lossy(&ssid)]),
+        };
         self.work(code, async move |bus| {
-            manager::connect_open(&bus, &point).await
+            manager::connect_new(&bus, &point, &settings).await
         });
         Ok(())
+    }
+
+    fn join_hidden(&self, name: &str, words: Option<&str>) -> Result<(), String> {
+        let settings = profile::hidden(name, words)?;
+        let mut cards = look()?.cards.into_iter();
+        let card = cards.find(|card| card.kind == Kind::Wifi);
+        let point = Point {
+            card: card.ok_or("There is no Wi-Fi card")?.path,
+            path: "/".into(),
+            ..Point::default()
+        };
+        let code = wifi::encoded(name.as_bytes());
+        self.shown().hidden = Some(code.clone());
+        self.work(&code, async move |bus| {
+            manager::connect_new(&bus, &point, &settings).await
+        });
+        Ok(())
+    }
+
+    fn sent(&self, id: &str, words: &Value) -> Result<(), String> {
+        let word = |id: &str| words[id].as_str().unwrap_or_default().to_owned();
+        match id {
+            FILE => import(Path::new(&word("file"))),
+            TUNNEL => add_tunnel(&wireguard::by_hand(&word), word("name").trim()),
+            PROFILE => add(&profile::cable(word("name").trim(), &uuid()?)?),
+            wifi::HIDDEN => {
+                let password = word("password");
+                let password = (word("security") != "open").then_some(password.as_str());
+                self.join_hidden(&word("name"), password)
+            }
+            _ => match id.strip_prefix("wifi.near.") {
+                Some(code) => self.join(code, Some(&word("password"))),
+                None => Err(format!("{id} is not known")),
+            },
+        }
     }
 
     pub fn apply(&self, changes: &Changes) -> Result<(), String> {
         let mut all: BTreeMap<&str, HashMap<&str, &Value>> = BTreeMap::new();
         for (id, value) in changes {
-            if id == "wifi.on" {
+            if id == wifi::SWITCH {
                 with(async |bus| manager::turn_wifi(&bus, *value == true).await)?;
+            } else if value.is_object() && is_own(id) {
+                self.sent(id, value)?;
             } else if let Some((uuid, key)) = setting(id) {
                 all.entry(uuid).or_default().insert(key, value);
             }
@@ -346,6 +499,51 @@ impl Network {
         }
         Ok(())
     }
+}
+
+fn is_own(id: &str) -> bool {
+    id.starts_with("network.") || id.starts_with("wifi.")
+}
+
+fn look() -> Result<Found, String> {
+    bus::wait(async {
+        let read = manager::read(&bus::system().await?).await;
+        read.map_err(|error| bus::words(&error))
+    })
+}
+
+fn uuid() -> Result<String, String> {
+    let uuid = std::fs::read_to_string("/proc/sys/kernel/random/uuid");
+    uuid.map(|uuid| uuid.trim().to_owned())
+        .map_err(|error| error.to_string())
+}
+
+fn add(settings: &Settings) -> Result<(), String> {
+    bus::wait(async { manager::add(&bus::system().await?, settings).await })
+}
+
+fn add_tunnel(tunnel: &Tunnel, name: &str) -> Result<(), String> {
+    let found = look()?;
+    let known = found.profiles.iter().filter_map(|profile| {
+        let connection = profile.settings.get("connection")?;
+        bus::text(connection, "interface-name")
+    });
+    let cards = found.cards.iter().map(|card| card.interface.clone());
+    let used: Vec<String> = known.chain(cards).collect();
+    let interface = wireguard::interface(name, &used);
+    add(&tunnel.settings(name, &interface, &uuid()?)?)
+}
+
+fn import(file: &Path) -> Result<(), String> {
+    let name = file.file_stem().unwrap_or_default().to_string_lossy();
+    let text = std::fs::read_to_string(file);
+    let text = text.map_err(|error| format!("{}: {error}", file.display()))?;
+    if text.to_lowercase().contains("[interface]") {
+        return add_tunnel(&Tunnel::read(&text)?, &name);
+    }
+    let path = file.to_string_lossy();
+    let words = ["connection", "import", "type", "openvpn", "file", &path];
+    process::output("nmcli", &words).map(|_| ())
 }
 
 fn setting(id: &str) -> Option<(&str, &str)> {
@@ -369,8 +567,8 @@ fn ask_shell(words: &[&str]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::manager::{Guard, Point};
     use super::*;
+    use serde_json::json;
     use zestshell_settings_protocol::{Description, Kind as Type, PROTOCOL};
 
     fn found() -> Found {
@@ -401,6 +599,7 @@ mod tests {
             cards: vec![
                 card("eth0", Kind::Cable, &["any", "desk"]),
                 card("eth1", Kind::Cable, &["any"]),
+                card("eth2", Kind::Cable, &[]),
                 card("wlan0", Kind::Wifi, &["home"]),
             ],
             points: vec![point("New", 90), point("Home", 40), point("Home", 61)],
@@ -416,102 +615,181 @@ mod tests {
         }
     }
 
-    fn all(shown: &Shown, found: &Found, extra: &[String]) -> Description {
-        let wifi = wifi::page(shown, found, extra);
+    fn all(shown: &Shown, found: &Found) -> Description {
         let known = Description {
             protocol: PROTOCOL,
-            pages: wifi.into_iter().chain([shown.page(found, extra)]).collect(),
+            pages: vec![shown.page(found)],
             ..Description::default()
         };
         assert_eq!(known.mistakes(), Vec::<String>::new());
         known
     }
 
-    fn buttons(known: &Description, id: &str) -> Vec<String> {
+    fn item<'a>(known: &'a Description, id: &str) -> &'a Item {
+        let item = known.pages[0].item(id);
+        item.unwrap_or_else(|| panic!("{id} is not there"))
+    }
+
+    fn ids(buttons: &[Button]) -> Vec<&str> {
+        buttons.iter().map(|button| button.id.as_str()).collect()
+    }
+
+    fn buttons<'a>(known: &'a Description, id: &str) -> Vec<&'a str> {
         let field = known.field(id).unwrap_or_else(|| panic!("{id}"));
-        let Type::Buttons { buttons } = &field.kind else {
+        let (Type::Buttons { buttons } | Type::Form { buttons, .. }) = &field.kind else {
             panic!("{field:?}");
         };
-        buttons.iter().map(|button| button.id.clone()).collect()
+        ids(buttons)
     }
 
-    fn help(known: &Description, id: &str) -> String {
-        known.field(id).unwrap().help.clone().unwrap()
+    fn told(known: &Description, id: &str) -> (Option<String>, Option<String>) {
+        match &known.field(id).unwrap().kind {
+            Type::Form { note, problem, .. } => (note.clone(), problem.clone()),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
-    fn every_connection_has_a_row_and_no_row_is_there_twice() {
+    fn every_connection_is_an_item_with_its_settings() {
         let mut found = found();
-        let mut shown = Shown::default();
-        let known = all(&shown, &found, &[]);
-        let rows = ["network.row.", "wifi.near.", "wifi.saved."];
-        for (_, field) in known.fields() {
-            let is_row = rows.iter().any(|row| field.id.starts_with(row));
-            assert_eq!(field.named, is_row, "{}", field.id);
+        let shown = Shown::default();
+        let known = all(&shown, &found);
+        let items = known.pages[0].items.iter();
+        let listed: Vec<&str> = items
+            .filter(|item| item.within.is_none())
+            .map(|item| item.id.as_str())
+            .collect();
+        let wanted = ["any", "away", "desk", "card-eth2"];
+        let wanted = wanted.map(|id| format!("network.{id}"));
+        assert_eq!(listed[..4], wanted);
+        assert_eq!(listed[4..], ["wifi", "network.work", "network.add"]);
+        for uuid in ["any", "away", "desk", "work"] {
+            let item = item(&known, &format!("network.{uuid}"));
+            assert!(item.named && item.holds(&format!("network.at.{uuid}.v4-method")));
         }
-        let on = ["network.on.any.eth1", "network.open.any"];
-        assert_eq!(buttons(&known, "network.row.any.eth1"), on);
-        assert_eq!(buttons(&known, "network.row.away."), ["network.open.away"]);
-        assert_eq!(buttons(&known, "network.row.work.")[0], "network.on.work.");
+        for uuid in ["cafe", "home"] {
+            let item = item(&known, &format!("wifi.{uuid}"));
+            assert_eq!(item.within.as_deref(), Some("wifi"));
+            assert!(item.holds(&format!("wifi.at.{uuid}.v4-method")));
+        }
+        assert_eq!(
+            ids(&item(&known, "network.any").buttons),
+            ["network.on.any.eth0"]
+        );
+        let row = "network.row.any.eth1";
+        assert_eq!(buttons(&known, row), ["network.on.any.eth1"]);
+        assert!(known.field("network.row.desk.eth0").is_none());
+        let away = item(&known, "network.away");
+        assert!(away.buttons[0].disabled);
+        assert_eq!(away.state.as_deref(), Some("Cable · Not ready"));
+        assert_eq!(
+            ids(&item(&known, "network.work").buttons),
+            ["network.on.work."]
+        );
+        let free = item(&known, "network.card-eth2");
+        assert_eq!(ids(&free.buttons), ["network.start.eth2"]);
+
         let home = format!("wifi.near.{}", wifi::encoded(b"Home"));
         assert_eq!(buttons(&known, &home), ["wifi.on.home", "wifi.open.home"]);
-        assert_eq!(help(&known, &home), "Saved · 65% · With a password");
+        assert_eq!(told(&known, &home).0.as_deref(), Some("Saved"));
         let new = wifi::encoded(b"New");
-        let join = format!("wifi.join.{new}");
-        let settings = format!("wifi.new.{new}");
-        assert_eq!(
-            buttons(&known, &format!("wifi.near.{new}")),
-            [join, settings]
-        );
-        assert_eq!(buttons(&known, "wifi.saved.cafe"), ["wifi.open.cafe"]);
-
-        for uuid in ["any", "away", "cafe", "home", "work"] {
-            shown.open = Some(uuid.into());
-            let known = all(&shown, &found, &[]);
-            let own = |id: &str| id.contains(&format!(".at.{uuid}."));
-            assert!(known.fields().any(|(_, field)| own(&field.id)), "{uuid}");
+        let near = format!("wifi.near.{new}");
+        assert_eq!(buttons(&known, &near), [format!("wifi.join.{new}")]);
+        let field = known.field(&near).unwrap();
+        assert!(field.accepts(&json!({"password": "long enough"})));
+        assert!(!field.accepts(&json!({"password": "short"})));
+        let cafe = "wifi.saved.cafe";
+        assert_eq!(buttons(&known, cafe), ["wifi.on.cafe", "wifi.open.cafe"]);
+        assert_eq!(told(&known, cafe).0.as_deref(), Some("Not in range"));
+        for (id, words, fits) in [
+            (wifi::HIDDEN, json!({"name": "A", "security": "open"}), true),
+            (
+                wifi::HIDDEN,
+                json!({"name": "A", "security": "password"}),
+                false,
+            ),
+            (FILE, json!({"file": "/a.conf"}), true),
+            (PROFILE, json!({"name": ""}), false),
+        ] {
+            assert_eq!(known.field(id).unwrap().accepts(&words), fits, "{id}");
         }
-        shown.open = None;
-        let known = all(&shown, &found, &["away".into()]);
-        assert!(known.field("network.at.away.v4-method").is_some());
         found.cards.retain(|card| card.kind != Kind::Wifi);
-        assert_eq!(all(&shown, &found, &[]).pages.len(), 1);
+        assert!(all(&shown, &found).pages[0].item("wifi").is_none());
     }
 
     #[test]
-    fn rows_stay_in_their_place_when_a_connection_changes() {
+    fn a_network_stays_in_its_place_while_it_is_joined() {
         let mut found = found();
         let mut shown = Shown::default();
-        let ids = |known: &Description| -> Vec<String> {
+        let order = |known: &Description| -> Vec<String> {
             known.fields().map(|(_, field)| field.id.clone()).collect()
         };
-        let lines = |known: &Description| -> Vec<usize> {
-            let groups = known.pages.iter().flat_map(|page| &page.groups);
-            let notes = groups.map(|group| group.note.as_deref().unwrap_or_default());
-            notes.map(|note| note.lines().count()).collect()
+        let before = order(&all(&shown, &found));
+        let code = wifi::encoded(b"New");
+        let near = format!("wifi.near.{code}");
+        shown.busy.insert(code.clone());
+        found.profiles.push(Profile {
+            uuid: "joining".into(),
+            name: "New".into(),
+            kind: Kind::Wifi,
+            ssid: Some(b"New".to_vec()),
+            link: Link::Connecting,
+            ..Profile::default()
+        });
+        let known = all(&shown, &found);
+        assert_eq!(order(&known), before);
+        assert_eq!(told(&known, &near).0.as_deref(), Some("Connecting"));
+        shown.busy.clear();
+        let joined = all(&shown, &found);
+        assert_eq!(buttons(&joined, &near)[0], "wifi.off.joining");
+        assert!(joined.pages[0].item("wifi.joining").is_some());
+        found.profiles.pop();
+        shown.problems.insert(code, "It was wrong".into());
+        let failed = all(&shown, &found);
+        assert_eq!(order(&failed), before);
+        let wanted = (Some("Did not connect".into()), Some("It was wrong".into()));
+        assert_eq!(told(&failed, &near), wanted);
+    }
+
+    #[test]
+    fn nothing_moves_when_a_connection_changes() {
+        let mut found = found();
+        let mut shown = Shown::default();
+        let places = |known: &Description| -> Vec<String> {
+            let items = known.pages[0].items.iter();
+            let items = items.map(|item| {
+                let counts = (item.buttons.len(), item.steps.len(), item.tabs.len());
+                format!("{} {counts:?}", item.id)
+            });
+            let fields = known.fields().map(|(_, field)| field.id.clone());
+            items.chain(fields).collect()
         };
-        let before = all(&shown, &found, &[]);
+        let before = places(&all(&shown, &found));
         for link in [Link::Connecting, Link::On] {
-            found.cards[0].state = if link == Link::On { 100 } else { 50 };
+            let is_on = link == Link::On;
+            found.cards[0].state = if is_on { manager::CONNECTED } else { 50 };
             found.cards[0].profile = Some("desk".into());
-            found.cards[0].v4 = vec!["10.0.0.2/24".into(), "10.0.0.3/24".into()];
+            found.cards[0].v4 = vec!["10.0.0.2/24".into()];
             for uuid in [3, 4] {
                 found.profiles[uuid].link = link;
             }
-            let after = all(&shown, &found, &[]);
-            assert_eq!((ids(&after), lines(&after)), (ids(&before), lines(&before)));
-            assert_eq!(
-                buttons(&after, "network.row.desk.eth0")[0],
-                "network.off.desk"
-            );
+            let known = all(&shown, &found);
+            assert_eq!(places(&known), before);
+            let desk = item(&known, "network.desk");
+            assert_eq!(ids(&desk.buttons), ["network.off.desk"]);
+            assert_eq!(desk.on, is_on);
+            let address = known.field("network.fact.desk.v4.0").unwrap();
+            assert_eq!(address.value, if is_on { "10.0.0.2/24" } else { "" });
         }
-        assert!(details(&found.cards[0]).contains("IPv4: 10.0.0.2/24 (+1)"));
-        shown
-            .problems
-            .insert("any".into(), "There is no cable".into());
-        let known = all(&shown, &found, &[]);
-        assert_eq!(ids(&known), ids(&before));
-        assert_eq!(help(&known, "network.row.any.eth0"), "There is no cable");
+        let problem = "There is no cable";
+        shown.problems.insert("any".into(), problem.into());
+        shown.problems.insert("eth2".into(), problem.into());
+        let known = all(&shown, &found);
+        assert_eq!(places(&known), before);
+        for (id, start) in [("any", "Cable · eth0"), ("card-eth2", "eth2")] {
+            let about = &item(&known, &format!("network.{id}")).about;
+            assert_eq!(*about, Some(format!("{start} · {problem}")));
+        }
     }
 
     #[test]
@@ -519,7 +797,7 @@ mod tests {
         let mut found = found();
         let mut shown = Shown::default();
         let order = |shown: &Shown, found: &Found| -> Vec<String> {
-            let known = all(shown, found, &[]);
+            let known = all(shown, found);
             let ids = known.fields().map(|(_, field)| field.id.clone());
             let ids = ids.filter_map(|id| wifi::decoded(id.strip_prefix("wifi.near.")?));
             ids.map(|ssid| String::from_utf8(ssid).unwrap()).collect()
@@ -533,7 +811,7 @@ mod tests {
         assert_eq!(order(&shown, &found), ["Home", "New", "Bakery"]);
         shown.remember(&found);
         found.profiles[2].ssid = Some("Bakery".into());
-        assert_eq!(order(&shown, &found), ["Home", "New", "Bakery"]);
+        assert_eq!(order(&shown, &found), ["Home", "Bakery", "New"]);
         assert_eq!(order(&Shown::default(), &found), ["Bakery", "Home", "New"]);
     }
 
@@ -547,9 +825,26 @@ mod tests {
 
     #[test]
     fn an_address_of_the_whole_network_is_shown_first() {
-        let all = ["fe80::1/64".to_owned(), "2001:db8::1/64".to_owned()];
-        assert_eq!(first(&all), "2001:db8::1/64 (+1)");
-        assert_eq!(first(&all[..1]), "fe80::1/64");
-        assert_eq!(first(&[]), NOTHING);
+        let card = Card {
+            v6: vec!["fe80::1/64".into(), "2001:db8::1/64".into()],
+            ..Card::default()
+        };
+        let group = addresses("a", Some(&card));
+        let values = group.fields.iter().map(|field| field.value.as_str());
+        let values: Vec<&str> = values.map(Option::unwrap).collect();
+        assert_eq!(values, ["", "", "", "2001:db8::1/64", "fe80::1/64"]);
+        assert_eq!(group.fields[3].help, None);
+        assert_eq!(group.fields[4].help.as_deref(), Some("This network only"));
+    }
+
+    #[test]
+    fn a_card_on_usb_is_known() {
+        let card = |interface: &str, driver: &str| Card {
+            interface: interface.into(),
+            driver: driver.into(),
+            ..Card::default()
+        };
+        assert!(is_usb(&card("usb0", "cdc_ncm")) && is_usb(&card("enp0s20", "cdc_ncm")));
+        assert!(!is_usb(&card("enp9s0", "r8169")));
     }
 }

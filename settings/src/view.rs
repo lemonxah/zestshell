@@ -1,10 +1,8 @@
-use crate::app::{
-    App, HIT, Message, Notice, Section, State, failure_id, find_id, hits_id, page_id,
-};
+use crate::app::{App, HIT, Message, Notice, Section, State, failure_id, find_id, hits_id};
 use crate::fonts;
 use crate::keys::Keys;
 use crate::outline::{self, FIND, of_page, of_place, stop};
-use crate::page::{AROUND, HEAD, WIDTH, dot, heading, page_view, small, soft};
+use crate::page::{AROUND, DOT, HEAD, WIDTH, dot, heading, page_view, small, soft};
 use crate::palette::Palette;
 use crate::search::Hit;
 use crate::signs::{self, sign};
@@ -13,12 +11,18 @@ use iced::widget::{
     Column, button, center, column, container, opaque, responsive, row, scrollable, space, stack,
     text, text_input,
 };
-use iced::{Alignment, Center, Element, Fill, Padding, Size};
-use zestshell_common::tr;
+use iced::{Alignment, Center, Element, Fill, Padding, Shrink, Size};
+use zestshell_common::{lang, tr};
 use zestshell_ui::Icon;
 
 const ONE_COLUMN: f32 = 720.0;
-const SIDE: f32 = 264.0;
+const SIDE: f32 = 236.0;
+const EDGE: f32 = 12.0;
+const INSET: f32 = 10.0;
+const SIGN: f32 = 16.0;
+const LABEL: f32 = 14.0;
+const SLACK: f32 = 2.0;
+const WIDEST: [&str; 3] = ["Wallpaper and colours", "Pens and touch", "Default apps"];
 const BAR: f32 = 48.0;
 const FIELD: f32 = 36.0;
 const TWO_LINES: f32 = 34.0;
@@ -27,18 +31,29 @@ const OPTION: f32 = 180.0;
 const ERROR: f32 = 140.0;
 const SPARE: usize = 3;
 
+pub fn side() -> f32 {
+    let widths = WIDEST.map(|title| fonts::width(lang::known(title).unwrap_or(title), LABEL));
+    let label = widths.into_iter().fold(0.0, f32::max).ceil() + SLACK;
+    let around = 2.0 * EDGE + 4.0 * INSET + SIGN + DOT;
+    SIDE.max(around + label)
+}
+
+fn one_column(app: &App) -> f32 {
+    ONE_COLUMN - SIDE + app.side
+}
+
 pub fn view(app: &App) -> Element<'_, Message> {
     let frame = responsive(move |size| frame(app, size));
-    Keys::new(frame, app, ONE_COLUMN).into()
+    Keys::new(frame, app, one_column(app)).into()
 }
 
 fn frame(app: &App, size: Size) -> Element<'_, Message> {
     let palette = app.palette;
-    let is_narrow = size.width < ONE_COLUMN;
+    let is_narrow = size.width < one_column(app);
     let width = if is_narrow {
         size.width
     } else {
-        size.width - SIDE
+        size.width - app.side
     };
     let cover = if app.search.is_on() {
         Some(results(app))
@@ -81,7 +96,7 @@ fn nothing(app: &App) -> Element<'_, Message> {
 
 fn field(app: &App) -> Element<'_, Message> {
     let palette = app.palette;
-    let input = text_input(tr!("Search all settings"), &app.search.words)
+    let input = text_input(tr!("Search"), &app.search.words)
         .id(find_id())
         .on_input(Message::Seek)
         .size(14)
@@ -101,7 +116,16 @@ fn field(app: &App) -> Element<'_, Message> {
             .padding(5)
             .align_x(Alignment::End)
     });
-    stack![stop(FIND, input), glass, clear]
+    let hint = (!app.search.is_on()).then(|| {
+        let hint = small(tr!("Ctrl F"), &palette).size(11).width(Shrink);
+        container(hint)
+            .width(Fill)
+            .height(Fill)
+            .padding([0, 12])
+            .align_x(Alignment::End)
+            .align_y(Center)
+    });
+    stack![stop(FIND, input), glass, clear, hint]
         .width(Fill)
         .height(FIELD)
         .into()
@@ -112,9 +136,9 @@ fn sidebar(app: &App) -> Element<'_, Message> {
     let title = container(text(tr!("Settings")).size(20).font(fonts::heading())).padding([4, 10]);
     let lines = column![title, field(app), places(app)].spacing(12);
     container(lines)
-        .width(SIDE)
+        .width(app.side)
         .height(Fill)
-        .padding(12)
+        .padding(EDGE)
         .style(move |_| style::plain(palette.surface, palette.text))
         .into()
 }
@@ -146,38 +170,35 @@ fn menu(app: &App) -> Element<'_, Message> {
 
 fn places(app: &App) -> Element<'_, Message> {
     let palette = app.palette;
-    let mut lines = Column::new().spacing(2);
-    for (at, place) in app.places.iter().enumerate().filter(|_| app.is_ready) {
-        let section = app.sections.get(&at);
-        let is_changed = section.is_some_and(Section::has_changes);
-        let is_chosen = at == app.chosen;
-        let pages = section
-            .filter(|section| is_chosen && section.has_pages())
-            .and_then(|section| Some((section, &section.open()?.description.pages)));
-        let look = if !is_chosen {
-            Look::Usual
-        } else if pages.is_some() {
-            Look::Open
-        } else {
-            Look::Chosen
-        };
-        let icon = signs::of_program(&place.id);
-        let line = entry(icon, &place.name, look, is_changed, palette);
-        lines = lines.push(stop(of_place(at), line.on_press(Message::Choose(at))));
-        let Some((section, pages)) = pages else {
+    let mut lines = Column::new().spacing(16);
+    let mut others = Vec::new();
+    let part = |name: &str, own| {
+        let name = small(name.to_owned(), &palette).size(12);
+        let name = container(name).padding(Padding::from([0.0, INSET]).bottom(4));
+        column![name].extend(own).spacing(1)
+    };
+    for (at, place, section) in app.programs() {
+        let pages = section.open().map(|open| open.description.pages.as_slice());
+        let pages = pages.unwrap_or_default();
+        let is_here = at == app.chosen;
+        if pages.is_empty() || app.is_tabbed(at) {
+            let icon = signs::of_program(&place.id);
+            let line = entry(icon, &place.name, is_here, section.has_changes(), palette);
+            others.push(stop(of_place(at), line.on_press(Message::Choose(at))));
             continue;
-        };
-        for (at, page) in pages.iter().enumerate() {
-            let look = if at == section.page {
-                Look::Chosen
-            } else {
-                Look::Usual
-            };
-            let icon = signs::of_page(&page.title);
-            let line = entry(icon, &page.title, look, section.has_changes_on(at), palette);
-            let line = container(stop(of_page(at), line.on_press(Message::Page(at))));
-            lines = lines.push(line.padding(Padding::ZERO.left(18)));
         }
+        let pages = pages.iter().enumerate().map(|(page, about)| {
+            let is_chosen = is_here && page == section.page;
+            let is_changed = section.has_changes_on(page);
+            let icon = signs::of_page(&about.title);
+            let line = entry(icon, &about.title, is_chosen, is_changed, palette);
+            let press = Message::Page(at, page);
+            stop(of_page(at, page), line.on_press(press))
+        });
+        lines = lines.push(part(&place.name, pages.collect()));
+    }
+    if !others.is_empty() {
+        lines = lines.push(part(tr!("Other programs"), others));
     }
     let places = scrollable(lines)
         .on_scroll(|_| Message::Rolled)
@@ -194,41 +215,31 @@ fn places(app: &App) -> Element<'_, Message> {
     parts.into()
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Look {
-    Usual,
-    Open,
-    Chosen,
-}
-
 fn entry<'a>(
     icon: Icon,
     label: &'a str,
-    look: Look,
+    is_chosen: bool,
     is_changed: bool,
     palette: Palette,
 ) -> button::Button<'a, Message> {
-    let colour = if look == Look::Usual {
-        palette.muted
-    } else {
+    let colour = if is_chosen {
         palette.accent
+    } else {
+        palette.muted
     };
-    let label = text(label).size(14).wrapping(text::Wrapping::None);
+    let label = text(label)
+        .size(LABEL)
+        .color(palette.text)
+        .wrapping(text::Wrapping::None);
     let line = row![
-        sign(icon, 18.0, colour),
+        sign(icon, SIGN, colour),
         container(label).width(Fill).clip(true),
         dot(is_changed, palette)
     ];
-    button(line.spacing(10).align_y(Center))
+    button(line.spacing(INSET).align_y(Center))
         .width(Fill)
-        .padding([8, 10])
-        .style(move |_, status| {
-            let mut style = style::quiet(&palette, status, look == Look::Chosen);
-            if look == Look::Open {
-                style.text_color = palette.text;
-            }
-            style
-        })
+        .padding([5.0, INSET])
+        .style(move |_, status| style::quiet(&palette, status, is_chosen))
 }
 
 fn page<'a>(app: &'a App, section: &'a Section, width: f32) -> Element<'a, Message> {
@@ -250,17 +261,7 @@ fn page<'a>(app: &'a App, section: &'a Section, width: f32) -> Element<'a, Messa
             let Some(page) = open.description.pages.get(section.page) else {
                 return center(small(tr!("There are no settings"), &palette)).into();
             };
-            let page = container(page_view(app, section, open, page, width))
-                .width(Fill)
-                .align_x(Center)
-                .padding(AROUND);
-            scrollable(page)
-                .id(page_id())
-                .on_scroll(|_| Message::Rolled)
-                .direction(style::slim())
-                .style(style::scroll(palette))
-                .height(Fill)
-                .into()
+            page_view(app, section, open, page, width)
         }
     }
 }

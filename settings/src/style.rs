@@ -5,6 +5,7 @@ use iced::widget::{button, checkbox, container, scrollable, slider, text_input, 
 use iced::{Background, Color, Shadow, Theme, Vector};
 
 pub const RADIUS: f32 = 8.0;
+pub const CIRCLE: f32 = 24.0;
 const SCROLL: f32 = 6.0;
 
 pub fn fade(colour: Color, alpha: f32) -> Color {
@@ -60,8 +61,8 @@ pub fn hairline(palette: &Palette) -> container::Style {
 
 pub fn desk(palette: &Palette) -> container::Style {
     container::Style {
-        border: border::rounded(RADIUS),
-        ..plain(palette.background, palette.text)
+        border: edge(fade(palette.border, 0.6), 1.0),
+        ..plain(mix(palette.background, palette.surface, 0.5), palette.text)
     }
 }
 
@@ -187,26 +188,130 @@ pub fn quiet(palette: &Palette, status: button::Status, marked: bool) -> button:
     }
 }
 
-pub fn monitor(palette: &Palette, status: button::Status, marked: bool) -> button::Style {
+pub fn screen(
+    palette: &Palette,
+    is_marked: bool,
+    is_off: bool,
+    is_over: bool,
+) -> (Color, Border, Color) {
+    let (base, colour) = if is_marked {
+        (mix(palette.raised, palette.accent, 0.28), palette.accent)
+    } else {
+        (palette.raised, mix(palette.border, palette.muted, 0.3))
+    };
+    let base = mix(base, palette.text, if is_over { 0.06 } else { 0.0 });
+    let base = mix(base, palette.background, if is_off { 0.6 } else { 0.0 });
+    let ink = fade(palette.text, if is_off { 0.45 } else { 1.0 });
+    (base, edge(colour, if is_marked { 2.0 } else { 1.0 }), ink)
+}
+
+pub fn segment(palette: &Palette, status: button::Status, is_chosen: bool) -> button::Style {
     let lit = match status {
         button::Status::Hovered => 0.08,
         button::Status::Pressed => 0.14,
         button::Status::Active | button::Status::Disabled => 0.0,
     };
-    let (base, colour, width) = if marked {
-        (
-            mix(palette.raised, palette.accent, 0.22),
-            palette.accent,
-            2.0,
-        )
+    let base = if is_chosen {
+        mix(palette.raised, palette.accent, 0.3)
     } else {
-        (palette.raised, palette.border, 1.0)
+        fade(palette.text, 0.0)
+    };
+    let background = if is_chosen {
+        mix(base, palette.text, lit)
+    } else {
+        fade(palette.text, lit)
     };
     button::Style {
-        background: Some(mix(base, palette.text, lit).into()),
+        background: Some(background.into()),
         text_color: palette.text,
-        border: edge(colour, width),
+        border: border::rounded(RADIUS - 3.0),
         ..button::Style::default()
+    }
+}
+
+pub fn cell(palette: &Palette, status: button::Status, is_here: bool) -> button::Style {
+    let style = segment(palette, status, is_here);
+    button::Style {
+        background: style.background,
+        border: Border {
+            radius: border::radius(RADIUS - 2.0),
+            ..edge(
+                if is_here {
+                    palette.accent
+                } else {
+                    palette.border
+                },
+                1.0,
+            )
+        },
+        ..style
+    }
+}
+
+pub fn well(palette: &Palette) -> container::Style {
+    container::Style {
+        border: edge(palette.border, 1.0),
+        ..plain(palette.background, palette.text)
+    }
+}
+
+pub fn plate(palette: &Palette) -> container::Style {
+    container::Style {
+        border: border::rounded(RADIUS - 2.0),
+        ..plain(fade(palette.background, 0.78), palette.text)
+    }
+}
+
+pub fn pill(back: Color, line: Color, radius: f32) -> container::Style {
+    container::Style {
+        border: Border {
+            radius: border::radius(radius),
+            ..edge(line, 1.0)
+        },
+        background: Some(back.into()),
+        ..container::Style::default()
+    }
+}
+
+pub fn frame(palette: &Palette, status: button::Status, is_chosen: bool) -> button::Style {
+    let colour = match status {
+        _ if is_chosen => palette.accent,
+        button::Status::Hovered | button::Status::Pressed => palette.text,
+        button::Status::Active | button::Status::Disabled => palette.border,
+    };
+    button::Style {
+        background: Some(palette.raised.into()),
+        text_color: palette.text,
+        border: Border {
+            radius: border::radius(RADIUS - 4.0),
+            ..edge(colour, 2.0)
+        },
+        ..button::Style::default()
+    }
+}
+
+pub fn circle(palette: &Palette, colour: Color, is_full: bool) -> container::Style {
+    let back = fade(colour, if is_full { 0.18 } else { 0.0 });
+    container::Style {
+        border: Border {
+            radius: border::radius(CIRCLE / 2.0),
+            ..edge(colour, 1.0)
+        },
+        ..plain(back, palette.text)
+    }
+}
+
+pub fn outlined(palette: &Palette, status: button::Status, is_marked: bool) -> button::Style {
+    button::Style {
+        border: edge(palette.border, 1.0),
+        ..quiet(palette, status, is_marked)
+    }
+}
+
+pub fn bare(palette: &Palette, status: button::Status) -> button::Style {
+    button::Style {
+        text_color: palette.text,
+        ..quiet(palette, status, false)
     }
 }
 

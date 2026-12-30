@@ -92,6 +92,20 @@ The default bar has one part for network, Bluetooth, volume and battery, `quick`
 | `custom/notification` of swaync | `notifications` |
 | Other `custom` modules | `[commands.<name>]`, see [shell.md](shell.md#your-own-parts) |
 
+The options of a `custom` module have these names in `[commands.<name>]`. The JSON of `return-type` is recognised without an option.
+
+| waybar | zestshell |
+| --- | --- |
+| `exec` | `run` |
+| `interval` | `every`, with `0` for `once` |
+| `format` | `text`. The icon is not a part of it |
+| `format-icons` | `icons` |
+| `tooltip-format` | `tip` |
+| `on-click`, `on-click-right`, `on-click-middle` | `click`, `right-click`, `middle-click` |
+| `on-scroll-up`, `on-scroll-down` | `wheel-up`, `wheel-down` |
+| `signal` | `zestshell refresh <name>` |
+| `min-length` | `longest`, which takes a text |
+
 ## Colours of zesthue
 
 The templates of zesthue can stay in use. zestshell fills them in when the wallpaper or the mode changes:

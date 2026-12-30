@@ -1,7 +1,10 @@
 use crate::follow::follow;
+use crate::style::mix;
 use futures_util::Stream;
 use iced::{Color, Theme, theme};
 use std::path::{Path, PathBuf};
+
+const DIMMED: f32 = 0.6;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
@@ -89,6 +92,17 @@ impl Palette {
             eprintln!("zestshell-settings: {}: {error}", file.display());
             Self::default()
         })
+    }
+
+    pub fn dim(self) -> Self {
+        let dim = |colour| mix(colour, self.surface, DIMMED);
+        Self {
+            text: dim(self.text),
+            muted: dim(self.muted),
+            accent: dim(self.accent),
+            border: dim(self.border),
+            ..self
+        }
     }
 
     pub fn theme(&self) -> Theme {

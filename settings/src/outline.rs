@@ -1,5 +1,6 @@
-use crate::app::{App, LONG_LIST, List, Message, Notice, Open, Section, State};
-use crate::desk::{self, Towards};
+use crate::app::{App, Form, LONG_LIST, List, Message, Notice, Open, Section, State, press};
+use crate::desk;
+use crate::screens::{about as about_of, item_of, side_name, unplaced};
 use accesskit::{Live, Role};
 use iced::Element;
 use iced::advanced::widget::Id;
@@ -7,11 +8,14 @@ use iced::widget::container;
 use serde_json::Value as Json;
 use std::path::Path;
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Button, Choice, Field, Group, Kind, Monitor, Page};
+use zestshell_settings_protocol::{
+    Button, Choice, Field, Group, Input, Item, Kind, Monitor, Page, Typed,
+};
 
 pub const FIND: &str = "find";
 const BEFORE: usize = 10;
 const LINES: usize = 24;
+const SHORT: usize = 7;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Range {
@@ -35,7 +39,8 @@ pub struct Part {
     pub is_wrong: bool,
     pub is_stop: bool,
     pub is_off: bool,
-    pub is_listed: bool,
+    pub list: Option<&'static str>,
+    pub moves: Option<String>,
     pub live: Option<Live>,
     pub range: Option<Range>,
     pub press: Option<Message>,
@@ -58,7 +63,8 @@ impl Part {
             is_wrong: false,
             is_stop: false,
             is_off: false,
-            is_listed: false,
+            list: None,
+            moves: None,
             live: None,
             range: None,
             press: None,
@@ -117,7 +123,10 @@ impl Part {
     }
 
     pub fn is_text(&self) -> bool {
-        matches!(self.role, Role::TextInput | Role::SearchInput)
+        matches!(
+            self.role,
+            Role::TextInput | Role::SearchInput | Role::PasswordInput
+        )
     }
 
     fn gather<'a>(&'a self, stops: &mut Vec<&'a Self>) {
@@ -156,8 +165,20 @@ pub fn of_place(at: usize) -> String {
     format!("place {at}")
 }
 
-pub fn of_page(at: usize) -> String {
-    format!("page {at}")
+pub fn of_page(place: usize, page: usize) -> String {
+    format!("page {place} {page}")
+}
+
+pub fn of_entry(item: &str) -> String {
+    format!("item {item}")
+}
+
+pub fn of_view(field: &str, view: &str) -> String {
+    of_field(field, &format!("view {view}"))
+}
+
+pub fn of_tab(item: &str, tab: &str) -> String {
+    format!("tab {item} {tab}")
 }
 
 pub fn of_field(field: &str, what: &str) -> String {
@@ -180,8 +201,28 @@ pub fn of_picker(field: &Field, slot: Option<usize>) -> String {
     }
 }
 
+fn places(step: f64) -> f64 {
+    (1.0 / step).max(1.0).log10().ceil().min(6.0)
+}
+
+pub fn figure(number: f64, step: f64, unit: Option<&str>) -> String {
+    let least = places(step) as usize;
+    let plain = number.to_string();
+    let own = plain.split_once('.').map_or(0, |(_, part)| part.len());
+    let number = if own < least {
+        format!("{number:.least$}")
+    } else {
+        plain
+    };
+    match unit {
+        Some("×") => format!("{number}×"),
+        Some(unit) => format!("{number} {unit}"),
+        None => number,
+    }
+}
+
 pub fn number(number: f64, step: f64) -> Json {
-    let places = (1.0 / step).max(1.0).log10().ceil().min(6.0);
+    let places = places(step);
     let factor = 10f64.powf(places);
     let number = (number * factor).round() / factor;
     if number.fract() == 0.0 {
@@ -210,6 +251,77 @@ pub fn face<'a>(open: &'a Open, field: &'a Field) -> &'a str {
     pick.map_or(value.unwrap_or_default(), |pick| pick.label)
 }
 
+fn fits<'a>(mut options: impl Iterator<Item = &'a Choice>, count: usize) -> bool {
+    let is_short = |option: &Choice| option.sign.is_some() || option.label.chars().count() <= SHORT;
+    count <= LONG_LIST && options.all(is_short)
+}
+
+pub fn is_spread(field: &Field) -> bool {
+    let Kind::Choice { options, unset } = &field.kind else {
+        return false;
+    };
+    let is_whole = unset.is_none() && field.second.is_none();
+    field.spread && is_whole && fits(options.iter(), options.len())
+}
+
+pub fn are_parts_spread(field: &Field) -> bool {
+    let Kind::Choice { options, .. } = &field.kind else {
+        return false;
+    };
+    options.iter().all(|lead| {
+        let own = || options.iter().filter(|option| option.group == lead.group);
+        fits(own(), own().count())
+    })
+}
+
+pub fn is_apart(open: &Open, page: &Page, item: Option<&Item>, field: &Field) -> bool {
+    let is_fixed = matches!(field.kind, Kind::Monitors { fixed: true, .. });
+    if page.columns && is_fixed || !open.is_shown(field) || open.is_of_another_monitor(field) {
+        return true;
+    }
+    if item.and_then(|item| item.switch.as_ref()) == Some(&field.id) {
+        return true;
+    }
+    let desk = page.picker.as_ref().and_then(|id| {
+        let mut fields = page.fields();
+        fields.find(|field| field.id == *id)
+    });
+    desk.is_some_and(|desk| match &desk.kind {
+        Kind::Monitors { main, .. } => desk.id == field.id || main.as_ref() == Some(&field.id),
+        _ => false,
+    })
+}
+
+pub fn screen_title(open: &Open, page: &Page, item: &Item, desk: &Field) -> (String, String, bool) {
+    let name = item.about.as_deref().unwrap_or_default();
+    let Kind::Monitors { monitors, .. } = &desk.kind else {
+        return (item.title.clone(), name.to_owned(), false);
+    };
+    let own = monitors
+        .iter()
+        .find(|monitor| monitor.opens.as_ref() == Some(&item.id));
+    let Some(own) = own else {
+        let about = tr!("{} · Not in use", name);
+        return (item.title.clone(), about, false);
+    };
+    let is_twin = |monitor: &&Monitor| {
+        let other = item_of(page, monitor);
+        other.is_some_and(|other| other.title == item.title)
+    };
+    let twins = monitors.iter().filter(is_twin);
+    let twins: Vec<&str> = twins.map(|monitor| monitor.name.as_str()).collect();
+    let rows = desk::rows(open.value(desk));
+    let side = desk::side(&rows, &own.name, &twins);
+    let is_main = open.main(desk) == Some(own.name.as_str());
+    let mut buttons = item.buttons.iter().filter(|button| button.sets.is_some());
+    let task = buttons.find_map(|button| button.other.as_deref());
+    let about = match task.filter(|_| is_main) {
+        Some(task) => format!("{} · {task}", own.name),
+        None => own.name.clone(),
+    };
+    (side_name(&item.title, side), about, is_main)
+}
+
 pub fn is_long(field: &Field, lines: usize) -> bool {
     matches!(field.kind, Kind::Font { .. } | Kind::List { .. }) || lines > LONG_LIST
 }
@@ -217,7 +329,12 @@ pub fn is_long(field: &Field, lines: usize) -> bool {
 pub fn has_reset(field: &Field) -> bool {
     let has_own = matches!(
         field.kind,
-        Kind::File { .. } | Kind::Action { .. } | Kind::Buttons { .. }
+        Kind::File { .. }
+            | Kind::Action { .. }
+            | Kind::Buttons { .. }
+            | Kind::Share { .. }
+            | Kind::Fact
+            | Kind::Form { .. }
     );
     !has_own && (field.can_be_empty() || !field.usual.is_null())
 }
@@ -368,7 +485,7 @@ impl App {
 
     fn entries(&self) -> Vec<Part> {
         let entry = |id, name: &str, is_changed, is_chosen, message| Part {
-            is_listed: true,
+            list: Some("places"),
             is_chosen: Some(is_chosen),
             ..Part::control(id, Role::ListBoxOption, name, Some(message)).about(if is_changed {
                 tr!("Has changes")
@@ -376,27 +493,40 @@ impl App {
                 ""
             })
         };
-        let mut entries = Vec::new();
-        for (at, place) in self.places.iter().enumerate().filter(|_| self.is_ready) {
-            let section = self.sections.get(&at);
-            let is_changed = section.is_some_and(Section::has_changes);
-            let is_chosen = at == self.chosen;
-            let pages = section
-                .filter(|section| is_chosen && section.has_pages())
-                .and_then(|section| Some((section, &section.open()?.description.pages)));
-            let (id, message) = (of_place(at), Message::Choose(at));
-            let is_last = is_chosen && pages.is_none();
-            entries.push(entry(id, &place.name, is_changed, is_last, message));
-            let Some((section, pages)) = pages else {
+        let mut parts = Vec::new();
+        let mut others = Vec::new();
+        for (at, place, section) in self.programs() {
+            let is_here = at == self.chosen;
+            let open = section.open();
+            let pages = open.map(|open| open.description.pages.as_slice());
+            let pages = pages.unwrap_or_default();
+            if pages.is_empty() || self.is_tabbed(at) {
+                let is_changed = section.has_changes();
+                let press = Message::Choose(at);
+                others.push(entry(of_place(at), &place.name, is_changed, is_here, press));
                 continue;
-            };
-            entries.extend(pages.iter().enumerate().map(|(at, page)| {
-                let (is_changed, is_chosen) = (section.has_changes_on(at), at == section.page);
-                let (id, message) = (of_page(at), Message::Page(at));
-                entry(id, &page.title, is_changed, is_chosen, message)
-            }));
+            }
+            let pages = pages.iter().enumerate().map(|(page, about)| {
+                let is_chosen = is_here && page == section.page;
+                let is_changed = section.has_changes_on(page);
+                let press = Message::Page(at, page);
+                entry(
+                    of_page(at, page),
+                    &about.title,
+                    is_changed,
+                    is_chosen,
+                    press,
+                )
+            });
+            let name = place.name.as_str();
+            let group = Part::new(format!("program {at}"), Role::Group, name);
+            parts.push(group.holding(pages.collect()));
         }
-        entries
+        if !others.is_empty() {
+            let group = Part::new("programs", Role::Group, tr!("Other programs"));
+            parts.push(group.holding(others));
+        }
+        parts
     }
 
     fn results(&self) -> Vec<Part> {
@@ -437,7 +567,48 @@ impl App {
         for (id, note) in [("problem", &open.description.problem), ("note", &page.note)] {
             parts.extend(note.as_deref().map(|note| words(id, note)));
         }
-        parts.extend(groups(open, page, !section.saving));
+        let look = Look {
+            app: self,
+            section,
+            open,
+            page,
+            item: section.item(),
+            is_free: !section.saving,
+        };
+        if self.is_tabbed(self.chosen) && open.description.pages.len() > 1 {
+            let pages = open.description.pages.iter().enumerate();
+            let pages = pages.map(|(at, about)| Part {
+                list: Some("pages"),
+                is_chosen: Some(at == section.page),
+                ..Part::control(
+                    of_page(self.chosen, at),
+                    Role::Tab,
+                    about.title.as_str(),
+                    Some(Message::Page(self.chosen, at)),
+                )
+                .about(if section.has_changes_on(at) {
+                    tr!("Has changes")
+                } else {
+                    ""
+                })
+            });
+            let list = Part::new("pages", Role::TabList, "");
+            parts.push(list.holding(pages.collect()));
+        }
+        parts.extend(look.buttons(&page.title, &page.buttons));
+        match look.item {
+            Some(item) if page.picker.is_some() => parts.extend(look.screens(item)),
+            Some(item) => parts.extend(look.listed(item)),
+            None => {
+                let fields = page.groups.iter().flat_map(|group| &group.fields);
+                let fixed =
+                    |field: &&Field| matches!(field.kind, Kind::Monitors { fixed: true, .. });
+                for field in fields.filter(|field| page.columns && fixed(field)) {
+                    parts.extend(look.scene(field));
+                }
+                parts.extend(look.groups("", page.groups.iter()));
+            }
+        }
         parts
     }
 }
@@ -463,24 +634,363 @@ fn ending(section: &Section) -> Vec<Part> {
     parts
 }
 
-fn groups(open: &Open, page: &Page, is_free: bool) -> impl Iterator<Item = Part> {
-    page.groups.iter().enumerate().map(move |(at, group)| {
-        let Group { title, note, .. } = group;
-        let look = Look { open, is_free };
-        let fields = group.fields.iter().flat_map(|field| look.field(field));
-        let title = title.as_deref().unwrap_or(&page.title);
-        Part::new(format!("group {at}"), Role::Group, title)
-            .about(note.as_deref().unwrap_or_default())
-            .holding(fields.collect())
-    })
-}
-
+#[derive(Clone, Copy)]
 struct Look<'a> {
+    app: &'a App,
+    section: &'a Section,
     open: &'a Open,
+    page: &'a Page,
+    item: Option<&'a Item>,
     is_free: bool,
 }
 
-impl Look<'_> {
+impl<'a> Look<'a> {
+    fn groups(
+        self,
+        within: &str,
+        groups: impl Iterator<Item = &'a Group>,
+    ) -> impl Iterator<Item = Part> {
+        let shown = groups.enumerate().filter_map(move |(at, group)| {
+            let own = |field: &&Field| !is_apart(self.open, self.page, self.item, field);
+            let fields: Vec<&Field> = group.fields.iter().filter(own).collect();
+            if fields.is_empty() && !group.fields.is_empty() {
+                return None;
+            }
+            let fields = fields.into_iter().flat_map(|field| self.field(field));
+            let title = group.title.as_deref().unwrap_or(&self.page.title);
+            let about = group.note.as_deref().unwrap_or_default();
+            let part = Part::new(at.to_string(), Role::Group, title);
+            Some(part.about(about).holding(fields.collect()))
+        });
+        let start = format!("group {within}");
+        shown.map(move |part| Part {
+            id: format!("{start}{}", part.id),
+            ..part
+        })
+    }
+
+    fn buttons(&self, of: &str, buttons: &'a [Button]) -> impl Iterator<Item = Part> + use<'a> {
+        let of = of.to_owned();
+        buttons.iter().map(move |button| {
+            let press = press(button, None);
+            Part::control(
+                of_button(&of, button),
+                Role::Button,
+                button.label.as_str(),
+                press,
+            )
+        })
+    }
+
+    fn entry(&self, item: &Item) -> Part {
+        let chosen = self
+            .item
+            .map(|item| item.within.as_ref().unwrap_or(&item.id));
+        let changed = self.open.has_changes_in(self.page, item);
+        let changed = if changed { tr!("Has changes") } else { "" };
+        let state = item.state.as_deref().unwrap_or_default();
+        let press = Some(Message::Item(item.id.clone()));
+        let part = Part::control(
+            of_entry(&item.id),
+            Role::ListBoxOption,
+            item.title.as_str(),
+            press,
+        );
+        Part {
+            list: Some("items"),
+            is_chosen: Some(chosen == Some(&item.id)),
+            ..part.about(joined(&[state, changed]))
+        }
+    }
+
+    fn switch(&self, item: &Item) -> Vec<Part> {
+        let field = item.switch.as_deref();
+        let field = field.and_then(|id| self.open.description.field(id));
+        field.map_or_else(Vec::new, |field| self.of(field).control(field))
+    }
+
+    fn of(&self, field: &Field) -> Self {
+        Self {
+            is_free: self.is_free && self.open.is_usable(field),
+            ..*self
+        }
+    }
+
+    fn listed(&self, item: &'a Item) -> Vec<Part> {
+        let mut parts = Vec::new();
+        let listed = self.page.items.iter().filter(|item| item.within.is_none());
+        let listed: Vec<Part> = listed.map(|item| self.entry(item)).collect();
+        if listed.len() > 1 {
+            let list = Part::new("items", Role::ListBox, self.page.title.as_str());
+            parts.push(list.holding(listed));
+        }
+        if let Some(outer) = &item.within {
+            let back = Some(Message::Item(outer.clone()));
+            parts.push(Part::control("back", Role::Button, tr!("Back"), back));
+        }
+        let about = item.about.as_deref().unwrap_or_default();
+        parts.push(Part::new("details", Role::Heading, item.title.as_str()).about(about));
+        parts.extend(self.buttons(&item.id, &item.buttons));
+        parts.extend(self.switch(item));
+        let steps = item.steps.iter().enumerate().map(|(at, step)| {
+            let step = format!("{}: {}", step.label, step.value);
+            words(format!("step {at}"), step)
+        });
+        parts.extend(steps);
+        let tab = self.section.tab(item);
+        if item.tabs.len() > 1 {
+            let tabs = item.tabs.iter().map(|one| {
+                let press = Message::Tab(item.id.clone(), one.title.clone());
+                let id = of_tab(&item.id, &one.title);
+                Part {
+                    list: Some("tabs"),
+                    is_chosen: Some(tab.is_some_and(|tab| tab.title == one.title)),
+                    ..Part::control(id, Role::Tab, one.title.as_str(), Some(press))
+                }
+            });
+            let list = Part::new("tabs", Role::TabList, item.title.as_str());
+            parts.push(list.holding(tabs.collect()));
+        }
+        parts.extend(self.groups("", self.page.groups.iter()));
+        let own = tab.into_iter().flat_map(|tab| &tab.groups);
+        parts.extend(self.groups("of the item ", own));
+        parts
+    }
+
+    fn screens(&self, item: &'a Item) -> Vec<Part> {
+        let mut fields = self.page.groups.iter().flat_map(|group| &group.fields);
+        let desk = fields.find(|field| self.page.picker.as_ref() == Some(&field.id));
+        let Some((desk, Kind::Monitors { monitors, .. })) = desk.map(|desk| (desk, &desk.kind))
+        else {
+            return self.listed(item);
+        };
+        let mut parts = self.field(desk);
+        let off = unplaced(self.page, monitors).into_iter().map(|item| {
+            let name = item.about.as_deref().unwrap_or(&item.title);
+            let is_chosen = self.item.is_some_and(|chosen| chosen.id == item.id);
+            let press = Some(Message::Item(item.id.clone()));
+            let part = Part::control(of_entry(&item.id), Role::RadioButton, name, press);
+            Part {
+                is_on: Some(is_chosen),
+                ..part.about(tr!("Not in use"))
+            }
+        });
+        parts.extend(off);
+        let (title, about, is_main) = screen_title(self.open, self.page, item, desk);
+        parts.push(Part::new("details", Role::Heading, title).about(about));
+        let acts = self.buttons(&item.id, &item.buttons);
+        let sets = item.buttons.iter().map(|button| button.sets.is_some());
+        let shown = acts.zip(sets).filter(|(_, sets)| !(is_main && *sets));
+        parts.extend(shown.map(|(part, _)| part));
+        parts.extend(self.switch(item));
+        parts.extend(self.groups("of the item ", item.groups()));
+        parts.extend(self.groups("", self.page.groups.iter()));
+        parts
+    }
+
+    fn scene(&self, field: &'a Field) -> Vec<Part> {
+        let Kind::Monitors { live, .. } = &field.kind else {
+            return Vec::new();
+        };
+        let mut parts = Vec::new();
+        if let Some(card) = live.as_ref().and_then(|live| live.card.as_ref()) {
+            let chosen = self.open.view(field, card).map(|view| &view.value);
+            let views = card.views.iter().map(|view| {
+                let press = Message::View(field.id.clone(), view.value.clone());
+                let id = of_view(&field.id, &view.value);
+                Part {
+                    is_on: Some(chosen == Some(&view.value)),
+                    ..Part::control(id, Role::RadioButton, view.label.as_str(), Some(press))
+                }
+            });
+            if card.views.len() > 1 {
+                let whole = of_field(&field.id, "views");
+                let whole = Part::new(whole, Role::RadioGroup, field.label.as_str());
+                parts.push(whole.holding(views.collect()));
+            }
+            let button = card.button.as_ref().map(std::slice::from_ref);
+            parts.extend(self.buttons(&field.id, button.unwrap_or_default()));
+        }
+        parts.extend(self.field(field));
+        parts
+    }
+
+    fn fact(&self, field: &Field) -> Vec<Part> {
+        let value = self.open.value(field).as_str().unwrap_or_default();
+        let help = field.help.as_deref().unwrap_or_default();
+        let shown = if value.is_empty() {
+            tr!("Not known")
+        } else {
+            value
+        };
+        let name = if self.app.is_copied(&field.id) {
+            tr!("Copied")
+        } else {
+            tr!("Copy")
+        };
+        let copy = Message::Copy(field.id.clone(), value.to_owned());
+        let copy = (!value.is_empty()).then_some(copy);
+        let id = of_field(&field.id, "copy");
+        vec![
+            words(
+                of_field(&field.id, "value"),
+                format!("{}: {shown}", field.label),
+            )
+            .about(help),
+            Part::control(id, Role::Button, format!("{name}, {}", field.label), copy),
+        ]
+    }
+
+    fn form(&self, field: &Field) -> Vec<Part> {
+        let Kind::Form {
+            note,
+            about,
+            problem,
+            inputs,
+            buttons,
+            ..
+        } = &field.kind
+        else {
+            return Vec::new();
+        };
+        let form = self.section.form_of(&field.id);
+        let own = [&field.help, note].map(|words| words.as_deref().unwrap_or_default());
+        let fold = Some(Message::Form(field.id.clone()));
+        let id = of_field(&field.id, "form");
+        let mut parts = vec![Part {
+            is_open: Some(form.is_some()),
+            ..Part::control(id, Role::Button, field.label.as_str(), fold).about(joined(&own))
+        }];
+        let Some(form) = form else {
+            return parts;
+        };
+        for input in inputs {
+            parts.extend(self.input(field, form, inputs, input));
+        }
+        let buttons = buttons.iter().map(|button| {
+            let can = !button.sends || form.can_send(inputs);
+            let press = press(button, Some(&field.id)).filter(|_| can);
+            let name = format!("{}, {}", button.label, field.label);
+            Part::control(of_button(&field.id, button), Role::Button, name, press)
+        });
+        parts.extend(buttons);
+        let id = of_field(&field.id, "about");
+        parts.extend(match (problem, about) {
+            (Some(problem), _) => Some(Part::new(id, Role::Alert, problem.as_str())),
+            (None, Some(about)) => Some(words(id, about.as_str())),
+            (None, None) => None,
+        });
+        parts
+    }
+
+    fn input(&self, field: &Field, form: &Form, inputs: &[Input], input: &Input) -> Vec<Part> {
+        let id = of_field(&field.id, &format!("input {}", input.id));
+        let help = input.help.as_deref().unwrap_or_default();
+        let is_free = self.is_free && !form.is_sent && form.is_usable(inputs, input);
+        let word = form.word(input);
+        match &input.kind {
+            Typed::File { .. } => Vec::new(),
+            Typed::Choice { options } => {
+                let options = options.iter().map(|option| {
+                    let press = Message::Type(input.id.clone(), option.value.clone());
+                    let own = format!("{id} {}", option.value);
+                    let press = is_free.then_some(press);
+                    Part {
+                        is_on: Some(option.value == word),
+                        ..Part::control(own, Role::RadioButton, option.label.as_str(), press)
+                    }
+                });
+                let whole = Part::new(format!("{id} whole"), Role::RadioGroup, &*input.label);
+                vec![whole.about(help).holding(options.collect())]
+            }
+            Typed::Text => vec![Part::input(id, &*input.label, word, is_free).about(help)],
+            Typed::Secret => {
+                let shown = if form.is_bare {
+                    word.to_owned()
+                } else {
+                    "•".repeat(word.chars().count())
+                };
+                let name = if form.is_bare {
+                    tr!("Hide")
+                } else {
+                    tr!("Show")
+                };
+                let press = is_free.then_some(Message::Bare);
+                let bare = of_field(&field.id, "bare");
+                vec![
+                    Part {
+                        role: Role::PasswordInput,
+                        ..Part::input(id, &*input.label, &shown, is_free).about(help)
+                    },
+                    Part::control(
+                        bare,
+                        Role::Button,
+                        format!("{name}, {}", input.label),
+                        press,
+                    ),
+                ]
+            }
+        }
+    }
+
+    fn options<'b>(
+        &self,
+        field: &Field,
+        label: &str,
+        options: impl Iterator<Item = &'b Choice>,
+        about: String,
+    ) -> Part {
+        let value = self.open.value(field).as_str();
+        let options = options.map(|option| {
+            let press = self.set(field, option.value.as_str().into());
+            let id = of_field(&field.id, &format!("option {}", option.value));
+            Part {
+                is_on: Some(value == Some(option.value.as_str())),
+                ..Part::control(id, Role::RadioButton, option.label.as_str(), press)
+            }
+        });
+        let id = of_field(&field.id, "whole");
+        let whole = Part::new(id, Role::RadioGroup, label);
+        whole.about(about).holding(options.collect())
+    }
+
+    fn halves(&self, field: &Field, about: String) -> Vec<Part> {
+        let mut parts = self.choice(field, about);
+        let label = field.second.as_deref().unwrap_or_default();
+        let own = self.open.parts(field);
+        if are_parts_spread(field) {
+            parts.push(self.options(field, label, own.into_iter(), String::new()));
+        } else {
+            let value = self.open.value(field).as_str();
+            let mut own = own.into_iter();
+            let part = own.find(|part| Some(part.value.as_str()) == value);
+            let name = joined_name(label, part.map_or("", |part| &part.label));
+            parts.extend(self.picker(field, Some(0), name, String::new()));
+        }
+        parts
+    }
+
+    fn shares(&self, field: &Field, options: &[Choice], about: String) -> Part {
+        let own = self.open.items(field);
+        let cells = options.iter().map(|option| {
+            let is_here = own.contains(&option.value.as_str());
+            let holder = self.open.holder(field, &option.value);
+            let place = match holder {
+                _ if is_here => tr!("here"),
+                Some(holder) => holder.label.as_str(),
+                None => tr!("any"),
+            };
+            let press = Message::Share(field.id.clone(), option.value.clone());
+            let id = of_field(&field.id, &format!("option {}", option.value));
+            let name = format!("{}, {place}", option.label);
+            Part {
+                is_on: Some(is_here),
+                ..Part::control(id, Role::CheckBox, name, self.is_free.then_some(press))
+            }
+        });
+        self.whole(field, about, cells.collect())
+    }
+
     fn about(&self, field: &Field) -> String {
         let is_changed = self.open.changes.contains_key(&field.id);
         let changed = is_changed.then(|| tr!("Changed, not applied"));
@@ -503,9 +1013,10 @@ impl Look<'_> {
         let mut parts = Vec::new();
         if has_reset(field) && !self.open.is_usual(field) {
             let (id, name) = (of_field(&field.id, "reset"), tr!("Reset {}", field.label));
-            parts.push(self.act(id, name, true, Message::Reset(field.id.clone())));
+            let look = self.of(field);
+            parts.push(look.act(id, name, true, Message::Reset(field.id.clone())));
         }
-        parts.extend(self.control(field));
+        parts.extend(self.of(field).control(field));
         parts
     }
 
@@ -551,7 +1062,14 @@ impl Look<'_> {
                         .about(about)
                 }]
             }
+            Kind::Choice { .. } if field.second.is_some() => self.halves(field, about),
+            Kind::Choice { options, .. } if is_spread(field) => {
+                vec![self.options(field, label, options.iter(), about)]
+            }
             Kind::Choice { .. } | Kind::Font { .. } => self.choice(field, about),
+            Kind::Share { options, .. } => vec![self.shares(field, options, about)],
+            Kind::Fact => self.fact(field),
+            Kind::Form { .. } => self.form(field),
             Kind::Several { options } => vec![self.boxes(field, options, about)],
             Kind::File { .. } => self.file(field, about),
             Kind::Action { button, disabled } => {
@@ -565,14 +1083,14 @@ impl Look<'_> {
             }
             Kind::Buttons { buttons } => {
                 let parts = buttons.iter().map(|button| {
-                    let press = (!button.disabled).then(|| Message::Run(button.id.clone()));
+                    let press = press(button, None);
                     let name = format!("{label}, {}", button.label);
                     Part::control(of_button(&field.id, button), Role::Button, name, press)
                         .about(about.clone())
                 });
                 parts.collect()
             }
-            Kind::Monitors { monitors } => vec![self.desk(field, monitors, about)],
+            Kind::Monitors { monitors, .. } => vec![self.desk(field, monitors, about)],
             Kind::List { options, add } => {
                 let add = add.as_deref().unwrap_or(tr!("Add"));
                 let mut parts = self.picker(field, None, format!("{label}, {add}"), about);
@@ -736,34 +1254,29 @@ impl Look<'_> {
             .iter()
             .flatten()
             .filter_map(|name| monitors.iter().find(|monitor| monitor.name == *name));
+        let main = self.open.main(field);
         let monitors = known.map(|monitor| {
             let own = of_field(id, &format!("monitor {}", monitor.name));
             let press = Message::Mark(id.clone(), monitor.name.clone());
             let name = monitor.name.as_str();
+            let item = item_of(self.page, monitor);
+            let label = item.map_or(monitor.label.as_deref(), |item| Some(&item.title));
+            let main = (main == Some(name)).then(|| tr!("Main screen"));
+            let [_, shares] = about_of(self.open, item, monitor);
+            let words = [
+                label.unwrap_or_default(),
+                main.unwrap_or_default(),
+                &shares,
+                tr!("The arrow keys move it"),
+            ];
             Part {
                 is_on: Some(marked == Some(name)),
-                ..Part::control(own, Role::RadioButton, name, Some(press))
-                    .about(monitor.label.as_deref().unwrap_or_default())
+                moves: self.is_free.then(|| id.clone()),
+                ..Part::control(own, Role::RadioButton, name, Some(press)).about(joined(&words))
             }
         });
-        let name = marked.unwrap_or_default();
-        let shifts = [
-            (tr!("Move {} left", name), Towards::Left),
-            (tr!("Move {} right", name), Towards::Right),
-            (tr!("Move {} up", name), Towards::Up),
-            (tr!("Move {} down", name), Towards::Down),
-        ];
-        let shifts = shifts.into_iter().map(|(name_of, towards)| {
-            let can = desk::can_shift(&rows, name, towards);
-            let shift = Message::Shift(id.clone(), towards);
-            self.act(of_shift(id, towards), name_of, can, shift)
-        });
-        self.whole(field, about, monitors.chain(shifts).collect())
+        self.whole(field, about, monitors.collect())
     }
-}
-
-pub fn of_shift(field: &str, towards: Towards) -> String {
-    of_field(field, &format!("shift {towards:?}"))
 }
 
 fn joined_name(label: &str, value: &str) -> String {

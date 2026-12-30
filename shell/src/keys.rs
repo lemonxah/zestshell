@@ -1,5 +1,5 @@
 use crate::dialog::Dialog;
-use crate::message::{Message, Panel};
+use crate::message::{Message, Panel, Press};
 use crate::services::{Order, tray};
 use crate::state::{Held, State};
 use crate::view::{Place, SESSIONS};
@@ -171,6 +171,7 @@ pub fn goes_away(message: &Message) -> bool {
         message,
         Message::Start(_)
             | Message::StartApp(_)
+            | Message::Press(_, Press::Click | Press::Right | Press::Middle)
             | Message::Capture(_)
             | Message::Workspace(_)
             | Message::Session(_)

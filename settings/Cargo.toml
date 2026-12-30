@@ -24,6 +24,7 @@ zbus = { version = "6.9.0", default-features = false, features = ["proxy", "toki
 zestshell-common = { path = "../crates/common" }
 zestshell-settings-protocol = { path = "../crates/settings-protocol", features = ["client"] }
 zestshell-ui = { path = "../crates/ui" }
+zestwall-engine = { path = "../crates/wallpaper-engine" }
 
 [dev-dependencies]
 accesskit_consumer = "0.39.3"

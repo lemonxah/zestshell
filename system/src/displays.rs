@@ -285,6 +285,7 @@ fn page(displays: &[Display], is_pending: bool) -> Option<Page> {
             label: Some(display.model.clone()).filter(|model| !model.is_empty()),
             width: display.size().0,
             height: display.size().1,
+            ..Monitor::default()
         });
         let order = Field::monitors(ORDER, "Places", &rows(displays), monitors.collect());
         groups.push(Group::new("", vec![order]));

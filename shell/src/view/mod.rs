@@ -53,6 +53,7 @@ pub enum Place {
     Dialog(Dialog, String),
     Toasts(String),
     Osd(String),
+    Name(String),
     Tip(String, i32),
 }
 
@@ -70,6 +71,7 @@ impl Place {
             | Self::Dialog(_, name)
             | Self::Toasts(name)
             | Self::Osd(name)
+            | Self::Name(name)
             | Self::Tip(name, _) => name,
         }
     }
@@ -84,6 +86,7 @@ pub fn build(state: &State, place: &Place) -> View {
         Place::Dialog(wanted, _) => dialog::dialog(state, *wanted),
         Place::Toasts(_) => notes::toasts(state),
         Place::Osd(_) => osd(state),
+        Place::Name(monitor) => name(state, monitor),
         Place::Tip(..) => tip(state),
     }
 }
@@ -234,6 +237,21 @@ pub fn volume_icon(device: Option<&Device>) -> Icon {
 }
 
 const OSD_WIDTH: f32 = 304.0;
+
+fn name(state: &State, monitor: &str) -> View {
+    let look = &state.look;
+    let mut lines = vec![text(monitor, 44.0, look.text).weight(700)];
+    let models = state.names.as_ref().map(|names| &names.models);
+    let model = models.and_then(|models| models.get(monitor));
+    if let Some(model) = model.filter(|model| !model.is_empty()) {
+        lines.push(text(model, TITLE, look.muted));
+    }
+    let lines = lines
+        .into_iter()
+        .map(|line| line.place(Align::Middle, Align::Middle));
+    let inside = column(lines).gap(4.0).pad(26.0, 40.0);
+    sheet(look, inside).radius(24.0)
+}
 
 fn osd(state: &State) -> View {
     let look = &state.look;

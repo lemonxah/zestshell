@@ -1,10 +1,13 @@
 use crate::bus::{self, Listed};
-use crate::desk::{self, Towards};
+use crate::desk::{self, Rows, Towards};
 use crate::fonts::{self, Fonts};
+use crate::outline::{of_page, of_place};
 use crate::palette::{self, Palette};
 use crate::reveal::{keep_in_view, reveal};
 use crate::search::{self, Entry, Hit, Search};
+use crate::spots::show;
 use crate::thumbnail;
+use crate::view;
 use crate::walk::{self, Act, Walk};
 use iced::advanced::widget::Id;
 use iced::theme::{self, Style};
@@ -12,14 +15,16 @@ use iced::widget::image::Handle;
 use iced::widget::operation::{AbsoluteOffset, focus, scroll_to, select_all};
 use iced::{Subscription, Task, Theme};
 use serde_json::Value as Json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use zestshell_common::tr;
 use zestshell_settings_protocol::{
-    Changes, Choice, Description, Field, Kind, Registration, folders,
+    Button, Card, Changes, Choice, Description, Field, Input, Item, Kind, Live, Monitor, Page,
+    Registration, Tab, Typed, View, folders,
 };
+use zestwall_engine::{Falling, Fit, Settings};
 
 pub const LONG_LIST: usize = 12;
 const SETTLED: Duration = Duration::from_secs(1);
@@ -28,11 +33,18 @@ pub const LINE: f32 = 34.0;
 pub const HIT: f32 = 58.0;
 const LIT: Duration = Duration::from_millis(1800);
 const SAVED: Duration = Duration::from_secs(4);
-const WAIT: Duration = Duration::from_millis(300);
+const WAIT: Duration = Duration::from_millis(1500);
+const COPIED: Duration = Duration::from_secs(2);
 const TOP: AbsoluteOffset = AbsoluteOffset { x: 0.0, y: 0.0 };
 const SHADE: f32 = 1e-6;
 const USUAL_SIZE: &str = "11";
 const FIRST: &str = "shell";
+const LARGE: [&str; 2] = ["shell", "system"];
+const MOST_TABS: usize = 6;
+pub const OFFERS: usize = 4;
+const EACH: &str = "each";
+
+pub type Small = (PathBuf, bool);
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -41,7 +53,19 @@ pub enum Message {
     Described(usize, u64, Box<Result<Description, String>>),
     Changed,
     Reload,
-    Page(usize),
+    Page(usize, usize),
+    Item(String),
+    Tab(String, String),
+    Go(String),
+    Form(String),
+    Type(String, String),
+    Bare,
+    Send(String),
+    Picked(usize, String, Option<PathBuf>),
+    Sent(usize, String, Result<(), String>),
+    Used(usize, String, Result<(), String>),
+    Copy(String, String),
+    Uncopy(u64),
     Set(String, Json),
     Unfold(String, Option<usize>),
     Fold,
@@ -58,9 +82,12 @@ pub enum Message {
     Reset(String),
     Browse(String),
     Browsed(usize, String, Option<PathBuf>),
-    Thumbnail(usize, String, PathBuf, Option<Handle>),
+    Thumbnail(usize, Small, Option<Handle>),
     Mark(String, String),
+    View(String, String),
     Shift(String, Towards),
+    Place(String, Rows),
+    Share(String, String),
     Run(String),
     Ran(usize, Result<(), String>),
     Apply,
@@ -164,6 +191,10 @@ pub fn page_id() -> Id {
     Id::new("page")
 }
 
+pub fn details_id() -> Id {
+    Id::new("details")
+}
+
 pub fn field_id(id: &str) -> Id {
     format!("field {id}").into()
 }
@@ -201,8 +232,10 @@ pub struct Open {
     pub list: Option<List>,
     pub marked: BTreeMap<String, String>,
     pub fonts: Arc<Fonts>,
+    used: BTreeMap<String, (Json, bool)>,
     icons: BTreeMap<PathBuf, Option<Handle>>,
-    thumbnails: BTreeMap<String, (PathBuf, Option<Handle>)>,
+    thumbnails: BTreeMap<Small, (Option<Handle>, bool)>,
+    offers: Vec<PathBuf>,
 }
 
 pub enum State {
@@ -216,8 +249,19 @@ pub struct Section {
     pub page: usize,
     pub saving: bool,
     pub notice: Option<Notice>,
+    items: BTreeMap<String, String>,
+    tabs: BTreeMap<String, String>,
+    pub form: Option<Form>,
     index: Vec<Entry>,
     turn: u64,
+}
+
+#[derive(Debug, Default)]
+pub struct Form {
+    pub field: String,
+    pub is_bare: bool,
+    pub is_sent: bool,
+    words: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,9 +283,12 @@ pub struct App {
     pub search: Search,
     pub shows_menu: bool,
     pub is_ready: bool,
+    pub(crate) side: f32,
     pub(crate) walk: Walk,
     lit: Option<Lit>,
     jumps: u64,
+    copied: Option<(String, u64)>,
+    copies: u64,
     fonts: Arc<Fonts>,
     worn: Option<String>,
     wanted: Option<String>,
@@ -262,8 +309,10 @@ impl Open {
             list: None,
             marked: BTreeMap::new(),
             fonts: Arc::default(),
+            used: BTreeMap::new(),
             icons: BTreeMap::new(),
             thumbnails: BTreeMap::new(),
+            offers: Vec::new(),
         }
     }
 
@@ -278,6 +327,18 @@ impl Open {
                 let fonts = fits.map(|family| Pick::font(family.name));
                 let unset = unset.as_deref().map(Pick::unset);
                 found(unset.into_iter().chain(fonts), words)
+            }
+            Kind::Choice { options, unset } if field.second.is_some() => {
+                if slot.is_some() {
+                    let parts = self.parts(field).into_iter();
+                    return found(parts.map(Pick::option), words);
+                }
+                let whole = leads(options).into_iter().map(|lead| Pick {
+                    label: lead.group.as_deref().unwrap_or(&lead.label),
+                    ..Pick::option(lead)
+                });
+                let unset = unset.as_deref().map(Pick::unset);
+                found(unset.into_iter().chain(whole), words)
             }
             Kind::Choice { options, unset } => picks(options, unset.as_deref(), words),
             Kind::List { options, .. } => {
@@ -294,10 +355,136 @@ impl Open {
         }
     }
 
+    fn option<'a>(&'a self, field: &'a Field) -> Option<&'a Choice> {
+        let Kind::Choice { options, .. } = &field.kind else {
+            return None;
+        };
+        let value = self.value(field).as_str()?;
+        options.iter().find(|option| option.value == value)
+    }
+
+    pub fn parts<'a>(&'a self, field: &'a Field) -> Vec<&'a Choice> {
+        let Kind::Choice { options, .. } = &field.kind else {
+            return Vec::new();
+        };
+        let known = self.option(field).or(options.first());
+        let whole = known.map(|option| &option.group);
+        let parts = options.iter();
+        parts
+            .filter(|option| Some(&option.group) == whole)
+            .collect()
+    }
+
+    pub fn holder<'a>(&'a self, field: &'a Field, option: &str) -> Option<&'a Choice> {
+        let Kind::Share { holders, .. } = &field.kind else {
+            return None;
+        };
+        holders.iter().find(|holder| {
+            let other = self.description.field(&holder.value);
+            other.is_some_and(|other| self.items(other).contains(&option))
+        })
+    }
+
+    fn share(&mut self, id: &str, option: &str) {
+        let Some(field) = self.description.field(id) else {
+            return;
+        };
+        let Kind::Share { options, holders } = &field.kind else {
+            return;
+        };
+        let place = |value: &String| options.iter().position(|known| known.value == *value);
+        let is_here = self.items(field).contains(&option);
+        let has = |holder: &&Choice| {
+            let other = self.description.field(&holder.value);
+            holder.value != id && other.is_some_and(|other| self.items(other).contains(&option))
+        };
+        let others: Vec<String> = holders
+            .iter()
+            .filter(has)
+            .map(|holder| holder.value.clone())
+            .collect();
+        let mut own: Vec<String> = self.items(field).into_iter().map(Into::into).collect();
+        let is_in_order = own.is_sorted_by_key(place);
+        if is_here {
+            own.retain(|one| one != option);
+        } else {
+            own.push(option.to_owned());
+        }
+        if is_in_order {
+            own.sort_by_key(place);
+        }
+        for other in others {
+            self.arrange(&other, |items| items.retain(|one| one != option));
+        }
+        self.set(id, own.into());
+    }
+
     pub fn items<'a>(&'a self, field: &'a Field) -> Vec<&'a str> {
         let items = self.value(field).as_array();
         let items = items.into_iter().flatten();
         items.filter_map(Json::as_str).collect()
+    }
+
+    pub fn is_usable(&self, field: &Field) -> bool {
+        let Some(when) = &field.when else {
+            return true;
+        };
+        let Some(other) = self.description.field(&when.id) else {
+            return true;
+        };
+        match self.value(other) {
+            Json::Bool(is_on) => when.fits(&is_on.to_string()),
+            value => when.fits(value.as_str().unwrap_or_default()),
+        }
+    }
+
+    fn drop_unusable(&mut self) {
+        let fields = self.description.fields().map(|(_, field)| field);
+        let unusable = fields.filter(|field| !self.is_usable(field) && self.is_shown(field));
+        let unusable: Vec<String> = unusable.map(|field| field.id.clone()).collect();
+        for id in unusable {
+            self.changes.remove(&id);
+        }
+    }
+
+    fn carry(&mut self, old: &Self) {
+        self.used.extend(
+            old.used
+                .iter()
+                .filter(|(_, one)| !one.1)
+                .map(|(id, one)| (id.clone(), one.clone())),
+        );
+        for (id, value) in &old.changes {
+            let Some(field) = self.description.field(id) else {
+                continue;
+            };
+            let is_shown = same(
+                value,
+                old.description
+                    .field(id)
+                    .map_or(&Json::Null, |one| &one.value),
+            );
+            let is_kept = !is_shown && !same(value, &field.value);
+            let still_fits = value.is_null() || field.accepts(value) || old.is_wrong(field);
+            if is_kept && still_fits {
+                self.changes.insert(id.clone(), value.clone());
+            }
+        }
+        self.marked.clone_from(&old.marked);
+        self.list.clone_from(&old.list);
+        self.icons.clone_from(&old.icons);
+        self.offers.clone_from(&old.offers);
+        let known = old.thumbnails.iter();
+        self.thumbnails = known
+            .map(|(path, (handle, _))| (path.clone(), (handle.clone(), false)))
+            .collect();
+    }
+
+    pub fn has_changes_in(&self, page: &Page, item: &Item) -> bool {
+        let is_part = |one: &&Item| one.id == item.id || one.within.as_ref() == Some(&item.id);
+        let groups = page.items.iter().filter(is_part).flat_map(Item::groups);
+        let mut fields = groups.flat_map(|group| &group.fields);
+        fields.any(|field| self.changes.contains_key(&field.id))
     }
 
     pub fn icon(&self, path: &Path) -> Option<&Handle> {
@@ -369,6 +556,13 @@ impl Open {
                 Some(self.fonts.used(name).unwrap_or(name))
             }
             Kind::List { .. } => self.items(field).get(slot?).copied(),
+            Kind::Choice { ref options, .. } if field.second.is_some() && slot.is_none() => {
+                let group = &self.option(field)?.group;
+                let mut leads = leads(options).into_iter();
+                leads
+                    .find(|lead| lead.group == *group)
+                    .map(|lead| lead.value.as_str())
+            }
             _ => value,
         }
     }
@@ -399,6 +593,21 @@ impl Open {
                 None => items.push(value),
             });
         }
+        if let (Kind::Choice { options, .. }, Some(lead), true, None) =
+            (&field.kind, &value, field.second.is_some(), slot)
+        {
+            if self.picked(field, None) == Some(lead.as_str()) {
+                return;
+            }
+            let whole = options.iter().find(|option| option.value == *lead);
+            let whole = whole.map(|option| &option.group);
+            let now = self.option(field).map(|option| &option.label);
+            let mut parts = options
+                .iter()
+                .filter(|option| Some(&option.group) == whole && Some(&option.label) == now);
+            let part = parts.next().map_or(lead, |option| &option.value).clone();
+            return self.set(id, part.into());
+        }
         let (Kind::Font { sized, .. }, Some(name)) = (&field.kind, &value) else {
             return self.set(id, value.into());
         };
@@ -420,6 +629,9 @@ impl Open {
     }
 
     pub fn value<'a>(&'a self, field: &'a Field) -> &'a Json {
+        if let Some((used, _)) = self.used.get(&field.id) {
+            return used;
+        }
         match self.changes.get(&field.id) {
             Some(Json::Null) => &field.usual,
             Some(changed) => changed,
@@ -452,8 +664,172 @@ impl Open {
     }
 
     pub fn thumbnail(&self, field: &Field) -> Option<&Handle> {
-        let (path, handle) = self.thumbnails.get(&field.id)?;
-        (Some(path) == self.picture(field).as_ref()).then_some(handle.as_ref()?)
+        let is_round = matches!(field.kind, Kind::File { round: true, .. });
+        self.drawn(self.picture(field)?, is_round)
+    }
+
+    pub fn small(&self, path: &Path) -> Option<&Handle> {
+        self.drawn(path.to_owned(), false)
+    }
+
+    fn drawn(&self, path: PathBuf, is_round: bool) -> Option<&Handle> {
+        self.thumbnails.get(&(path, is_round))?.0.as_ref()
+    }
+
+    pub fn role<'a>(&'a self, live: &'a Live, role: &str) -> Option<&'a Json> {
+        let field = live.fields.get(role);
+        let field = field.and_then(|id| self.description.field(id));
+        let value = field.map(|field| self.value(field));
+        value
+            .or_else(|| live.values.get(role))
+            .filter(|value| !value.is_null())
+    }
+
+    fn role_picture(&self, live: &Live, role: &str) -> Option<PathBuf> {
+        let field = live.fields.get(role);
+        match field.and_then(|id| self.description.field(id)) {
+            Some(field) => self.picture(field),
+            None => self.role(live, role)?.as_str().map(PathBuf::from),
+        }
+    }
+
+    pub fn face(&self, live: &Live) -> Option<&Handle> {
+        self.drawn(self.role_picture(live, "face")?, true)
+    }
+
+    pub fn backdrop(&self, live: &Live, monitor: &Monitor) -> Option<(PathBuf, Fit)> {
+        if let Some(picture) = &monitor.picture {
+            return Some((picture.clone(), Fit::Repeat));
+        }
+        let way = self.role(live, "way").and_then(Json::as_str);
+        if way == Some(EACH) {
+            let field = monitor.opens.as_deref();
+            let field = field.and_then(|id| self.description.field(id));
+            if let Some(own) = field.and_then(|field| self.picture(field)) {
+                return Some((own, Fit::Repeat));
+            }
+        }
+        let fit = way.and_then(Fit::named).unwrap_or_default();
+        Some((self.role_picture(live, "picture")?, fit))
+    }
+
+    pub fn effects(&self, live: &Live) -> Settings {
+        let trails = self.role(live, "pointer").and_then(Json::as_array);
+        let has = |name: &str| trails.is_some_and(|trails| trails.iter().any(|one| one == name));
+        let number = |role: &str, usual: f32| {
+            let number = self.role(live, role).and_then(Json::as_f64);
+            number.map_or(usual, |number| number as f32)
+        };
+        let falling = self.role(live, "falling").and_then(Json::as_str);
+        let usual = Settings::default();
+        Settings {
+            ripples: has("ripples"),
+            gas: has("gas"),
+            particles: has("particles"),
+            falling: falling.and_then(Falling::named).unwrap_or_default(),
+            amount: number("amount", usual.amount),
+            wind: number("wind", usual.wind),
+        }
+    }
+
+    pub fn view<'a>(&'a self, field: &Field, card: &'a Card) -> Option<&'a View> {
+        let chosen = self.marked.get(&format!("{} view", field.id));
+        let mut views = card.views.iter();
+        let chosen = chosen.and_then(|value| views.find(|view| view.value == *value));
+        chosen.or(card.views.first())
+    }
+
+    pub fn offers(&self, field: &Field) -> Vec<&Path> {
+        let Kind::File {
+            endings,
+            offers: true,
+            ..
+        } = &field.kind
+        else {
+            return Vec::new();
+        };
+        let fits = |path: &Path| {
+            let ending = path.extension().unwrap_or_default().to_ascii_lowercase();
+            endings.iter().any(|known| *known.as_str() == *ending)
+        };
+        let own = self.description.fields().map(|(_, field)| field);
+        let own = own.filter(|field| matches!(field.kind, Kind::File { offers: true, .. }));
+        let own = own.filter_map(|field| match &field.kind {
+            Kind::File { picture, .. } => picture.as_deref(),
+            _ => None,
+        });
+        let mut offers: Vec<&Path> = Vec::new();
+        for path in own.chain(self.offers.iter().map(PathBuf::as_path)) {
+            if fits(path) && !offers.contains(&path) {
+                offers.push(path);
+            }
+        }
+        offers.truncate(OFFERS);
+        let chosen = self.changes.get(&field.id).and_then(Json::as_str);
+        if let Some(chosen) = chosen.map(Path::new)
+            && !offers.contains(&chosen)
+        {
+            offers.truncate(OFFERS - 1);
+            offers.push(chosen);
+        }
+        offers
+    }
+
+    fn all_pictures(&self) -> BTreeSet<Small> {
+        let mut all = BTreeSet::new();
+        for (_, field) in self.description.fields() {
+            let is_round = matches!(field.kind, Kind::File { round: true, .. });
+            all.extend(self.picture(field).map(|path| (path, is_round)));
+            let offers = self.offers(field).into_iter();
+            all.extend(offers.map(|path| (path.to_owned(), false)));
+            if let Kind::Monitors {
+                monitors,
+                live: Some(live),
+                ..
+            } = &field.kind
+            {
+                let backs = monitors.iter();
+                all.extend(backs.filter_map(|one| Some((self.backdrop(live, one)?.0, false))));
+                all.extend(self.role_picture(live, "face").map(|path| (path, true)));
+            }
+        }
+        all
+    }
+
+    pub fn is_shown(&self, field: &Field) -> bool {
+        field.when.as_ref().is_none_or(|when| !when.hides) || self.is_usable(field)
+    }
+
+    pub fn is_of_another_monitor(&self, field: &Field) -> bool {
+        self.monitor_of(&field.id)
+            .is_some_and(|(desk, monitor)| self.mark(desk) != Some(monitor))
+    }
+
+    fn monitor_of(&self, id: &str) -> Option<(&Field, &str)> {
+        self.description.fields().find_map(|(_, field)| {
+            let Kind::Monitors {
+                monitors,
+                fixed: true,
+                ..
+            } = &field.kind
+            else {
+                return None;
+            };
+            let mut monitors = monitors.iter();
+            let monitor = monitors.find(|one| one.opens.as_deref() == Some(id))?;
+            Some((field, monitor.name.as_str()))
+        })
+    }
+
+    pub fn wanted(&self) -> Changes {
+        let is_wanted = |id: &str| {
+            let field = self.description.field(id);
+            field.is_none_or(|field| self.is_usable(field))
+        };
+        let changes = self.changes.iter().filter(|(id, _)| is_wanted(id));
+        changes
+            .map(|(id, value)| (id.clone(), value.clone()))
+            .collect()
     }
 
     fn picture(&self, field: &Field) -> Option<PathBuf> {
@@ -480,11 +856,38 @@ impl Open {
     }
 
     pub fn mark<'a>(&'a self, field: &'a Field) -> Option<&'a str> {
-        let Kind::Monitors { monitors } = &field.kind else {
+        let Kind::Monitors { monitors, .. } = &field.kind else {
             return None;
         };
+        let is_there = |name: &&str| monitors.iter().any(|monitor| monitor.name == **name);
         let marked = self.marked.get(&field.id).map(String::as_str);
-        marked.or_else(|| monitors.first().map(|monitor| monitor.name.as_str()))
+        marked
+            .filter(is_there)
+            .or_else(|| self.main(field))
+            .or_else(|| monitors.first().map(|monitor| monitor.name.as_str()))
+    }
+
+    pub fn main<'a>(&'a self, field: &'a Field) -> Option<&'a str> {
+        let Kind::Monitors { monitors, main, .. } = &field.kind else {
+            return None;
+        };
+        let chosen = main.as_deref().and_then(|id| self.description.field(id));
+        let chosen = chosen.and_then(|field| self.value(field).as_str());
+        let known = monitors
+            .iter()
+            .find(|one| Some(one.name.as_str()) == chosen);
+        let known = known.or_else(|| monitors.iter().find(|one| one.main));
+        known.map(|monitor| monitor.name.as_str())
+    }
+
+    fn main_item<'a>(&'a self, page: &'a Page) -> Option<&'a Item> {
+        let desk = self.description.field(page.picker.as_deref()?)?;
+        let Kind::Monitors { monitors, .. } = &desk.kind else {
+            return None;
+        };
+        let main = self.main(desk)?;
+        let monitor = monitors.iter().find(|monitor| monitor.name == main)?;
+        page.item(monitor.opens.as_deref()?)
     }
 
     fn shift(&mut self, id: &str, towards: Towards) {
@@ -500,6 +903,72 @@ impl Open {
     }
 }
 
+impl Form {
+    fn new(field: String) -> Self {
+        Self {
+            field,
+            ..Self::default()
+        }
+    }
+
+    pub fn word<'a>(&'a self, input: &'a Input) -> &'a str {
+        self.words.get(&input.id).unwrap_or(&input.value)
+    }
+
+    pub fn is_usable(&self, inputs: &[Input], input: &Input) -> bool {
+        let Some(when) = &input.when else {
+            return true;
+        };
+        let other = inputs.iter().find(|other| other.id == when.id);
+        other.is_none_or(|other| when.fits(self.word(other)))
+    }
+
+    pub fn can_send(&self, inputs: &[Input]) -> bool {
+        let is_right = |input: &Input| {
+            let is_asked = matches!(input.kind, Typed::File { .. });
+            is_asked || !self.is_usable(inputs, input) || input.accepts(self.word(input))
+        };
+        !self.is_sent && inputs.iter().all(is_right)
+    }
+
+    fn filled(&self, inputs: &[Input]) -> Json {
+        let used = inputs.iter().filter(|input| self.is_usable(inputs, input));
+        let words = used.map(|input| (input.id.clone(), self.word(input).into()));
+        Json::Object(words.collect())
+    }
+}
+
+pub fn press(button: &Button, form: Option<&str>) -> Option<Message> {
+    if button.disabled {
+        return None;
+    }
+    if let Some(sets) = &button.sets {
+        return Some(Message::Set(sets.id.clone(), sets.value.as_str().into()));
+    }
+    Some(match (&button.opens, form) {
+        (Some(id), _) => Message::Go(id.clone()),
+        (None, Some(field)) if button.sends => Message::Send(field.to_owned()),
+        _ => Message::Run(button.id.clone()),
+    })
+}
+
+fn leads(options: &[Choice]) -> Vec<&Choice> {
+    let mut leads: Vec<&Choice> = Vec::new();
+    for option in options {
+        if leads.iter().all(|lead| lead.group != option.group) {
+            leads.push(option);
+        }
+    }
+    leads
+}
+
+fn inputs(field: &Field) -> &[Input] {
+    match &field.kind {
+        Kind::Form { inputs, .. } => inputs,
+        _ => &[],
+    }
+}
+
 impl Section {
     fn new() -> Self {
         Self {
@@ -507,6 +976,9 @@ impl Section {
             page: 0,
             saving: false,
             notice: None,
+            items: BTreeMap::new(),
+            tabs: BTreeMap::new(),
+            form: None,
             index: Vec::new(),
             turn: 0,
         }
@@ -530,31 +1002,171 @@ impl Section {
         self.open().is_some_and(|open| !open.changes.is_empty())
     }
 
-    pub fn has_pages(&self) -> bool {
-        self.open()
-            .is_none_or(|open| open.description.pages.len() > 1)
-    }
-
     pub fn has_changes_on(&self, page: usize) -> bool {
         let page = self
             .open()
             .and_then(|open| Some((open, open.description.pages.get(page)?)));
         page.is_some_and(|(open, page)| {
-            let mut fields = page.groups.iter().flat_map(|group| &group.fields);
+            let mut fields = page.fields();
             fields.any(|field| open.changes.contains_key(&field.id))
         })
     }
 
+    fn shown_page(&self) -> Option<&Page> {
+        self.open()?.description.pages.get(self.page)
+    }
+
+    pub fn item(&self) -> Option<&Item> {
+        let page = self.shown_page()?;
+        let chosen = self.items.get(&page.title);
+        chosen
+            .and_then(|id| page.item(id))
+            .or_else(|| self.open()?.main_item(page))
+            .or_else(|| first_item(page))
+    }
+
+    pub fn tab<'a>(&'a self, item: &'a Item) -> Option<&'a Tab> {
+        let chosen = self.tabs.get(&item.id);
+        let chosen = chosen.and_then(|title| item.tabs.iter().find(|tab| tab.title == *title));
+        chosen.or(item.tabs.first())
+    }
+
     fn show(&mut self, id: &str) {
+        self.form = None;
         let Some(open) = self.open() else {
             return;
         };
-        let page = open.description.pages.iter().position(|page| {
-            let mut fields = page.groups.iter().flat_map(|group| &group.fields);
-            fields.any(|field| field.id == id)
+        let pages = &open.description.pages;
+        let page = pages
+            .iter()
+            .position(|page| page.fields().any(|field| field.id == id));
+        let Some(at) = page else {
+            return;
+        };
+        let title = pages[at].title.clone();
+        let item = pages[at].items.iter().find(|item| item.holds(id));
+        let item = item.map(|item| {
+            let tab = item.tabs.iter().find(|tab| tab.holds(id));
+            (item.id.clone(), tab.map(|tab| tab.title.clone()))
         });
-        self.page = page.unwrap_or(self.page);
+        self.page = at;
+        let marks = self.open().and_then(|open| open.monitor_of(id));
+        let marks = marks.map(|(desk, monitor)| (desk.id.clone(), monitor.to_owned()));
+        if let State::Open(open) = &mut self.state {
+            open.marked.extend(marks);
+        }
+        if let Some((item, tab)) = item {
+            self.tabs
+                .extend(tab.into_iter().map(|tab| (item.clone(), tab)));
+            self.items.insert(title, item);
+        }
     }
+
+    fn is_at_once(&self, id: &str) -> bool {
+        let field = self.open().and_then(|open| open.description.field(id));
+        field.is_some_and(|field| field.at_once)
+    }
+
+    pub fn form_of(&self, field: &str) -> Option<&Form> {
+        self.form.as_ref().filter(|form| form.field == field)
+    }
+
+    fn go(&mut self, id: &str) -> Task<Message> {
+        self.form = None;
+        let page = self.shown_page();
+        let page = page.filter(|page| page.item(id).is_some());
+        if let Some(title) = page.map(|page| page.title.clone()) {
+            self.items.insert(title, id.to_owned());
+            self.mark_item();
+            return reveal(page_id(), details_id());
+        }
+        self.show(id);
+        let field = self.open().and_then(|open| open.description.field(id));
+        if field.is_some_and(|field| matches!(field.kind, Kind::Form { .. })) {
+            self.form = Some(Form::new(id.to_owned()));
+        }
+        reveal(page_id(), field_id(id))
+    }
+
+    fn mark_item(&mut self) {
+        let Some(item) = self.item().map(|item| item.id.clone()) else {
+            return;
+        };
+        let Some(page) = self.shown_page() else {
+            return;
+        };
+        let marks: Vec<(String, String)> = page
+            .fields()
+            .filter_map(|field| {
+                let Kind::Monitors { monitors, .. } = &field.kind else {
+                    return None;
+                };
+                let monitor = monitors
+                    .iter()
+                    .find(|one| one.opens.as_ref() == Some(&item));
+                Some((field.id.clone(), monitor?.name.clone()))
+            })
+            .collect();
+        if let State::Open(open) = &mut self.state {
+            open.marked.extend(marks);
+        }
+    }
+
+    fn show_part(&mut self, start: &str) {
+        let has = |item: &Item| {
+            let mut fields = item.groups().flat_map(|group| &group.fields);
+            fields.any(|field| field.id.starts_with(start))
+        };
+        let Some(open) = self.open() else {
+            return;
+        };
+        let pages = &open.description.pages;
+        let page = pages
+            .iter()
+            .position(|page| page.fields().any(|field| field.id.starts_with(start)));
+        let Some(at) = page else {
+            return;
+        };
+        self.page = at;
+        if self.item().is_some_and(|item| !has(item))
+            && let Some(page) = self.shown_page()
+            && let Some(item) = page.items.iter().find(|item| has(item))
+        {
+            let (title, item) = (page.title.clone(), item.id.clone());
+            self.items.insert(title, item);
+        }
+    }
+
+    fn follow_items(&mut self, new: &Description) {
+        for page in new.pages.iter().filter(|page| !page.items.is_empty()) {
+            let old = self.open().map(|open| &open.description.pages);
+            let old = old.and_then(|pages| pages.iter().find(|one| one.title == page.title));
+            let chosen = self.items.get(&page.title);
+            let is_there = chosen.is_some_and(|id| page.item(id).is_some());
+            let was = old.zip(chosen).and_then(|(old, id)| old.item(id));
+            if is_there && !was.is_some_and(|was| was.adds) {
+                continue;
+            }
+            let is_new =
+                |item: &&Item| was.is_some() && old.is_some_and(|old| old.item(&item.id).is_none());
+            let outer = was.and_then(|was| page.item(was.within.as_ref()?));
+            let next = outer.or_else(|| page.items.iter().find(is_new));
+            let Some(next) = next.map(|item| item.id.clone()) else {
+                if !is_there {
+                    self.items.remove(&page.title);
+                }
+                continue;
+            };
+            self.items.insert(page.title.clone(), next);
+            self.form = None;
+        }
+    }
+}
+
+fn first_item(page: &Page) -> Option<&Item> {
+    let mut listed = page.items.iter().filter(|item| item.within.is_none());
+    let on = listed.clone().find(|item| item.on);
+    on.or_else(|| listed.next())
 }
 
 async fn pause(time: Duration) {
@@ -587,6 +1199,7 @@ impl App {
         Self {
             palette,
             wanted,
+            side: view::side(),
             ..Self::default()
         }
     }
@@ -613,6 +1226,44 @@ impl App {
 
     pub fn section(&self) -> Option<&Section> {
         self.sections.get(&self.chosen)
+    }
+
+    pub fn programs(&self) -> impl Iterator<Item = (usize, &Registration, &Section)> {
+        self.places.iter().enumerate().map_while(|(at, place)| {
+            let section = self.sections.get(&at)?;
+            let is_read = !matches!(section.state, State::Loading);
+            (is_read || self.is_ready).then_some((at, place, section))
+        })
+    }
+
+    pub fn is_tabbed(&self, at: usize) -> bool {
+        let is_large = self
+            .places
+            .get(at)
+            .is_some_and(|place| LARGE.contains(&place.id.as_str()));
+        let open = self.sections.get(&at).and_then(Section::open);
+        let pages = open.map_or(0, |open| open.description.pages.len());
+        !is_large && pages <= MOST_TABS
+    }
+
+    fn is_listed(&self) -> bool {
+        self.programs().any(|(at, ..)| at == self.chosen)
+    }
+
+    fn show_place(&self, was_listed: bool) -> Task<Message> {
+        let Some(section) = self.section().filter(|_| !was_listed && self.is_listed()) else {
+            return Task::none();
+        };
+        let line = if self.is_tabbed(self.chosen) {
+            of_place(self.chosen)
+        } else {
+            of_page(self.chosen, section.page)
+        };
+        show(line.into())
+    }
+
+    pub fn is_copied(&self, field: &str) -> bool {
+        self.copied.as_ref().is_some_and(|(id, _)| id == field)
     }
 
     pub fn is_lit(&self, field: &str) -> bool {
@@ -725,7 +1376,11 @@ impl App {
             let exact = ids.iter().find(|id| **id == goal);
             let id = exact.or_else(|| ids.iter().find(|id| id.starts_with(&inside)))?;
             let (id, is_exact) = ((*id).to_owned(), exact.is_some());
-            section.show(&id);
+            if is_exact {
+                section.show(&id);
+            } else {
+                section.show_part(&inside);
+            }
             Some((id, is_exact))
         });
         match found {
@@ -814,35 +1469,48 @@ impl App {
     }
 
     fn refresh(&mut self, at: usize) -> Task<Message> {
-        let is_free = self
-            .sections
-            .get(&at)
-            .is_none_or(|section| !section.saving && !section.has_changes());
+        let is_free = self.sections.get(&at).is_none_or(|section| !section.saving);
         if is_free { self.load(at) } else { Task::none() }
     }
 
+    fn pictures_of_others(&self, at: usize) -> Vec<PathBuf> {
+        let others = self.sections.iter().filter(|(other, _)| **other != at);
+        let open = others.filter_map(|(_, section)| section.open());
+        let fields = open.flat_map(|open| open.description.fields());
+        let pictures = fields.filter_map(|(_, field)| match &field.kind {
+            Kind::File {
+                picture,
+                round: false,
+                ..
+            } => picture.clone(),
+            _ => None,
+        });
+        pictures.collect()
+    }
+
     fn thumbnails(&mut self, at: usize) -> Task<Message> {
+        let offers = self.pictures_of_others(at);
         let Some(State::Open(open)) = self.sections.get_mut(&at).map(|section| &mut section.state)
         else {
             return Task::none();
         };
-        let wanted: Vec<(String, PathBuf)> = open
-            .description
-            .fields()
-            .filter_map(|(_, field)| Some((field.id.clone(), open.picture(field)?)))
-            .filter(|(id, path)| {
-                open.thumbnails
-                    .get(id)
-                    .is_none_or(|(known, _)| known != path)
-            })
-            .collect();
-        let tasks = wanted.into_iter().map(|(id, path)| {
-            open.thumbnails.insert(id.clone(), (path.clone(), None));
-            Task::perform(thumbnail::load(path.clone()), move |handle| {
-                Message::Thumbnail(at, id.clone(), path.clone(), handle)
-            })
-        });
-        Task::batch(tasks.collect::<Vec<_>>())
+        open.offers.clone_from(&offers);
+        let wanted = open.all_pictures();
+        open.thumbnails.retain(|small, _| wanted.contains(small));
+        let mut tasks = Vec::new();
+        for small in wanted {
+            let known = open.thumbnails.entry(small.clone()).or_default();
+            if known.1 {
+                continue;
+            }
+            known.1 = true;
+            let (path, is_round) = small.clone();
+            tasks.push(Task::perform(
+                thumbnail::load(path, is_round),
+                move |handle| Message::Thumbnail(at, small.clone(), handle),
+            ));
+        }
+        Task::batch(tasks)
     }
 
     pub fn style(&self, theme: &Theme) -> Style {
@@ -892,14 +1560,46 @@ impl App {
             }
             Message::Choose(at) => {
                 self.search = Search::default();
-                let has_pages = self.sections.get(&at).is_some_and(Section::has_pages);
-                self.shows_menu &= has_pages;
+                self.shows_menu = false;
                 let top = if at == self.chosen {
                     Task::none()
                 } else {
                     scroll_to(page_id(), TOP)
                 };
                 return Task::batch([top, self.choose(at)]);
+            }
+            Message::Page(place, page) => {
+                self.fold();
+                self.search = Search::default();
+                self.shows_menu = false;
+                let Some(section) = self.sections.get_mut(&place) else {
+                    return Task::none();
+                };
+                let is_other = place != at;
+                if !is_other && section.page == page {
+                    return Task::none();
+                }
+                section.page = page;
+                section.form = None;
+                section.mark_item();
+                let choose = if is_other {
+                    self.choose(place)
+                } else {
+                    Task::none()
+                };
+                return Task::batch([scroll_to(page_id(), TOP), choose]);
+            }
+            Message::Copy(id, words) => {
+                self.copies += 1;
+                let turn = self.copies;
+                self.copied = Some((id, turn));
+                return Task::batch([
+                    iced::clipboard::write(words),
+                    Task::perform(pause(COPIED), move |()| Message::Uncopy(turn)),
+                ]);
+            }
+            Message::Uncopy(turn) => {
+                self.copied.take_if(|(_, last)| *last == turn);
             }
             Message::Menu => {
                 self.shows_menu = !self.shows_menu;
@@ -936,7 +1636,11 @@ impl App {
                     section.notice.take_if(|notice| *notice == Notice::Saved);
                 }
             }
-            Message::Waited => self.is_ready = true,
+            Message::Waited => {
+                let was_listed = self.is_listed();
+                self.is_ready = true;
+                return self.show_place(was_listed);
+            }
             Message::Changed => return self.refresh(at),
             Message::Painted(palette) => {
                 if self.palette != palette {
@@ -947,6 +1651,7 @@ impl App {
             Message::Worn(family) => {
                 if let Some(name) = family.as_deref().filter(|_| self.worn != family) {
                     fonts::wear(name);
+                    self.side = view::side();
                     self.worn = family;
                 }
             }
@@ -955,33 +1660,45 @@ impl App {
                 return self.load(at);
             }
             Message::Described(at, turn, described) => {
+                let was_listed = self.is_listed();
                 let Some(section) = self.sections.get_mut(&at) else {
                     return Task::none();
                 };
-                if section.turn != turn || section.saving || section.has_changes() {
+                if section.turn != turn || section.saving {
                     return Task::none();
                 }
-                let kept = section
-                    .open()
-                    .map(|open| (open.marked.clone(), open.list.clone(), open.icons.clone()));
+                if let Ok(description) = described.as_ref() {
+                    section.follow_items(description);
+                }
                 section.index.clear();
                 section.state = match *described {
                     Ok(description) => {
                         section.index = search::index(&description);
                         section.page = section.page.min(description.pages.len().saturating_sub(1));
                         let mut open = Open::new(description);
-                        (open.marked, open.list, open.icons) = kept.unwrap_or_default();
+                        if let Some(old) = section.open() {
+                            open.carry(old);
+                        }
                         open.fonts = Arc::clone(&self.fonts);
                         State::Open(Box::new(open))
                     }
                     Err(error) => State::Broken(error),
                 };
-                self.seek();
-                self.is_ready |= at == self.chosen;
-                if at != self.chosen {
-                    return Task::none();
+                let field = section.form.as_ref().map(|form| form.field.clone());
+                let is_there = |id: &String| {
+                    let open = section.open();
+                    open.is_some_and(|open| open.description.field(id).is_some())
+                };
+                if field.is_some_and(|field| !is_there(&field)) {
+                    section.form = None;
                 }
-                let reach = self.reach();
+                section.mark_item();
+                self.seek();
+                if at != self.chosen {
+                    let pictures = self.thumbnails(self.chosen);
+                    return Task::batch([self.show_place(was_listed), pictures]);
+                }
+                let reach = Task::batch([self.reach(), self.show_place(was_listed)]);
                 return Task::batch([
                     reach,
                     self.load_fonts(at),
@@ -1004,13 +1721,12 @@ impl App {
                 }
                 self.fonts = fonts;
             }
-            Message::Thumbnail(at, id, path, handle) => {
+            Message::Thumbnail(at, small, handle) => {
                 if let Some(State::Open(open)) =
                     self.sections.get_mut(&at).map(|one| &mut one.state)
-                    && let Some(place) = open.thumbnails.get_mut(&id)
-                    && place.0 == path
+                    && let Some(place) = open.thumbnails.get_mut(&small)
                 {
-                    place.1 = handle;
+                    place.0 = handle;
                 }
             }
             Message::Browsed(at, id, Some(path)) => {
@@ -1043,9 +1759,93 @@ impl App {
                 }
             }
             Message::Ran(_, Ok(())) => {}
+            Message::Used(at, id, done) => {
+                let Some(section) = self.sections.get_mut(&at) else {
+                    return Task::none();
+                };
+                if let State::Open(open) = &mut section.state {
+                    match &done {
+                        Ok(()) => {
+                            if let Some(used) = open.used.get_mut(&id) {
+                                used.1 = true;
+                            }
+                        }
+                        Err(_) => {
+                            open.used.remove(&id);
+                        }
+                    }
+                }
+                match done {
+                    Ok(()) => return self.load(at),
+                    Err(error) => section.notice = Some(Notice::Failed(error)),
+                }
+            }
+            Message::Sent(at, field, done) => {
+                let Some(section) = self.sections.get_mut(&at) else {
+                    return Task::none();
+                };
+                let secrets: Vec<String> = section
+                    .open()
+                    .and_then(|open| open.description.field(&field))
+                    .into_iter()
+                    .flat_map(inputs)
+                    .filter(|input| input.kind == Typed::Secret)
+                    .map(|input| input.id.clone())
+                    .collect();
+                if let Some(form) = section.form.as_mut().filter(|form| form.field == field) {
+                    form.is_sent = false;
+                    if done.is_ok() {
+                        form.words.retain(|id, _| !secrets.contains(id));
+                        form.is_bare = false;
+                    }
+                }
+                match done {
+                    Ok(()) => return self.load(at),
+                    Err(error) => section.notice = Some(Notice::Failed(error)),
+                }
+            }
+            Message::Picked(at, field, Some(path)) => {
+                let Some(section) = self.sections.get(&at) else {
+                    return Task::none();
+                };
+                let known = section
+                    .open()
+                    .and_then(|open| open.description.field(&field));
+                let is_file = |input: &&Input| matches!(input.kind, Typed::File { .. });
+                let input = known.and_then(|known| inputs(known).iter().find(is_file));
+                let Some(input) = input.map(|input| input.id.clone()) else {
+                    return Task::none();
+                };
+                let mut form = Form::new(field);
+                form.words
+                    .insert(input, path.to_string_lossy().into_owned());
+                return self.send(at, form);
+            }
+            Message::Picked(..) => {}
             message => return self.edit(message),
         }
         Task::none()
+    }
+
+    fn send(&mut self, at: usize, mut form: Form) -> Task<Message> {
+        let (Some(section), Some(place)) = (self.sections.get_mut(&at), self.places.get(at)) else {
+            return Task::none();
+        };
+        let field = section
+            .open()
+            .and_then(|open| open.description.field(&form.field));
+        let Some(field) = field else {
+            return Task::none();
+        };
+        let changes = Changes::from([(field.id.clone(), form.filled(inputs(field)))]);
+        let (place, id) = (place.clone(), field.id.clone());
+        form.is_sent = true;
+        section.form = Some(form);
+        section.notice = None;
+        Task::perform(
+            async move { bus::apply_to_place(bus::session().await?, &place, &changes).await },
+            move |done| Message::Sent(at, id.clone(), done),
+        )
     }
 
     fn edit(&mut self, message: Message) -> Task<Message> {
@@ -1054,13 +1854,64 @@ impl App {
             return Task::none();
         };
         match message {
-            Message::Page(page) => {
-                self.search = Search::default();
-                self.shows_menu = false;
-                if section.page != page {
-                    section.page = page;
-                    return scroll_to(page_id(), TOP);
+            Message::Item(id) | Message::Go(id) => {
+                let go = section.go(&id);
+                self.fold();
+                return go;
+            }
+            Message::Tab(item, tab) => {
+                section.tabs.insert(item, tab);
+                self.fold();
+            }
+            Message::Form(field) => {
+                let is_open = section.form_of(&field).is_some();
+                section.form = (!is_open).then(|| Form::new(field));
+                self.fold();
+            }
+            Message::Type(input, words) => {
+                if let Some(form) = section.form.as_mut().filter(|form| !form.is_sent) {
+                    form.words.insert(input, words);
                 }
+            }
+            Message::Bare => {
+                if let Some(form) = &mut section.form {
+                    form.is_bare = !form.is_bare;
+                }
+            }
+            Message::Send(field) => {
+                let known = section
+                    .open()
+                    .and_then(|open| open.description.field(&field));
+                let all = known.map(inputs).unwrap_or_default();
+                let can = |form: &Form| form.can_send(all);
+                if !section.form_of(&field).is_some_and(can) {
+                    return Task::none();
+                }
+                let file = all.iter().find_map(|input| match &input.kind {
+                    Typed::File { endings } => Some((input.label.clone(), endings.clone())),
+                    _ => None,
+                });
+                if let Some((label, endings)) = file {
+                    let chosen = browse(label, endings, None);
+                    return Task::perform(chosen, move |path| {
+                        Message::Picked(at, field.clone(), path)
+                    });
+                }
+                if let Some(form) = section.form.take() {
+                    return self.send(at, form);
+                }
+            }
+            Message::Set(id, value) if section.is_at_once(&id) => {
+                let State::Open(open) = &mut section.state else {
+                    return Task::none();
+                };
+                open.used.insert(id.clone(), (value.clone(), false));
+                section.notice = None;
+                let (place, changes) = (place.clone(), Changes::from([(id.clone(), value)]));
+                return Task::perform(
+                    async move { bus::apply_to_place(bus::session().await?, &place, &changes).await },
+                    move |done| Message::Used(at, id.clone(), done),
+                );
             }
             Message::Dismiss => section.notice = None,
             Message::Run(action) => {
@@ -1072,7 +1923,7 @@ impl App {
             }
             Message::Apply => {
                 if let Some(open) = section.open_mut().filter(|open| open.can_apply()) {
-                    let (place, changes) = (place.clone(), open.changes.clone());
+                    let (place, changes) = (place.clone(), open.wanted());
                     section.saving = true;
                     section.notice = None;
                     return Task::perform(
@@ -1131,9 +1982,26 @@ impl App {
                         open.set(&id, usual.unwrap_or_default());
                     }
                     Message::Mark(id, monitor) => {
+                        let field = open.description.field(&id);
+                        let item = field.and_then(|field| match &field.kind {
+                            Kind::Monitors { monitors, .. } => {
+                                let mut monitors = monitors.iter();
+                                monitors.find(|one| one.name == monitor)?.opens.clone()
+                            }
+                            _ => None,
+                        });
                         open.marked.insert(id, monitor);
+                        let title = section.shown_page().map(|page| page.title.clone());
+                        section.items.extend(title.zip(item));
+                        return Task::none();
+                    }
+                    Message::View(id, view) => {
+                        open.marked.insert(format!("{id} view"), view);
+                        return Task::none();
                     }
                     Message::Shift(id, towards) => open.shift(&id, towards),
+                    Message::Place(id, rows) => open.set(&id, rows.into()),
+                    Message::Share(id, option) => open.share(&id, &option),
                     Message::Discard => open.changes.clear(),
                     Message::Browse(id) => {
                         let Some(Field {
@@ -1151,6 +2019,7 @@ impl App {
                     }
                     _ => {}
                 }
+                open.drop_unusable();
                 section.notice = None;
                 return Task::batch([self.load_icons(at), self.thumbnails(at)]);
             }

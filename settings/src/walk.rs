@@ -1,4 +1,5 @@
 use crate::app::{App, Message, failure_id, page_id};
+use crate::desk::Towards;
 use crate::outline::{FIND, Part, find, number, of_field, of_item, stops};
 use crate::reader::{self, Ask, Reader, id_of};
 use crate::spots::{Spot, show};
@@ -23,6 +24,7 @@ pub enum Act {
     Press,
     Nudge(isize),
     Scroll(f32),
+    Shift(Towards),
     Awake(bool),
     Placed(Vec<Spot>),
     Ask(Ask),
@@ -47,7 +49,8 @@ fn place(stops: &[&Part], on: &str, last: usize) -> Option<usize> {
     if found.is_some_and(|at| is_usable(&at)) {
         return found;
     }
-    let has_left = found.is_none() && (on.starts_with("place ") || on.starts_with("page "));
+    let listed = ["place ", "page ", "item ", "tab "];
+    let has_left = found.is_none() && listed.iter().any(|start| on.starts_with(start));
     let from = if has_left {
         let first = stops.iter().position(|part| part.id.starts_with("field "));
         first.unwrap_or(0)
@@ -59,16 +62,16 @@ fn place(stops: &[&Part], on: &str, last: usize) -> Option<usize> {
 }
 
 fn tabs(stops: &[&Part], now: Option<usize>) -> Vec<usize> {
-    let listed = |at: &usize| stops[*at].is_listed;
-    let chosen = |at: &usize| listed(at) && stops[*at].is_chosen == Some(true);
     let usable = || (0..stops.len()).filter(|at| !stops[*at].is_off);
-    let kept = now
-        .filter(listed)
-        .or_else(|| usable().find(chosen))
-        .or_else(|| usable().find(listed));
-    usable()
-        .filter(|at| !listed(at) || Some(*at) == kept)
-        .collect()
+    let kept = |list: &str| {
+        let listed = |at: &usize| stops[*at].list == Some(list);
+        let chosen = |at: &usize| listed(at) && stops[*at].is_chosen == Some(true);
+        now.filter(listed)
+            .or_else(|| usable().find(chosen))
+            .or_else(|| usable().find(listed))
+    };
+    let is_kept = |at: &usize| stops[*at].list.is_none_or(|list| kept(list) == Some(*at));
+    usable().filter(is_kept).collect()
 }
 
 fn next(stops: &[&Part], now: Option<usize>, by: isize, is_tab: bool) -> Option<usize> {
@@ -203,6 +206,16 @@ impl App {
             Named::ArrowDown | Named::ArrowRight => 1,
             _ => 0,
         };
+        let towards = match key {
+            Named::ArrowUp => Some(Towards::Up),
+            Named::ArrowDown => Some(Towards::Down),
+            Named::ArrowLeft => Some(Towards::Left),
+            Named::ArrowRight => Some(Towards::Right),
+            _ => None,
+        };
+        if let (Some(towards), Some(_)) = (towards, &part.moves) {
+            return Some(Act::Shift(towards));
+        }
         match key {
             Named::ArrowUp | Named::ArrowDown => Some(Act::Walk(by)),
             _ if part.is_text() => None,
@@ -222,6 +235,11 @@ impl App {
         let on = |part: &Part| Some(part.id.as_str()) == self.touched();
         let meant = match act {
             Act::Press => find(&self.outline(), &on).and_then(|part| part.press.clone()),
+            Act::Shift(towards) => {
+                let parts = self.outline();
+                let field = find(&parts, &on).and_then(|part| part.moves.clone());
+                field.map(|field| Message::Shift(field, *towards))
+            }
             Act::Nudge(by) => find(&self.outline(), &on).and_then(|part| nudged(part, *by)),
             Act::Ask(Ask::Do(request)) => wanted(&self.outline(), request),
             _ => None,
@@ -321,7 +339,7 @@ impl App {
             Act::Placed(spots) => self.walk.spots = spots,
             Act::Ask(Ask::Start) => self.turn_reader(true),
             Act::Ask(Ask::Stop) => self.turn_reader(false),
-            Act::Nudge(_) | Act::Ask(Ask::Do(_)) => {}
+            Act::Nudge(_) | Act::Shift(_) | Act::Ask(Ask::Do(_)) => {}
         }
         Task::none()
     }

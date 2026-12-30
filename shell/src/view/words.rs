@@ -16,6 +16,7 @@ pub fn window(state: &State, place: &Place) -> Option<(Role, String)> {
         Place::Dialog(dialog, _) => (Role::Dialog, question(state, *dialog)),
         Place::Toasts(_) => (Role::Pane, tr!("New notifications").into()),
         Place::Osd(_) => (Role::Pane, tr!("Message").into()),
+        Place::Name(name) => (Role::Pane, name.clone()),
         Place::Catcher(_) | Place::Shade(_) | Place::Tip(..) => return None,
     };
     Some(known)

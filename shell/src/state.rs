@@ -7,7 +7,7 @@ use crate::icons::{self, Icons};
 use crate::launcher::{Action, Launcher, Mode, Question};
 use crate::links::{Form, Links};
 use crate::look::Look;
-use crate::message::{Message, Panel, Section, Session};
+use crate::message::{Message, Panel, Press, Section, Session};
 use crate::notes::Notes;
 use crate::papers::{self, Papers};
 use crate::secret::Secret;
@@ -48,6 +48,7 @@ use zestshell_hue::Mode as Appearance;
 use zestshell_ui::{Icon, Picture};
 
 const SHOWN: Duration = Duration::from_millis(1400);
+const NAMED: Duration = Duration::from_secs(4);
 const FRAMES: Duration = Duration::from_millis(50);
 const ACTIVE: Duration = Duration::from_secs(20);
 const OWN: &str = files::NAME;
@@ -69,6 +70,12 @@ pub struct Osd {
     pub icon: Icon,
     pub title: String,
     pub part: Option<f32>,
+    pub until: Instant,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Names {
+    pub models: BTreeMap<String, String>,
     pub until: Instant,
 }
 
@@ -114,6 +121,7 @@ pub struct State {
     pub outputs: BTreeMap<String, Output>,
     pub popup: Option<Popup>,
     pub osd: Option<Osd>,
+    pub names: Option<Names>,
     pub tip: Option<Tip>,
     pub now: i64,
     pub other_clock: bool,
@@ -200,6 +208,7 @@ impl State {
             outputs: BTreeMap::new(),
             popup: None,
             osd: None,
+            names: None,
             tip: None,
             now: time::seconds(),
             other_clock: false,
@@ -331,6 +340,9 @@ impl State {
         self.use_icons();
         self.load_pinned();
         self.load_desktop(Keep::Screens);
+        let commands = &self.config.commands;
+        let still_runs = |name: &String| commands.get(name).is_some_and(|it| it.run.is_some());
+        self.outputs.retain(|name, _| still_runs(name));
         self.use_command_batteries();
         self.order(Order::Commands(Box::new(self.config.clone())));
     }
@@ -694,6 +706,11 @@ impl State {
         }
     }
 
+    pub fn show_names(&mut self, models: BTreeMap<String, String>) {
+        let until = Instant::now() + NAMED;
+        self.names = Some(Names { models, until });
+    }
+
     pub fn dialog(&self) -> Option<Dialog> {
         let confirm = self.confirm.as_ref().map(|_| Dialog::Confirm);
         let login = self.login.as_ref().map(|_| Dialog::Login);
@@ -737,6 +754,11 @@ impl State {
             old.answer(false);
         }
         self.confirms
+    }
+
+    pub fn asks_everywhere(&self) -> bool {
+        let confirm = self.confirm.as_ref();
+        confirm.is_some_and(|confirm| confirm.about.everywhere)
     }
 
     pub fn forget_confirm(&mut self, id: u32) {
@@ -844,6 +866,15 @@ impl State {
         } else {
             let _ = asker.write_all(b"n");
         }
+    }
+
+    pub fn pointer_left(&mut self) -> bool {
+        let is_one = self.is_open(Panel::Notes) || self.is_open(Panel::Control);
+        let closes = is_one && self.password.is_none();
+        if closes {
+            self.close();
+        }
+        closes
     }
 
     fn open_launcher(&mut self, launcher: Launcher, monitor: Option<String>) {
@@ -1152,6 +1183,7 @@ impl State {
                 self.close();
                 self.run(&command);
             }
+            Message::Press(name, press) => self.press(&name, press),
             Message::StartApp(id) => {
                 self.close();
                 match apps::load(&id) {
@@ -1403,6 +1435,7 @@ impl State {
         if self.osd.as_ref().is_some_and(|osd| osd.until <= now) {
             self.osd = None;
         }
+        self.names.take_if(|names| names.until <= now);
         self.active_until.take_if(|until| *until <= now);
         self.now = time::seconds();
         self.ring_timers();
@@ -1417,6 +1450,26 @@ impl State {
         if let Err(error) = desktop::start(command) {
             self.problem(error);
         }
+    }
+
+    fn press(&mut self, name: &str, press: Press) {
+        let Some(command) = self.config.commands.get(name) else {
+            return;
+        };
+        let Some(wanted) = command.on(press) else {
+            return;
+        };
+        let again = command
+            .every
+            .and_then(|_| work::command(&["refresh", name]));
+        let wanted = match again {
+            Some(again) => format!("sh -c {}; {again}", process::quote(wanted)),
+            None => wanted.clone(),
+        };
+        if !press.is_wheel() {
+            self.close();
+        }
+        self.run(&wanted);
     }
 
     fn end(&mut self, session: Session) {
@@ -1761,6 +1814,43 @@ mod tests {
         assert!(state.is_open(Panel::Control) && state.section.is_none());
         state.handle(Message::Control(None), Some("A"), None);
         assert!(!state.is_open(Panel::Control));
+    }
+
+    #[test]
+    fn notifications_and_quick_settings_close_behind_the_pointer() {
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        for (panel, closes) in [
+            (Panel::Notes, true),
+            (Panel::Control, true),
+            (Panel::Calendar, false),
+            (Panel::Menu, false),
+            (Panel::Power, false),
+        ] {
+            state.open(panel, Some("A".into()), None);
+            assert_eq!(state.pointer_left(), closes, "{panel:?}");
+            assert_eq!(state.is_open(panel), !closes, "{panel:?}");
+        }
+        state.close();
+        assert!(!state.pointer_left());
+        state.open(Panel::Control, Some("A".into()), None);
+        state.password = Some(("Cafe".into(), "sec".into()));
+        assert!(!state.pointer_left() && state.password.is_some());
+    }
+
+    #[test]
+    fn the_output_of_a_command_that_is_gone_is_forgotten() {
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let config = |text: &str| Config::read(text).unwrap();
+        let before = config("[commands.a]\nrun = \"x\"\n[commands.b]\nrun = \"x\"\n");
+        let mut state = State::bare(before, Look::default(), orders);
+        for name in ["a", "b"] {
+            state.hear(Event::Command(name.into(), commands::read("1")));
+        }
+        state.use_config(config(
+            "[commands.a]\nrun = \"y\"\n[commands.b]\nicon = \"sun\"\n",
+        ));
+        assert_eq!(state.outputs.keys().collect::<Vec<_>>(), ["a"]);
     }
 
     #[test]

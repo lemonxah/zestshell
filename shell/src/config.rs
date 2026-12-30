@@ -1,3 +1,4 @@
+use crate::message::Press;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -680,21 +681,40 @@ impl Default for Programs {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+#[serde(untagged)]
+pub enum Signs {
+    Steps(Vec<String>),
+    States(BTreeMap<String, String>),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Command {
-    pub run: String,
-    #[serde(default)]
+    pub run: Option<String>,
     pub every: Option<u64>,
-    #[serde(default)]
+    pub text: Option<String>,
     pub icon: Option<String>,
-    #[serde(default)]
+    pub icons: Option<Signs>,
+    pub tip: Option<String>,
     pub click: Option<String>,
-    #[serde(default)]
     pub right_click: Option<String>,
-    #[serde(default)]
+    pub middle_click: Option<String>,
+    pub wheel_up: Option<String>,
+    pub wheel_down: Option<String>,
     pub longest: Option<String>,
-    #[serde(default)]
     pub battery: Option<String>,
+}
+
+impl Command {
+    pub fn on(&self, press: Press) -> Option<&String> {
+        match press {
+            Press::Click => self.click.as_ref(),
+            Press::Right => self.right_click.as_ref(),
+            Press::Middle => self.middle_click.as_ref(),
+            Press::Up => self.wheel_up.as_ref(),
+            Press::Down => self.wheel_down.as_ref(),
+        }
+    }
 }
 
 impl Clock {
@@ -820,6 +840,31 @@ mod tests {
         let config = Config::read(text).unwrap();
         assert_eq!(config.commands["pad"].click.as_deref(), Some("u2gui"));
         assert!(config.has_part("pad") && !config.has_part("tray"));
+    }
+
+    #[test]
+    fn a_part_can_be_a_button_without_a_command() {
+        let text = "[bar]\nright = [\"shot\"]\n[commands.shot]\nicon = \"camera\"\nmiddle-click = \"a\"\nwheel-up = \"b\"\nwheel-down = \"c\"\n";
+        let config = Config::read(text).unwrap();
+        let shot = &config.commands["shot"];
+        assert_eq!((shot.run.as_ref(), shot.every), (None, None));
+        let on = |press| shot.on(press).map(String::as_str);
+        assert_eq!(on(Press::Middle), Some("a"));
+        assert_eq!((on(Press::Up), on(Press::Down)), (Some("b"), Some("c")));
+        assert_eq!((on(Press::Click), on(Press::Right)), (None, None));
+    }
+
+    #[test]
+    fn icons_go_by_the_percentage_or_by_the_state() {
+        let signs = |icons: &str| {
+            let text = format!("[commands.a]\nicons = {icons}\n");
+            Config::read(&text).map(|config| config.commands["a"].icons.clone().unwrap())
+        };
+        let steps = Signs::Steps(vec!["sun".into(), "moon".into()]);
+        assert_eq!(signs("[\"sun\", \"moon\"]").unwrap(), steps);
+        let states = Signs::States(BTreeMap::from([("on".into(), "sun".into())]));
+        assert_eq!(signs("{ on = \"sun\" }").unwrap(), states);
+        assert!(signs("5").is_err());
     }
 
     #[test]

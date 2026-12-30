@@ -1,0 +1,394 @@
+mod window;
+
+use iced::{Point, Rectangle, Size};
+use iced_test::core::widget::Id;
+use image::{Rgb, RgbImage, RgbaImage};
+use serde_json::{Value as Json, json};
+use std::collections::BTreeMap;
+use std::path::Path;
+use window::{Window, press};
+use zestshell_settings::app::{App, Message, Open};
+use zestshell_settings::bus::Listed;
+use zestshell_settings::desk::Towards;
+use zestshell_settings::outline::{Part, find};
+use zestshell_settings::palette::Palette;
+use zestshell_settings::spots::Spots;
+use zestshell_settings_protocol::{Description, Registration};
+
+const SIZE: Size = Size::new(1040.0, 1500.0);
+const RED: [u8; 3] = [220, 20, 20];
+const GREEN: [u8; 3] = [20, 200, 20];
+const BLUE: [u8; 3] = [20, 20, 220];
+
+fn painted(folder: &Path, name: &str, colour: [u8; 3]) -> String {
+    let file = folder.join(name);
+    RgbImage::from_pixel(64, 36, Rgb(colour))
+        .save(&file)
+        .unwrap();
+    file.display().to_string()
+}
+
+fn displays(folder: &Path) -> Json {
+    let monitor = |name: &str, is_main: bool| {
+        json!({
+            "name": name, "width": 1920.0, "height": 1080.0, "main": is_main,
+            "opens": format!("displays.{name}"),
+        })
+    };
+    let mut second = monitor("B-1", true);
+    second["picture"] = painted(folder, "second.png", BLUE).into();
+    let item = |name: &str, title: &str| {
+        json!({
+            "id": format!("displays.{name}"), "title": title, "named": true, "about": name,
+            "buttons": [{
+                "id": format!("displays.{name}.main"), "label": "Make this the main screen",
+                "other": "Main screen", "sets": {"id": "main", "value": name},
+            }],
+            "tabs": [{"title": "", "groups": [{"title": "Picture", "fields": [
+                {"id": format!("displays.{name}.bright"), "label": format!("Light of {name}"),
+                 "type": "number", "min": 0, "max": 9, "step": 1, "value": 5},
+            ]}]}],
+        })
+    };
+    json!({
+        "title": "Displays", "picker": "order",
+        "items": [item("A-1", "First"), item("B-1", "Second")],
+        "groups": [{"fields": [
+            {"id": "order", "label": "Arrangement", "type": "monitors", "main": "main",
+             "value": [["A-1", "B-1"]], "monitors": [monitor("A-1", false), second],
+             "live": {"values": {"way": "repeat", "picture": painted(folder, "all.png", RED)}}},
+            {"id": "main", "label": "Main screen", "type": "choice", "value": "B-1",
+             "options": [{"value": "A-1", "label": "First"}, {"value": "B-1", "label": "Second"}]},
+        ]}],
+    })
+}
+
+fn look(folder: &Path) -> Json {
+    let monitor = |name: &str, is_main: bool| {
+        json!({
+            "name": name, "width": 1920.0, "height": 1080.0, "main": is_main,
+            "opens": format!("own.{name}"),
+        })
+    };
+    let picture = |id: &str, label: &str, file: &str, ways: Json| {
+        json!({
+            "id": id, "label": label, "type": "file", "offers": true, "endings": ["png"],
+            "value": file, "picture": file,
+            "when": {"id": "way", "values": ways, "hides": true},
+        })
+    };
+    let red = painted(folder, "red.png", RED);
+    let green = painted(folder, "green.png", GREEN);
+    let blue = painted(folder, "blue.png", BLUE);
+    json!({
+        "title": "Your look", "columns": true,
+        "groups": [
+            {"fields": [{
+                "id": "scene", "label": "Preview", "type": "monitors", "fixed": true,
+                "help": "Only yours.", "value": [["A-1", "B-1"]],
+                "monitors": [monitor("A-1", false), monitor("B-1", true)],
+                "live": {
+                    "fields": {
+                        "way": "way", "picture": "all", "pointer": "trail", "text": "ink",
+                    },
+                    "card": {
+                        "clock": "21:45", "date": "Wednesday", "name": "sam", "ask": "Password",
+                        "views": [
+                            {"value": "lock", "label": "Lock", "signs": ["moon", "power"]},
+                            {"value": "login", "label": "Login", "words": "zestwm"},
+                        ],
+                        "button": {"id": "try", "label": "Try it"},
+                    },
+                },
+            }]},
+            {"title": "Background", "fields": [
+                {"id": "way", "label": "Screens", "type": "choice", "spread": true, "value": "each",
+                 "options": [
+                    {"value": "each", "label": "Each", "note": "Every screen has its own."},
+                    {"value": "repeat", "label": "Same", "note": "One on every screen."},
+                 ]},
+                picture("all", "Picture", &green, json!(["repeat"])),
+                picture("own.A-1", "Picture on A-1", &red, json!(["each"])),
+                picture("own.B-1", "Picture on B-1", &blue, json!(["each"])),
+            ]},
+            {"title": "Effects", "fields": [
+                {"id": "trail", "label": "Pointer", "type": "several", "value": [], "options": [
+                    {"value": "ripples", "label": "Waves", "sign": "waves"},
+                    {"value": "gas", "label": "Gas", "sign": "cloud"},
+                ]},
+            ]},
+            {"title": "Colours", "fields": [
+                {"id": "ink", "label": "Text", "type": "colour", "value": "#ffffff", "usual": "#ffffff"},
+            ]},
+        ],
+    })
+}
+
+fn more() -> Json {
+    let field = json!({"id": "more", "label": "Something", "type": "toggle", "value": true});
+    json!({"title": "More", "groups": [{"title": "Group", "fields": [field]}]})
+}
+
+fn open(programs: &[(&str, &str, Vec<Json>)]) -> Window {
+    let place = |(id, name, _): &(&str, &str, Vec<Json>)| Registration {
+        id: (*id).into(),
+        name: (*name).into(),
+        bus: format!("org.example.{id}"),
+        ..Registration::default()
+    };
+    let listed = Listed {
+        places: programs.iter().map(place).collect(),
+        mistakes: Vec::new(),
+    };
+    let mut window = Window::of(App::new(Palette::default(), None), SIZE);
+    drop(window.app.update(Message::Listed(Ok(listed))));
+    for (at, (.., pages)) in programs.iter().enumerate() {
+        let text = json!({"protocol": 1, "pages": pages}).to_string();
+        let description = Description::read(text.as_bytes());
+        assert_eq!(description.as_ref().err(), None);
+        let described = Message::Described(at, 1, Box::new(description));
+        let task = window.app.update(described);
+        window.run(task);
+    }
+    drop(window.app.update(Message::Waited));
+    window
+}
+
+fn on_displays(folder: &Path) -> Window {
+    let mut window = open(&[("system", "System", vec![displays(folder)])]);
+    window.picture("desk-start");
+    window
+}
+
+fn on_look(folder: &Path) -> Window {
+    let pages = vec![look(folder), more()];
+    let mut window = open(&[("login", "Login", pages)]);
+    window.picture("look-start");
+    window
+}
+
+fn spots(window: &mut Window) -> BTreeMap<String, Rectangle> {
+    let ids = ids(&window.app);
+    let mut spots = Spots::default();
+    window.interface(|interface, renderer| interface.operate(renderer, &mut spots));
+    let mut found = BTreeMap::new();
+    for id in ids {
+        let own = Id::from(id.clone());
+        if let Some(spot) = spots.found.iter().find(|spot| spot.id == own) {
+            found.insert(id, spot.bounds);
+        }
+    }
+    assert!(found.len() > 5, "{found:?}");
+    found
+}
+
+fn ids(app: &App) -> Vec<String> {
+    fn gather(parts: &[Part], ids: &mut Vec<String>) {
+        for part in parts {
+            ids.push(part.id.clone());
+            gather(&part.parts, ids);
+        }
+    }
+    let mut ids = Vec::new();
+    gather(&app.outline(), &mut ids);
+    ids
+}
+
+fn spot(window: &mut Window, id: &str) -> Rectangle {
+    let spots = spots(window);
+    *spots.get(id).unwrap_or_else(|| panic!("{id}: {spots:?}"))
+}
+
+fn is_there(app: &App, id: &str) -> bool {
+    let is_it = |part: &Part| part.id == id;
+    find(&app.outline(), &is_it).is_some()
+}
+
+fn send(window: &mut Window, message: Message) {
+    let task = window.app.update(message);
+    window.run(task);
+}
+
+fn set(window: &mut Window, id: &str, value: Json) {
+    send(window, Message::Set(id.into(), value));
+}
+
+fn opened(app: &App) -> &Open {
+    app.section().unwrap().open().unwrap()
+}
+
+fn at(picture: &RgbaImage, area: Rectangle) -> [u8; 3] {
+    let place = area.position() + iced::Vector::new(area.width / 2.0, 14.0);
+    let [red, green, blue, _] = picture.get_pixel(place.x as u32, place.y as u32).0;
+    [red, green, blue]
+}
+
+fn is_like(one: [u8; 3], other: [u8; 3]) -> bool {
+    one.iter()
+        .zip(other)
+        .all(|(one, other)| one.abs_diff(other) < 12)
+}
+
+#[track_caller]
+fn assert_shows(window: &mut Window, field: &str, wanted: [[u8; 3]; 2]) {
+    let areas = ["A-1", "B-1"].map(|name| spot(window, &format!("field {field}/monitor {name}")));
+    let picture = window.picture("desk-colours");
+    for (area, wanted) in areas.into_iter().zip(wanted) {
+        let found = at(&picture, area);
+        assert!(is_like(found, wanted), "{found:?} is not {wanted:?}");
+    }
+}
+
+fn all_but(spots: BTreeMap<String, Rectangle>, hidden: &[&str]) -> BTreeMap<String, Rectangle> {
+    let is_hidden = |id: &str| hidden.iter().any(|part| id.contains(part));
+    let mut spots = spots;
+    spots.retain(|id, _| !is_hidden(id));
+    spots
+}
+
+#[test]
+fn the_main_display_is_chosen_first_and_the_settings_follow() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_displays(folder.path());
+    assert_eq!(
+        window
+            .texts()
+            .iter()
+            .filter(|one| one.0 == "Light of B-1")
+            .count(),
+        1
+    );
+    assert!(!is_there(&window.app, "field displays.A-1.bright/control"));
+    let own = |spots| all_but(spots, &["displays."]);
+    let before = own(spots(&mut window));
+    let below = ["Picture", "Light of B-1"].map(|words| window.place(words).y);
+    let area = spot(&mut window, "field order/monitor A-1");
+    window.press_at(Point::new(area.center_x(), area.y + 8.0));
+    window.place("Light of A-1");
+    assert!(!is_there(&window.app, "field displays.B-1.bright/control"));
+    assert_eq!(own(spots(&mut window)), before);
+    let now = ["Picture", "Light of A-1"].map(|words| window.place(words).y);
+    assert_eq!(now, below);
+    assert_eq!(opened(&window.app).changes.len(), 0);
+}
+
+#[test]
+fn making_another_screen_the_main_one_moves_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_displays(folder.path());
+    send(&mut window, Message::Mark("order".into(), "A-1".into()));
+    let own = |spots| all_but(spots, &[".main", "/reset"]);
+    let before = own(spots(&mut window));
+    press(&mut window, "Make this the main screen", 0);
+    assert_eq!(opened(&window.app).changes["main"], "A-1");
+    window.place("A-1 · Main screen");
+    assert_eq!(own(spots(&mut window)), before);
+}
+
+#[test]
+fn displays_show_their_wallpapers() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_displays(folder.path());
+    assert_shows(&mut window, "order", [RED, BLUE]);
+    send(&mut window, Message::Mark("order".into(), "A-1".into()));
+    let before = spot(&mut window, "field order/monitor A-1");
+    send(&mut window, Message::Shift("order".into(), Towards::Right));
+    assert!(spot(&mut window, "field order/monitor A-1").x > before.x);
+    assert_shows(&mut window, "order", [RED, BLUE]);
+}
+
+#[test]
+fn a_click_on_a_screen_shows_its_picture_to_change() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_look(folder.path());
+    assert_shows(&mut window, "scene", [RED, BLUE]);
+    window.place("Picture on B-1");
+    assert!(!is_there(&window.app, "field own.A-1/choose"));
+    let own = |spots| all_but(spots, &["own."]);
+    let before = own(spots(&mut window));
+    let area = spot(&mut window, "field scene/monitor A-1");
+    window.press_at(area.center());
+    window.place("Picture on A-1");
+    assert!(!is_there(&window.app, "field own.B-1/choose"));
+    assert_eq!(own(spots(&mut window)), before);
+
+    let green = folder.path().join("green.png").display().to_string();
+    set(&mut window, "own.A-1", json!(green));
+    assert_shows(&mut window, "scene", [GREEN, BLUE]);
+    let now = all_but(spots(&mut window), &["own."]);
+    assert_eq!(now, before);
+}
+
+#[test]
+fn one_picture_for_all_hides_the_pictures_of_each() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_look(folder.path());
+    let red = folder.path().join("red.png").display().to_string();
+    set(&mut window, "own.B-1", json!(red));
+    assert_shows(&mut window, "scene", [RED, RED]);
+    let own = |spots| all_but(spots, &["own.", "field all"]);
+    let before = own(spots(&mut window));
+    set(&mut window, "way", json!("repeat"));
+    assert_shows(&mut window, "scene", [GREEN, GREEN]);
+    window.place("Picture");
+    window.place("One on every screen.");
+    assert_eq!(own(spots(&mut window)), before);
+    let wanted = opened(&window.app).wanted();
+    assert_eq!(json!(wanted), json!({"way": "repeat"}));
+    set(&mut window, "way", json!("each"));
+    let wanted = opened(&window.app).wanted();
+    assert_eq!(json!(wanted), json!({"own.B-1": red}));
+    assert_shows(&mut window, "scene", [RED, RED]);
+}
+
+#[test]
+fn views_and_effects_move_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_look(folder.path());
+    let own = |spots| all_but(spots, &["/reset"]);
+    let before = own(spots(&mut window));
+    press(&mut window, "Login", 2);
+    window.place("zestwm");
+    assert_eq!(own(spots(&mut window)), before);
+    press(&mut window, "Waves", 0);
+    assert_eq!(opened(&window.app).changes["trail"], json!(["ripples"]));
+    assert_eq!(own(spots(&mut window)), before);
+    set(&mut window, "ink", json!("#00ff00"));
+    assert_eq!(own(spots(&mut window)), before);
+}
+
+#[test]
+fn small_programs_are_one_line_with_tabs() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = open(&[
+        ("system", "System", vec![displays(folder.path()), more()]),
+        ("login", "Login", vec![look(folder.path()), more()]),
+    ]);
+    for id in ["page 0 0", "page 0 1", "place 1"] {
+        spot(&mut window, id);
+    }
+    assert!(!is_there(&window.app, "page 1 0"));
+    assert!(!is_there(&window.app, "place 0"));
+    send(&mut window, Message::Choose(1));
+    let tabs = |window: &mut Window| ["page 1 0", "page 1 1"].map(|id| spot(window, id));
+    let before = tabs(&mut window);
+    press(&mut window, "More", 1);
+    assert_eq!(window.app.section().unwrap().page, 1);
+    assert_eq!(tabs(&mut window), before);
+    window.place("Something");
+}
+
+#[test]
+fn a_result_opens_the_tab_and_the_screen_it_belongs_to() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_look(folder.path());
+    send(&mut window, Message::Page(0, 1));
+    send(&mut window, Message::Seek("Picture on A-1".into()));
+    let hits = &window.app.search.hits;
+    let hit = hits.iter().position(|hit| hit.id == "own.A-1").unwrap();
+    assert_eq!(hit, 0);
+    send(&mut window, Message::Jump(hit));
+    assert_eq!(window.app.section().unwrap().page, 0);
+    window.place("Picture on A-1");
+    assert!(is_there(&window.app, "field own.A-1/choose"));
+}

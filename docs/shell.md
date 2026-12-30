@@ -177,15 +177,46 @@ longest = "100%"
 battery = "8BitDo Ultimate 2"
 ```
 
-- With `every = 30` the command runs every 30 seconds. Without it, the command keeps running and each line that it prints replaces the last one
+The page Your own parts of the settings app makes, changes, places and removes them.
+
+| Key | Meaning |
+| --- | --- |
+| `run` | The command whose output is shown. Without it, the part is a button or a label |
+| `every` | Seconds until the command runs again. With `0` it runs once. Without `every`, the command keeps running and each line that it prints replaces the last one |
+| `text` | What is shown. `{}` or `{text}` is the text of the command, `{alt}` and `{percentage}` are values of its JSON. Without it, the text of the command is shown |
+| `icon` | The name of an icon in `crates/ui/icons`, an icon of the icon theme, or text |
+| `icons` | Icons that follow the state. `["moon", "sun"]` goes by `percentage`, `{ on = "sun", off = "moon", default = "circle" }` by `alt` and then `class`. `icon` is used when nothing fits |
+| `tip` | The text under the pointer, when the command gives no `tooltip` |
+| `click`, `right-click`, `middle-click`, `wheel-up`, `wheel-down` | Commands for the mouse |
+| `longest` | The longest text that is expected |
+| `battery` | A name for the list of batteries |
+
+A button without a command, and a part that shows and changes a state:
+
+```toml
+[commands.shot]
+icon = "camera"
+tip = "Screenshot"
+click = "zestshell screenshot region"
+
+[commands.vpn]
+run = "vpn-state"
+every = 30
+text = "VPN {}"
+icons = { on = "shield-check", default = "shield" }
+click = "vpn-toggle"
+```
+
+- A command with `every` runs again when a command of the mouse has ended. `zestshell refresh vpn` runs it again at any time, for example from a script. A command without `every` is started again by it
+- A command without `every` that ends is started again after 15 seconds, and its part is empty until then. Use `every` for a command that prints something and ends
 - A line is text, or the JSON of a custom module of waybar with `text`, `tooltip`, `class`, `alt` and `percentage`. The classes `critical`, `urgent` and `warning` change the colour. Markup is removed
-- `icon` is the name of an icon in `crates/ui/icons`, an icon of the icon theme, or text. With `percentage`, a ring around the icon shows the value
-- `longest` is the longest text that is expected. The part keeps the width of it and is dimmed while `text` and `alt` are empty. Without `longest`, the part is hidden then
+- With `percentage`, a ring around a built-in icon shows the value
+- With `longest`, the part keeps the width of it and is dimmed while `text` and `alt` are empty. Without `longest`, the part is hidden then
 - `battery` lists the command under this name with the [batteries](#batteries) in the quick settings, while it prints a `percentage` or the class `charging`. A click on it runs `click`. The command then also runs when it is not a part of the bar. The list only has pictures for the icons `mouse`, `keyboard`, `headphones`, `gamepad-2` and `smartphone`
 
 ## Quick settings
 
-`zestshell control` opens them, and so does the part `quick` of the bar. They have the volume of the output, the microphone and each program, the brightness, Wi-Fi, Network, VPN, Bluetooth, batteries, the night light, keep awake, do not disturb, light and dark, the power profile, screenshots, the colour picker, the settings app and the power menu. A tile with an arrow opens a list below its row. A tile is left out when the computer does not have what it controls.
+`zestshell control` opens them, and so does the part `quick` of the bar. They close when the pointer leaves them, but stay open while a password is typed. They have the volume of the output, the microphone and each program, the brightness, Wi-Fi, Network, VPN, Bluetooth, batteries, the night light, keep awake, do not disturb, light and dark, the power profile, screenshots, the colour picker, the settings app and the power menu. A tile with an arrow opens a list below its row. A tile is left out when the computer does not have what it controls.
 
 ## Calendar and timers
 
@@ -265,6 +296,8 @@ quiet-while-sharing = true
 Slack = "list"
 "org.telegram.desktop" = "always"
 ```
+
+The list opens with a click on the part `notifications` or with `zestshell notifications`. It closes when the pointer leaves it.
 
 `zestshell` is the notification service of the session, so swaync, dunst and mako must not run. `most` is how many are on the screen at the same time and `kept` how many the list remembers. Without `monitor`, they are on the focused monitor. Critical notifications stay until they are closed. With do not disturb, only critical ones are shown and the others are kept in the list.
 
@@ -606,9 +639,11 @@ Some devices need a code. The dialog names the device and shows what to do:
 zestshell confirm --text "It cannot be undone." --yes Delete --no Cancel --seconds 20 "Delete the file?"
 ```
 
-The question is shown in the middle of the screen. `zestshell confirm` prints `yes` and ends with status 0, or prints `no` and ends with status 1. With `--seconds`, no answer in this time is a no. If the program that asks ends, the question goes away.
+The question is shown in the middle of the screen. `zestshell confirm` prints `yes` and ends with status 0, or prints `no` and ends with status 1. With `--seconds`, no answer in this time is a no. If the program that asks ends, the question goes away. With `--everywhere`, the question is on every monitor and can be answered on each.
 
 The settings app uses it after a change of the display settings that could leave a screen dark: without an answer, the change is undone.
+
+`zsctl names` shows the name of every monitor on it for 4 seconds.
 
 ## Keyboard and screen readers
 

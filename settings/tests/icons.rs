@@ -1,48 +1,8 @@
+mod pages;
+
+use pages::PAGES;
 use zestshell_common::lang;
 use zestshell_settings::signs;
-
-const PAGES: [&str; 40] = [
-    "Idle",
-    "Your look",
-    "Monitors",
-    "Keyboard and time",
-    "Users",
-    "Fonts",
-    "Bar",
-    "Clock and calendar",
-    "Workspaces",
-    "Notifications",
-    "Wallpaper and colours",
-    "Light and power",
-    "Screenshots",
-    "Launcher",
-    "Programs",
-    "Displays",
-    "Sound",
-    "Network",
-    "Bluetooth",
-    "Power",
-    "Shortcuts",
-    "Windows",
-    "Effects",
-    "Animations",
-    "Keyboard",
-    "Mouse",
-    "Pens and touch",
-    "Startup",
-    "Apps",
-    "Window rules",
-    "Colour picker",
-    "Appearance",
-    "Default apps",
-    "Date and time",
-    "About",
-    "Look",
-    "Status line",
-    "Behaviour",
-    "Background",
-    "General",
-];
 
 #[test]
 fn a_page_has_the_same_icon_in_every_language() {

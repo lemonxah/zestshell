@@ -1,7 +1,9 @@
 use crate::follow::follow;
 use futures_util::Stream;
-use iced::advanced::graphics::text::{cosmic_text, font_system};
+use iced::advanced::graphics::text::{Paragraph, cosmic_text, font_system};
+use iced::advanced::text::{self, Paragraph as _};
 use iced::font::{Font, Weight};
+use iced::{Size, alignment};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -125,6 +127,21 @@ pub fn wear(family: &str) {
         .collect();
     HEADING.store(strongest(&known), Ordering::Relaxed);
     system.load_font(Cow::Owned(Vec::new()));
+}
+
+pub fn width(words: &str, size: f32) -> f32 {
+    let paragraph = Paragraph::with_text(text::Text {
+        content: words,
+        bounds: Size::INFINITE,
+        size: size.into(),
+        line_height: text::LineHeight::default(),
+        font: Font::DEFAULT,
+        align_x: text::Alignment::Default,
+        align_y: alignment::Vertical::Top,
+        shaping: text::Shaping::default(),
+        wrapping: text::Wrapping::None,
+    });
+    paragraph.min_bounds().width
 }
 
 pub fn split(value: &str) -> (&str, &str) {

@@ -1,12 +1,16 @@
-use crate::app::{App, LINE, LIST, List, Message, Open, Section, field_id, list_id, search_id};
-use crate::desk::{self, Towards};
+use crate::app::{
+    App, LINE, LIST, List, Message, Open, Section, field_id, list_id, page_id, press, search_id,
+};
 use crate::fonts;
 use crate::outline::{
-    self, has_reset, is_long, of_button, of_field, of_item, of_picker, of_shift, stop, ticked,
+    self, has_reset, is_apart, is_long, is_spread, of_button, of_field, of_item, of_page,
+    of_picker, stop, ticked,
 };
 use crate::palette::{Palette, colour};
 use crate::popup::Popup;
 use crate::room::room_for;
+use crate::scene::swatch;
+use crate::screens::WIDE;
 use crate::signs::{self, sign};
 use crate::style;
 use crate::thumbnail::ICON;
@@ -18,7 +22,7 @@ use iced::{Alignment, Center, Color, Element, Fill, Font, Length, Padding, Size}
 use serde_json::Value as Json;
 use std::path::Path;
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Choice, Field, Group, Kind, Monitor, Page};
+use zestshell_settings_protocol::{Button, Choice, Field, Group, Item, Kind, Page};
 use zestshell_ui::Icon;
 
 pub const WIDTH: f32 = 780.0;
@@ -29,19 +33,20 @@ const NARROW: f32 = 600.0;
 const TWO_COLUMNS: f32 = 420.0;
 const INSIDE: f32 = 18.0;
 const EDGE: f32 = 4.0;
-const DOT: f32 = 6.0;
-const GUTTER: f32 = INSIDE - EDGE;
-const DESK_EDGE: f32 = 16.0;
+pub const DOT: f32 = 6.0;
+pub const GUTTER: f32 = INSIDE - EDGE;
+const BACK: f32 = 22.0;
+const SOFT: f32 = 14.0;
+const WORDS: f32 = 200.0;
 const RESET: Size = Size::new(62.0, 30.0);
 const LETTER: f32 = 7.0;
 const PICTURE: Size = Size::new(96.0, 54.0);
 const ARROW: char = '\u{e800}';
 const CHECK: char = '\u{f00c}';
-const DESK: Size = Size::new(680.0, 190.0);
-const GAP: f32 = 6.0;
 const ONE_COLUMN: usize = 6;
 const FONT_SIZE: f32 = 58.0;
 const SPARE: usize = 3;
+const HEX: f32 = 84.0;
 
 pub fn small<'a>(words: impl text::IntoFragment<'a>, palette: &Palette) -> text::Text<'a> {
     text(words).size(13).color(palette.muted)
@@ -59,7 +64,7 @@ pub fn soft<'a>(
         .into()
 }
 
-fn with_room<'a>(
+pub fn with_room<'a>(
     label: &'a str,
     other: &'a str,
     message: Option<Message>,
@@ -97,6 +102,18 @@ pub fn heading<'a>(
     row![tile, words].spacing(14).align_y(Center)
 }
 
+fn titled<'a>(icon: Icon, title: &'a str, palette: &Palette) -> Row<'a, Message> {
+    let colours = *palette;
+    let tile = container(sign(icon, 24.0, palette.accent))
+        .center(HEAD)
+        .style(move |_| style::tile(&colours));
+    let title = text(title).size(24).font(fonts::heading());
+    let title = container(title.wrapping(text::Wrapping::None));
+    row![tile, title.width(Fill).clip(true)]
+        .spacing(14)
+        .align_y(Center)
+}
+
 pub fn page_view<'a>(
     app: &'a App,
     section: &'a Section,
@@ -104,88 +121,247 @@ pub fn page_view<'a>(
     page: &'a Page,
     width: f32,
 ) -> Element<'a, Message> {
-    let palette = app.palette;
-    let room = (width - 2.0 * AROUND).min(WIDTH) - 2.0 * INSIDE;
-    let program = app.places.get(app.chosen);
-    let program = program.map_or("", |place| place.name.as_str());
-    let head = heading(signs::of_page(&page.title), &page.title, program, &palette);
-    let mut parts = column![head].spacing(20).max_width(WIDTH).width(Fill);
-    if let Some(problem) = &open.description.problem {
-        let banner = container(text(problem.as_str()).size(14))
-            .width(Fill)
-            .padding(14)
-            .style(move |_| style::banner(&palette, palette.warning));
-        parts = parts.push(banner);
-    }
-    if let Some(note) = &page.note {
-        parts = parts.push(small(note.as_str(), &palette));
-    }
-    let resets = page
-        .groups
-        .iter()
-        .flat_map(|group| &group.fields)
-        .any(has_reset);
     let look = Look {
         app,
+        section,
         open,
+        page,
+        item: section.item(),
         is_free: !section.saving,
-        resets,
-        room,
-        palette,
+        resets: false,
+        frame: Frame::Card,
+        room: (width - 2.0 * AROUND).min(WIDTH) - 2.0 * INSIDE,
+        palette: app.palette,
     };
-    for group in &page.groups {
-        parts = parts.push(look.group(group));
+    match look.item {
+        Some(item) if page.picker.is_some() => look.screens(item, width),
+        Some(item) => look.items(item, width),
+        None if page.columns => look.spread_out(width),
+        None => look.plain(),
     }
-    parts.into()
 }
 
-struct Look<'a> {
-    app: &'a App,
-    open: &'a Open,
-    is_free: bool,
-    resets: bool,
-    room: f32,
-    palette: Palette,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Frame {
+    Card,
+    Flat,
+    Column,
+}
+
+#[derive(Clone, Copy)]
+pub struct Look<'a> {
+    pub app: &'a App,
+    pub section: &'a Section,
+    pub open: &'a Open,
+    pub page: &'a Page,
+    pub item: Option<&'a Item>,
+    pub is_free: bool,
+    pub resets: bool,
+    pub frame: Frame,
+    pub room: f32,
+    pub palette: Palette,
+}
+
+pub fn scrolled(parts: Element<'_, Message>, palette: Palette) -> Element<'_, Message> {
+    scrollable(parts)
+        .id(page_id())
+        .on_scroll(|_| Message::Rolled)
+        .direction(style::slim())
+        .style(style::scroll(palette))
+        .width(Fill)
+        .height(Fill)
+        .into()
+}
+
+pub fn line<'a>(palette: Palette) -> Element<'a, Message> {
+    let line = container(space()).width(Fill).height(1);
+    line.style(move |_| style::hairline(&palette)).into()
 }
 
 impl<'a> Look<'a> {
-    fn group(&self, group: &'a Group) -> Element<'a, Message> {
+    pub fn with(self, frame: Frame, room: f32) -> Self {
+        Self {
+            frame,
+            room,
+            ..self
+        }
+    }
+
+    pub fn with_resets(self, groups: &[&Group]) -> Self {
+        let mut fields = groups.iter().flat_map(|group| &group.fields);
+        let resets = fields.any(|field| !self.is_apart(field) && has_reset(field));
+        Self { resets, ..self }
+    }
+
+    fn is_apart(&self, field: &Field) -> bool {
+        is_apart(self.open, self.page, self.item, field)
+    }
+
+    pub fn head(&self) -> Element<'a, Message> {
+        let place = self.app.places.get(self.app.chosen);
+        let program = place.map_or("", |place| place.name.as_str());
+        let title = &self.page.title;
+        let has_tabs = self.has_tabs();
+        let head = if has_tabs {
+            let icon = place.map_or(Icon::Settings, |place| signs::of_program(&place.id));
+            titled(icon, program, &self.palette)
+        } else {
+            heading(signs::of_page(title), title, program, &self.palette)
+        };
+        let head = row![
+            container(head).width(Fill),
+            self.buttons(&self.page.title, &self.page.buttons)
+        ];
+        let head = head.spacing(12).align_y(Center);
+        column![head, has_tabs.then(|| self.pages())]
+            .spacing(14)
+            .into()
+    }
+
+    pub fn has_tabs(&self) -> bool {
+        self.app.is_tabbed(self.app.chosen) && self.open.description.pages.len() > 1
+    }
+
+    fn pages(&self) -> Element<'a, Message> {
+        let at = self.app.chosen;
+        let pages = self.open.description.pages.iter().enumerate();
+        let pages = pages.map(|(page, about)| Tab {
+            id: of_page(at, page),
+            title: &about.title,
+            is_chosen: page == self.section.page,
+            is_changed: self.section.has_changes_on(page),
+            press: Message::Page(at, page),
+        });
+        tabs(pages, self.palette)
+    }
+
+    pub fn buttons(&self, of: &str, buttons: &'a [Button]) -> Element<'a, Message> {
+        let buttons = buttons.iter().map(|button| {
+            let other = button.other.as_deref().unwrap_or_default();
+            let shown = with_room(&button.label, other, press(button, None), self.palette);
+            stop(of_button(of, button), shown)
+        });
+        Row::with_children(buttons).spacing(8).into()
+    }
+
+    pub fn notes(&self) -> impl Iterator<Item = Element<'a, Message>> + use<'a> {
         let palette = self.palette;
-        let mut head = Column::new().spacing(3);
+        let problem = self.open.description.problem.as_deref().map(|problem| {
+            container(text(problem).size(14))
+                .width(Fill)
+                .padding(14)
+                .style(move |_| style::banner(&palette, palette.warning))
+                .into()
+        });
+        let note = self.page.note.as_deref();
+        let note = note.map(|note| small(note, &palette).into());
+        problem.into_iter().chain(note)
+    }
+
+    fn plain(self) -> Element<'a, Message> {
+        let mut parts = column![self.head()].extend(self.notes());
+        let groups: Vec<&Group> = self.page.groups.iter().collect();
+        let look = self.with_resets(&groups);
+        for group in &self.page.groups {
+            parts = parts.push(look.group(group));
+        }
+        let parts = parts.spacing(20).max_width(WIDTH).width(Fill);
+        let has_tabs = self.has_tabs();
+        let parts = container(parts)
+            .width(Fill)
+            .max_width(if has_tabs { WIDE } else { WIDTH });
+        let parts = container(parts).width(Fill).align_x(Center).padding(AROUND);
+        scrolled(parts.into(), self.palette)
+    }
+
+    pub fn group(&self, group: &'a Group) -> Option<Element<'a, Message>> {
+        let palette = self.palette;
+        let fields = || group.fields.iter().filter(|field| !self.is_apart(field));
+        if fields().next().is_none() && !group.fields.is_empty() {
+            return None;
+        }
+        let is_card = self.frame == Frame::Card;
+        let mut head = Column::new().spacing(if is_card { 3 } else { 6 });
         if let Some(title) = &group.title {
-            head = head.push(text(title.as_str()).size(15).font(fonts::heading()));
+            let title = text(title.as_str());
+            head = head.push(if is_card {
+                title.size(15).font(fonts::heading())
+            } else {
+                title.size(13)
+            });
         }
         if let Some(note) = &group.note {
             head = head.push(small(note.as_str(), &palette));
         }
+        if self.frame == Frame::Column {
+            let fields = Column::with_children(fields().map(|field| self.stacked(field)));
+            let head = head.push(line(palette));
+            return Some(
+                column![head, fields.spacing(18)]
+                    .spacing(16)
+                    .width(Fill)
+                    .into(),
+            );
+        }
         let has_head = group.title.is_some() || group.note.is_some();
         let head = has_head.then_some(head);
+        let inset = if is_card { INSIDE } else { 0.0 };
         let mut lines = Column::new().width(Fill);
-        for (at, field) in group.fields.iter().enumerate() {
-            if at > 0 {
-                let line = container(space()).width(Fill).height(1);
-                let line = line.style(move |_| style::hairline(&palette));
-                lines = lines.push(container(line).padding([0.0, INSIDE]));
+        for (at, field) in fields().enumerate() {
+            if at > 0 || !is_card {
+                lines = lines.push(container(line(palette)).padding([0.0, inset]));
             }
             lines = lines.push(self.line(field));
         }
-        let card = (!group.fields.is_empty())
-            .then(|| container(lines).style(move |_| style::card(&palette)));
-        column![head, card].spacing(10).width(Fill).into()
+        let lines = (!group.fields.is_empty()).then(|| {
+            let lines = container(lines);
+            if is_card {
+                lines.style(move |_| style::card(&palette))
+            } else {
+                lines
+            }
+        });
+        let space = if is_card { 10 } else { 6 };
+        Some(column![head, lines].spacing(space).width(Fill).into())
     }
 
     fn line(&self, field: &'a Field) -> Element<'a, Message> {
         let palette = self.palette;
         let is_lit = self.app.is_lit(&field.id);
-        let inside = container(self.field(field))
+        let own = self.of(field);
+        let is_form = matches!(field.kind, Kind::Form { .. });
+        let inside = container(own.field(field))
             .width(Fill)
-            .padding(Padding::from([10.0, GUTTER]).left(0))
+            .padding(match self.frame {
+                _ if is_form => Padding::ZERO,
+                Frame::Card => Padding::from([10.0, GUTTER]).left(0),
+                Frame::Flat | Frame::Column => Padding::from([5.0, 0.0]),
+            })
             .style(move |_| style::lit(&palette, is_lit));
         container(inside)
             .id(field_id(&field.id))
             .width(Fill)
-            .padding(EDGE)
+            .padding(if self.frame == Frame::Card {
+                Padding::new(EDGE)
+            } else {
+                Padding::from([EDGE, 0.0])
+            })
             .into()
+    }
+
+    pub fn of(&self, field: &Field) -> Self {
+        if self.open.is_usable(field) {
+            return *self;
+        }
+        Self {
+            is_free: false,
+            palette: self.palette.dim(),
+            ..*self
+        }
+    }
+
+    pub fn is_changed(&self, field: &Field) -> bool {
+        self.open.changes.contains_key(&field.id)
     }
 
     fn reset(&self, field: &'a Field) -> Option<Element<'a, Message>> {
@@ -214,8 +390,10 @@ impl<'a> Look<'a> {
     }
 
     fn words(&self, field: &'a Field) -> Element<'a, Message> {
-        let is_changed = self.open.changes.contains_key(&field.id);
-        let label = text(field.label.as_str()).size(15);
+        let is_changed = self.is_changed(field);
+        let label = text(field.label.as_str())
+            .size(if self.frame == Frame::Card { 15 } else { 14 })
+            .color(self.palette.text);
         let help = field.help.as_deref().filter(|help| !help.is_empty());
         let help = help.map(|help| small(help, &self.palette));
         let dot = container(dot(is_changed, self.palette))
@@ -226,13 +404,15 @@ impl<'a> Look<'a> {
             .into()
     }
 
-    fn field(&self, field: &'a Field) -> Element<'a, Message> {
+    pub fn field(&self, field: &'a Field) -> Element<'a, Message> {
         let (open, is_free, room, palette) = (self.open, self.is_free, self.room, self.palette);
         let is_narrow = room < NARROW;
         let (words, reset) = (self.words(field), self.reset(field));
         match &field.kind {
-            Kind::Monitors { monitors } => {
-                let desk = desk_view(open, field, monitors, is_free, room, palette);
+            Kind::Fact => self.fact(field),
+            Kind::Form { .. } => self.form(field),
+            Kind::Monitors { monitors, .. } => {
+                let desk = self.desk(field, monitors, room - 2.0 * GUTTER);
                 let head = row![words, reset].spacing(8).align_y(Center);
                 column![head, indented(desk)].spacing(12).into()
             }
@@ -245,10 +425,15 @@ impl<'a> Look<'a> {
                 let items = items(open, field, options, is_free, is_narrow, palette);
                 column![head, indented(items)].spacing(10).into()
             }
-            Kind::Several { .. } => {
+            Kind::Several { .. } | Kind::Share { .. } => {
                 let head = row![words, reset].spacing(8).align_y(Center);
-                let boxes = control(open, field, is_free, room, palette);
+                let boxes = self.control(field, room - GUTTER);
                 column![head, indented(boxes)].spacing(10).into()
+            }
+            Kind::Action { .. } | Kind::Buttons { .. } => {
+                let is_below = room - self.wide(field) < WORDS;
+                let control = self.control(field, room);
+                beside(words, control, Length::Shrink, None, is_below)
             }
             _ => {
                 let width = match field.kind {
@@ -258,10 +443,80 @@ impl<'a> Look<'a> {
                     _ => Length::Shrink,
                 };
                 let is_below = is_narrow && !matches!(field.kind, Kind::Toggle);
-                let control = control(open, field, is_free, room, palette);
+                let room = if is_below { room - GUTTER } else { CONTROL };
+                let control = self.control(field, room);
                 beside(words, control, width, reset, is_below)
             }
         }
+    }
+
+    fn wide(&self, field: &Field) -> f32 {
+        let wide = |label: &str| fonts::width(label, 14.0) + 2.0 * SOFT;
+        match &field.kind {
+            Kind::Action { button, .. } => wide(button),
+            Kind::Buttons { buttons } => buttons
+                .iter()
+                .map(|button| {
+                    let other = button.other.as_deref().unwrap_or_default();
+                    wide(&button.label).max(wide(other)) + 8.0
+                })
+                .sum(),
+            _ => CONTROL,
+        }
+    }
+
+    fn stacked(&self, field: &'a Field) -> Element<'a, Message> {
+        let look = self.of(field);
+        let palette = look.palette;
+        let is_lit = self.app.is_lit(&field.id);
+        let help = field.help.as_deref().filter(|help| !help.is_empty());
+        let help = help.map(|help| small(help, &palette).size(12));
+        let is_toggle = matches!(field.kind, Kind::Toggle);
+        let top = look.top(&field.label, Some(field));
+        if let Kind::Colour = field.kind {
+            let words = self.open.value(field).as_str().unwrap_or_default();
+            let line = row![swatch(words, palette), top, look.hex(field, HEX)];
+            let line = container(line.spacing(10).align_y(Center))
+                .width(Fill)
+                .style(move |_| style::lit(&palette, is_lit));
+            return container(line).id(field_id(&field.id)).width(Fill).into();
+        }
+        let control = look.control(field, self.room);
+        let parts = if is_toggle {
+            let words = column![top, help].spacing(3).width(Fill);
+            Element::from(row![words, control].spacing(12))
+        } else {
+            column![top, control, help].spacing(6).into()
+        };
+        let parts = container(parts)
+            .width(Fill)
+            .style(move |_| style::lit(&palette, is_lit));
+        container(parts).id(field_id(&field.id)).width(Fill).into()
+    }
+
+    pub fn top(&self, label: &'a str, field: Option<&'a Field>) -> Element<'a, Message> {
+        let palette = self.palette;
+        let is_changed = field.is_some_and(|field| self.is_changed(field));
+        let can = field.filter(|field| has_reset(field) && !self.open.is_usual(field));
+        let reset = can.map(|field| {
+            let reset = button(center(sign(Icon::Undo2, 14.0, palette.accent)))
+                .width(BACK)
+                .height(BACK)
+                .padding(0)
+                .style(move |_, status| style::reset(&palette, status))
+                .on_press_maybe(self.is_free.then(|| Message::Reset(field.id.clone())));
+            stop(of_field(&field.id, "reset"), reset)
+        });
+        let words = row![
+            text(label).size(14).color(palette.text),
+            dot(is_changed, palette)
+        ];
+        row![
+            container(words.spacing(8).align_y(Center)).width(Fill),
+            container(reset).width(BACK).height(BACK)
+        ]
+        .align_y(Center)
+        .into()
     }
 }
 
@@ -288,128 +543,189 @@ fn beside<'a>(
     row![words, control].spacing(12).align_y(Center).into()
 }
 
-fn control<'a>(
-    open: &'a Open,
-    field: &'a Field,
-    is_free: bool,
-    room: f32,
-    palette: Palette,
-) -> Element<'a, Message> {
-    let value = open.value(field);
-    let id = &field.id;
-    let set = move |value: Json| Message::Set(id.clone(), value);
-    let own = move |what: &str| of_field(id, what);
-    match &field.kind {
-        Kind::Toggle => stop(
-            own("control"),
-            toggler(value.as_bool().unwrap_or(false))
-                .on_toggle_maybe(is_free.then_some(move |on: bool| set(on.into())))
-                .size(22)
-                .style(style::switch(palette)),
-        ),
-        Kind::Text => stop(
-            own("control"),
-            text_input("", value.as_str().unwrap_or_default())
-                .id(own("control"))
-                .on_input_maybe(is_free.then_some(move |words: String| set(words.into())))
-                .size(14)
-                .padding([9, 12])
-                .style(move |_, status| style::input(&palette, status, false)),
-        ),
-        Kind::Number {
-            min,
-            max,
-            step,
-            unit,
-        } => {
-            let number = value.as_f64().unwrap_or(*min);
-            let shown = match unit {
-                Some(unit) => format!("{number} {unit}"),
-                None => number.to_string(),
-            };
-            let bar = slider(*min..=*max, number, move |number| {
-                set(outline::number(number, *step))
-            })
-            .step(*step)
-            .style(style::rail(palette));
-            row![
-                stop(own("control"), bar),
-                text(shown).size(14).width(70).align_x(Alignment::End)
-            ]
-            .spacing(12)
-            .align_y(Center)
-            .into()
-        }
-        Kind::Choice { .. } => choice(open, field, None, is_free, palette),
-        Kind::Font { sized, .. } => {
-            let size = sized.then(|| size(open, field, is_free, palette));
-            choice(open, field, size, is_free, palette)
-        }
-        Kind::Several { options } => {
-            let chosen: Vec<&str> = value
-                .as_array()
-                .map(|all| all.iter().filter_map(Json::as_str).collect())
-                .unwrap_or_default();
-            let lines = options.iter().map(|option| {
-                let others = chosen.clone();
-                let toggle = move |on: bool| set(ticked(options, &others, &option.value, on));
-                let tick = checkbox(chosen.contains(&option.value.as_str()))
-                    .label(option.label.as_str())
-                    .on_toggle_maybe(is_free.then_some(toggle))
-                    .size(18)
-                    .text_size(14)
-                    .style(move |_, status| style::check(&palette, status));
-                stop(own(&format!("option {}", option.value)), tick)
-            });
-            let has_two = options.len() > ONE_COLUMN && room >= TWO_COLUMNS;
-            let columns = if has_two { 2 } else { 1 };
-            let most = options.len().div_ceil(columns).max(1);
-            let mut lines: Vec<Element<'a, Message>> = lines.collect();
-            let mut columns = Row::new().spacing(20);
-            while !lines.is_empty() {
-                let rest = lines.split_off(most.min(lines.len()));
-                columns = columns.push(Column::with_children(lines).spacing(9).width(Fill));
-                lines = rest;
-            }
-            columns.into()
-        }
-        Kind::Colour => {
-            let words = value.as_str().unwrap_or_default();
-            let sample = container(space()).width(34).height(34).style(move |_| {
-                style::sample(&palette, colour(words).unwrap_or(palette.background))
-            });
-            let is_wrong = open.is_wrong(field);
-            let input = text_input("#rrggbb", words)
-                .id(own("control"))
-                .on_input_maybe(
-                    is_free.then_some(move |words: String| set(words.trim().to_lowercase().into())),
-                )
-                .size(14)
-                .padding(9)
-                .width(120)
-                .style(move |_, status| style::input(&palette, status, is_wrong));
-            row![sample, stop(own("control"), input)]
-                .spacing(8)
+impl<'a> Look<'a> {
+    pub fn control(&self, field: &'a Field, room: f32) -> Element<'a, Message> {
+        let Self {
+            open,
+            is_free,
+            palette,
+            ..
+        } = *self;
+        let value = open.value(field);
+        let id = &field.id;
+        let set = move |value: Json| Message::Set(id.clone(), value);
+        let own = move |what: &str| of_field(id, what);
+        match &field.kind {
+            Kind::Toggle => stop(
+                own("control"),
+                toggler(value.as_bool().unwrap_or(false))
+                    .on_toggle_maybe(is_free.then_some(move |on: bool| set(on.into())))
+                    .size(22)
+                    .style(style::switch(palette)),
+            ),
+            Kind::Text => stop(
+                own("control"),
+                text_input("", value.as_str().unwrap_or_default())
+                    .id(own("control"))
+                    .on_input_maybe(is_free.then_some(move |words: String| set(words.into())))
+                    .size(14)
+                    .padding([9, 12])
+                    .style(move |_, status| style::input(&palette, status, false)),
+            ),
+            Kind::Number {
+                min,
+                max,
+                step,
+                unit,
+            } => {
+                let number = value.as_f64().unwrap_or(*min);
+                let shown = outline::figure(number, *step, unit.as_deref());
+                let bar = slider(*min..=*max, number, move |number| {
+                    set(outline::number(number, *step))
+                })
+                .step(*step)
+                .style(style::rail(palette));
+                let bar =
+                    container(bar).style(move |_| style::plain(Color::TRANSPARENT, palette.text));
+                row![
+                    stop(own("control"), bar),
+                    text(shown)
+                        .color(palette.text)
+                        .size(14)
+                        .width(70)
+                        .align_x(Alignment::End)
+                ]
+                .spacing(12)
                 .align_y(Center)
                 .into()
+            }
+            Kind::Choice { .. } if field.second.is_some() => self.halves(field, room),
+            Kind::Choice { .. } if is_spread(field) => self.segments(field, room),
+            Kind::Choice { .. } => choice(open, field, None, is_free, palette),
+            Kind::Share { options, .. } => self.shares(field, options, room),
+            Kind::Font { sized, .. } => {
+                let size = sized.then(|| size(open, field, is_free, palette));
+                choice(open, field, size, is_free, palette)
+            }
+            Kind::Several { options } if options.iter().all(|one| one.sign.is_some()) => {
+                self.tiles(field, options, room)
+            }
+            Kind::Several { options } => {
+                let chosen: Vec<&str> = value
+                    .as_array()
+                    .map(|all| all.iter().filter_map(Json::as_str).collect())
+                    .unwrap_or_default();
+                let lines = options.iter().map(|option| {
+                    let others = chosen.clone();
+                    let toggle = move |on: bool| set(ticked(options, &others, &option.value, on));
+                    let tick = checkbox(chosen.contains(&option.value.as_str()))
+                        .label(option.label.as_str())
+                        .on_toggle_maybe(is_free.then_some(toggle))
+                        .size(18)
+                        .text_size(14)
+                        .style(move |_, status| style::check(&palette, status));
+                    stop(own(&format!("option {}", option.value)), tick)
+                });
+                let has_two = options.len() > ONE_COLUMN && room >= TWO_COLUMNS;
+                let columns = if has_two { 2 } else { 1 };
+                let most = options.len().div_ceil(columns).max(1);
+                let mut lines: Vec<Element<'a, Message>> = lines.collect();
+                let mut columns = Row::new().spacing(20);
+                while !lines.is_empty() {
+                    let rest = lines.split_off(most.min(lines.len()));
+                    columns = columns.push(Column::with_children(lines).spacing(9).width(Fill));
+                    lines = rest;
+                }
+                columns.into()
+            }
+            Kind::Colour => {
+                let words = value.as_str().unwrap_or_default();
+                let sample = container(space()).width(34).height(34).style(move |_| {
+                    style::sample(&palette, colour(words).unwrap_or(palette.background))
+                });
+                row![sample, self.hex(field, 120.0)]
+                    .spacing(8)
+                    .align_y(Center)
+                    .into()
+            }
+            Kind::File { round: true, .. } if self.frame == Frame::Column => self.portrait(field),
+            Kind::File { offers: true, .. } if self.frame == Frame::Column => {
+                self.gallery(field, room)
+            }
+            Kind::File { .. } if self.frame == Frame::Column => {
+                file_box(open, field, is_free, palette)
+            }
+            Kind::File { .. } => file(open, field, is_free, palette),
+            Kind::Action { button, disabled } => {
+                let run = (!disabled).then(|| Message::Run(id.clone()));
+                stop(own("control"), soft(button, run, palette))
+            }
+            Kind::Buttons { buttons } => self.buttons(id, buttons),
+            Kind::Monitors { .. } | Kind::List { .. } | Kind::Fact | Kind::Form { .. } => {
+                space().into()
+            }
+            Kind::Unknown => small(tr!("This needs a newer settings app"), &palette).into(),
         }
-        Kind::File { .. } => file(open, field, is_free, palette),
-        Kind::Action { button, disabled } => {
-            let run = (!disabled).then(|| Message::Run(id.clone()));
-            stop(own("control"), soft(button, run, palette))
-        }
-        Kind::Buttons { buttons } => {
-            let buttons = buttons.iter().map(|button| {
-                let run = (!button.disabled).then(|| Message::Run(button.id.clone()));
-                let other = button.other.as_deref().unwrap_or_default();
-                let shown = with_room(&button.label, other, run, palette);
-                stop(of_button(id, button), shown)
-            });
-            Row::with_children(buttons).spacing(8).into()
-        }
-        Kind::Monitors { .. } | Kind::List { .. } => space().into(),
-        Kind::Unknown => small(tr!("This needs a newer settings app"), &palette).into(),
     }
+}
+
+impl<'a> Look<'a> {
+    fn hex(&self, field: &'a Field, width: f32) -> Element<'a, Message> {
+        let palette = self.palette;
+        let is_wrong = self.open.is_wrong(field);
+        let id = &field.id;
+        let write = move |words: String| {
+            let words = words.trim().to_lowercase();
+            Message::Set(id.clone(), words.into())
+        };
+        let name = of_field(id, "control");
+        let words = self.open.value(field).as_str().unwrap_or_default();
+        let input = text_input("#rrggbb", words)
+            .id(name.clone())
+            .on_input_maybe(self.is_free.then_some(write))
+            .size(if width < 100.0 { 13 } else { 14 })
+            .padding(if width < 100.0 { [5, 8] } else { [9, 9] })
+            .width(width)
+            .style(move |_, status| style::input(&palette, status, is_wrong));
+        stop(name, input)
+    }
+}
+
+pub struct Tab<'a> {
+    pub id: String,
+    pub title: &'a str,
+    pub is_chosen: bool,
+    pub is_changed: bool,
+    pub press: Message,
+}
+
+pub fn tabs<'a>(all: impl Iterator<Item = Tab<'a>>, palette: Palette) -> Element<'a, Message> {
+    let all = all.map(|tab| {
+        let colour = if tab.is_chosen {
+            palette.text
+        } else {
+            palette.muted
+        };
+        let title = text(tab.title).size(14).color(colour);
+        let title = row![title, dot(tab.is_changed, palette)]
+            .spacing(5)
+            .align_y(Center);
+        let under = container(space()).width(Fill).height(2);
+        let line = if tab.is_chosen {
+            palette.accent
+        } else {
+            Color::TRANSPARENT
+        };
+        let under = under.style(move |_| style::plain(line, palette.text));
+        let face = column![container(title).padding([8, 4]), under].width(Length::Shrink);
+        let face = button(face)
+            .padding(0)
+            .style(move |_, status| style::bare(&palette, status))
+            .on_press(tab.press);
+        stop(tab.id, face)
+    });
+    let all = Row::with_children(all).spacing(14).wrap();
+    column![all, line(palette)].width(Fill).into()
 }
 
 fn symbol<'a>(letter: char, colour: Color) -> text::Text<'a> {
@@ -445,7 +761,7 @@ fn size<'a>(
     stop(id, input)
 }
 
-fn choice<'a>(
+pub fn choice<'a>(
     open: &'a Open,
     field: &'a Field,
     beside: Option<Element<'a, Message>>,
@@ -463,7 +779,7 @@ fn choice<'a>(
     picker(open, field, None, face, beside, is_free, palette)
 }
 
-fn picker<'a>(
+pub fn picker<'a>(
     open: &'a Open,
     field: &'a Field,
     slot: Option<usize>,
@@ -680,74 +996,44 @@ fn file<'a>(
     parts.into()
 }
 
-fn desk_view<'a>(
+fn file_box<'a>(
     open: &'a Open,
     field: &'a Field,
-    monitors: &'a [Monitor],
     is_free: bool,
-    room: f32,
     palette: Palette,
 ) -> Element<'a, Message> {
-    let rows = desk::rows(open.value(field));
-    let marked = open.mark(field);
-    let width = DESK.width.min(room - 2.0 * DESK_EDGE);
-    let unit = desk::unit(&rows, monitors, Size::new(width, DESK.height));
-    let last = rows.len().saturating_sub(1);
-    let lines = rows.iter().enumerate().map(|(at, names)| {
-        let known = names
-            .iter()
-            .filter_map(|name| monitors.iter().find(|monitor| monitor.name == *name));
-        let line = known.map(|monitor| {
-            let is_marked = marked == Some(monitor.name.as_str());
-            let name = text(monitor.name.as_str())
-                .size(13)
-                .font(fonts::heading())
-                .wrapping(text::Wrapping::None);
-            let mut words = column![name].align_x(Center).spacing(2);
-            if let Some(label) = &monitor.label {
-                let label = small(label.as_str(), &palette).size(11);
-                words = words.push(label.wrapping(text::Wrapping::None));
-            }
-            let side = |side: f64| (side as f32 * unit - GAP).max(24.0);
-            let monitor_button = button(center(words))
-                .width(side(monitor.width))
-                .height(side(monitor.height))
-                .padding(4)
-                .clip(true)
-                .style(move |_, status| style::monitor(&palette, status, is_marked))
-                .on_press(Message::Mark(field.id.clone(), monitor.name.clone()));
-            let own = of_field(&field.id, &format!("monitor {}", monitor.name));
-            stop(own, monitor_button)
-        });
-        let align = if at == last {
-            Alignment::Start
-        } else {
-            Alignment::End
-        };
-        Row::with_children(line).spacing(GAP).align_y(align).into()
-    });
-    let desk = Column::with_children(lines).spacing(GAP).align_x(Center);
-    let desk = container(desk)
-        .width(Fill)
-        .height(DESK.height + 2.0 * DESK_EDGE)
-        .align_x(Center)
-        .align_y(Center)
-        .padding(DESK_EDGE)
-        .clip(true)
-        .style(move |_| style::desk(&palette));
-    let arrow = |label, towards| {
-        let can = marked.is_some_and(|name| desk::can_shift(&rows, name, towards));
-        let shift = (can && is_free).then(|| Message::Shift(field.id.clone(), towards));
-        stop(of_shift(&field.id, towards), soft(label, shift, palette))
+    let path = open.value(field).as_str();
+    let name = path.map(|path| Path::new(path).file_name().unwrap_or_default());
+    let name = name.map(|name| name.to_string_lossy().into_owned());
+    let words = match name {
+        Some(name) => text(name).size(14).color(palette.text),
+        None => small(tr!("Not set"), &palette).size(14),
     };
-    let what = marked.map(|name| tr!("Move {}", name));
-    let what = small(what.unwrap_or_default(), &palette);
-    let arrows = row![
-        arrow(tr!("Left"), Towards::Left),
-        arrow(tr!("Right"), Towards::Right),
-        arrow(tr!("Up"), Towards::Up),
-        arrow(tr!("Down"), Towards::Down),
+    let words = container(words.wrapping(text::Wrapping::None))
+        .width(Fill)
+        .clip(true);
+    let id = || field.id.clone();
+    let remove = path.map(|_| {
+        let remove = button(center(sign(Icon::X, 14.0, palette.muted)))
+            .width(BACK)
+            .height(BACK)
+            .padding(0)
+            .style(move |_, status| style::quiet(&palette, status, false))
+            .on_press_maybe(is_free.then(|| Message::Reset(id())));
+        stop(of_field(&field.id, "remove"), remove)
+    });
+    let choose = button(text(tr!("Choose")).size(13))
+        .padding([5, 12])
+        .style(move |_, status| style::soft(&palette, status))
+        .on_press_maybe(is_free.then(|| Message::Browse(id())));
+    let line = row![
+        words,
+        container(remove).width(BACK).height(BACK),
+        stop(of_field(&field.id, "choose"), choose)
     ];
-    let arrows = column![what, arrows.spacing(8)].spacing(8);
-    column![desk, arrows].spacing(10).into()
+    container(line.spacing(6).align_y(Center))
+        .width(Fill)
+        .padding(Padding::new(4.0).left(12.0))
+        .style(move |_| style::well(&palette))
+        .into()
 }

@@ -1,4 +1,4 @@
-use zestshell_settings_protocol::{Description, Field, Kind};
+use zestshell_settings_protocol::{Description, Field, Group, Kind};
 
 const BETWEEN: &str = " › ";
 const GROUP: u32 = 10;
@@ -101,7 +101,13 @@ fn options(field: &Field) -> Vec<Words> {
                 .map(|button| Words::new(&button.label))
                 .collect();
         }
-        Kind::Monitors { monitors } => {
+        Kind::Form { buttons, .. } => {
+            return buttons
+                .iter()
+                .map(|button| Words::new(&button.label))
+                .collect();
+        }
+        Kind::Monitors { monitors, .. } => {
             let names = monitors.iter().flat_map(|monitor| {
                 let label = monitor.label.as_deref();
                 std::iter::once(monitor.name.as_str()).chain(label)
@@ -117,18 +123,34 @@ fn options(field: &Field) -> Vec<Words> {
 pub fn index(description: &Description) -> Vec<Entry> {
     let mut entries = Vec::new();
     for page in &description.pages {
-        for group in &page.groups {
-            entries.extend(group.fields.iter().map(|field| Entry {
+        let mut add = |above: &[&str], group: &Group| {
+            let title = group.title.as_deref().unwrap_or_default();
+            let names = above.iter().chain([&title]).copied();
+            let names: Vec<&str> = names.filter(|name| !name.is_empty()).collect();
+            let names = names.join(BETWEEN);
+            let fields = group.fields.iter().filter(|field| !is_empty_fact(field));
+            entries.extend(fields.map(|field| Entry {
                 id: field.id.clone(),
                 label: Words::new(&field.label),
-                group: Words::new(group.title.as_deref().unwrap_or_default()),
+                group: Words::new(&names),
                 page: Words::new(&page.title),
                 help: plain(field.help.as_deref().unwrap_or_default()),
                 options: options(field),
             }));
+        };
+        page.groups.iter().for_each(|group| add(&[], group));
+        for item in &page.items {
+            for tab in &item.tabs {
+                let above = [item.title.as_str(), &tab.title];
+                tab.groups.iter().for_each(|group| add(&above, group));
+            }
         }
     }
     entries
+}
+
+fn is_empty_fact(field: &Field) -> bool {
+    matches!(field.kind, Kind::Fact) && field.value.as_str().is_none_or(str::is_empty)
 }
 
 fn fit(text: &str, word: &str) -> Option<u32> {

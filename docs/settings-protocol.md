@@ -93,7 +93,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | --- | --- |
 | `protocol` | 1. A description with another number is refused |
 | `problem` | Optional. Shown above every page, for example a mistake in the configuration file |
-| `pages` | Shown as tabs |
+| `pages` | The pages of the program, see [Pages](#pages) |
 | `note` | Optional text of a page or group |
 | `admin` | The changes of this group need the password of an administrator. The program asks for it, the settings app only says so |
 | `id` | Name of the setting. Used once in the description |
@@ -101,6 +101,10 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `named` | Optional, for a field or a group. `true` when its `label` or `title` is a name, such as the one of a device. The settings app does not translate it |
 | `value` | The value that is set now |
 | `usual` | The value without a setting |
+| `when` | Optional, `{"id", "values", "hides"}`. The field can be used while the field `id` has one of these values. A field that cannot be used is shown without a function, or not at all with `hides`. Its change is not sent |
+| `at_once` | Optional. `true` applies a change of this field without Apply |
+| `spread` | Optional, for a choice. `true` shows the options side by side instead of in a list |
+| `second` | Optional, for a choice whose options have a `group`. The group is then chosen first, and `second` is the label of the rest, such as "Refresh rate in Hz" |
 
 `value` and `usual` can be `null` for a choice or font with `unset` and for a file.
 
@@ -110,20 +114,92 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | --- | --- | --- |
 | `toggle` | `true` or `false` | |
 | `text` | Text | |
+| `fact` | Text | Shown and not changed. It has a button that copies it |
 | `font` | Name of a font family | Optional `fixed`, `true` for fonts with a fixed width only. Optional `sized`, `true` when the size follows the name, as in `"Adwaita Sans 11"`. Optional `unset`, the label for `null` |
 | `number` | Number | `min`, `max`, `step`, optional `unit` |
-| `choice` | `value` of one option | `options`, a list of `{"value", "label"}` with an optional `picture`, the path of an icon. Optional `unset`, the label for `null` |
-| `several` | List of the `value` of the chosen options | `options` |
+| `choice` | `value` of one option | `options`, a list of `{"value", "label"}` with an optional `picture`, the path of an icon, `sign`, the name of a sign of the settings app, `group`, and `note`, a line that is shown while the option is chosen. Optional `unset`, the label for `null` |
+| `several` | List of the `value` of the chosen options | `options`. If all of them have a `sign`, they are shown as tiles |
+| `share` | List of the `value` of the options this field has | `options` and `holders`. A holder is `{"value", "label"}`, where `value` is the `id` of a field of the same type. An option belongs to one holder. Taking it here takes it from the other |
 | `list` | List of the `value` of the chosen options, in the order of the user | `options`. Optional `add`, the label of the button that adds one |
 | `colour` | `"#rrggbb"` | |
-| `file` | Full path | Optional `endings` such as `["png", "jpg"]`. Optional `picture`, the path of a picture that shows the present file |
-| `monitors` | Rows of monitor names, `[["DP-2", "DP-3"], ["DP-1"]]` | `monitors`, a list of `{"name", "label", "width", "height"}`. `label` is optional |
+| `file` | Full path | Optional `endings` such as `["png", "jpg"]`. Optional `picture`, the path of a picture that shows the present file. `offers`, `true` to show the pictures of other fields to choose from. `round`, `true` to show the picture as a circle |
+| `monitors` | Rows of monitor names, `[["DP-2", "DP-3"], ["DP-1"]]` | `monitors`, a list of `{"name", "label", "width", "height"}`, see [Monitors](#monitors). `label` is optional |
 | `action` | None | `button`, the label of the button. It calls `Run` with the `id` |
-| `buttons` | None | `buttons`, a list of `{"id", "label", "other", "disabled"}`. A button calls `Run` with its own `id`. `other` is optional: the label that the button has at another time, such as "Disconnect" for "Connect". The button keeps room for both, so that it does not change its width. `disabled` is optional |
+| `buttons` | None | `buttons`, a list of [buttons](#buttons). |
+| `form` | None | `inputs`, `buttons`, and optional `sign`, `note`, `about`, `problem` and `on`, see [Forms](#forms) |
 
 A field with an unknown type is shown without a control. New types can be added without a new protocol number.
 
 A choice with more than 12 options is shown as a list that can be searched.
+
+### Buttons
+
+`{"id", "label", "other", "disabled", "opens", "sets", "sends"}`. Only `id` and `label` are required. A button calls `Run` with its own `id`, unless it has one of the last three keys.
+
+| Key | Meaning |
+| --- | --- |
+| `other` | The label that the button has at another time, such as "Disconnect" for "Connect". The button keeps room for both, so that it does not change its width |
+| `opens` | The `id` of an item or a form that is opened |
+| `sets` | `{"id", "value"}`. Changes this field. For the monitor that already has the value, `other` is shown behind its name |
+| `sends` | In a form only. Sends the inputs |
+
+### Forms
+
+A line that opens and has its own inputs. An input is `{"id", "label", "help", "value", "type", "least", "when"}`. The types are `text`, `secret`, `choice` with `options`, and `file` with `endings`. `least` is the smallest number of letters. The button with `sends` can be pressed when all inputs that can be used are long enough. It calls `Apply` with one change: the `id` of the form and an object with the inputs.
+
+`about` is shown below the name, `note` in the open form, and `problem` is why it did not work the last time. An input of the type `secret` is shown as dots and is not kept by the settings app. It goes over the session bus.
+
+### Pages
+
+| Key | Meaning |
+| --- | --- |
+| `title`, `note`, `groups` | Name, text and settings |
+| `buttons` | Optional. Shown beside the title |
+| `items` | Optional. Things with their own settings, such as connections or monitors |
+| `picker` | Optional. The `id` of a field of the type `monitors` that chooses the item. Its settings are shown below the monitors, in up to three columns |
+| `columns` | Optional. `true` shows the groups in up to three columns below the monitors that are `fixed` |
+
+An item is `{"id", "title", "named", "about", "state", "sign", "on", "adds", "within", "switch", "buttons", "steps", "tabs"}`:
+
+| Key | Meaning |
+| --- | --- |
+| `about`, `state` | A line for the page of the item, and a short one for the list |
+| `on` | It is in use |
+| `adds` | It adds something. It is shown at the end of the list |
+| `within` | The `id` of an item. This one is reached from there and is not in the list |
+| `switch` | The `id` of a field of the type `toggle` that is shown beside the title |
+| `steps` | A row of `{"label", "value", "state"}` with the state `good`, `bad` or `unknown` |
+| `tabs` | A list of `{"title", "groups"}` |
+
+The pages of `shell` and `system`, and of a program with more than 6 pages, are lines in the list at the left, below the name of the program. Another program has one line, and its pages are tabs.
+
+### Monitors
+
+| Key | Meaning |
+| --- | --- |
+| `main` of the field | The `id` of a choice with the name of the main monitor |
+| `fixed` of the field | `true` when the monitors cannot be moved here |
+| `live` of the field | What the monitors show |
+| `opens` of a monitor | The `id` of an item, or of a field that is shown while the monitor is chosen |
+| `main` of a monitor | `true` when it is the main one while the choice has no value |
+| `picture` of a monitor | Path of its own background |
+
+The main monitor is chosen when the page opens.
+
+`live` has `values`, an object with the values below, and `fields`, an object with the `id` of the field that has the value. A field is used before a value, so that a change is seen before it is applied.
+
+| Name | Value |
+| --- | --- |
+| `picture` | Path of the background of all monitors |
+| `way` | `each`: the file field that the monitor opens. `repeat`: on every monitor. `spread`: over all of them. `auto`: depends on the shape |
+| `pointer` | List of `ripples`, `gas` and `particles` |
+| `falling`, `amount`, `wind` | Effects of zestwall |
+| `accent`, `second`, `danger`, `text`, `muted`, `raised`, `border` | Colours |
+| `face` | Path of the picture of the user |
+
+`tip` is a line below the monitors. `card` draws a lock screen on the main monitor: `{"clock", "date", "name", "ask", "views", "button"}`. `views` is a list of `{"value", "label", "words", "signs"}` to choose from, where `words` is shown at the bottom left and `signs` at the bottom right.
+
+Of a GIF or video the first picture is shown.
 
 ## Changes
 

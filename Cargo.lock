@@ -4580,6 +4580,7 @@ dependencies = [
  "zestshell-common",
  "zestshell-settings-protocol",
  "zestshell-ui",
+ "zestwall-engine",
 ]
 
 [[package]]

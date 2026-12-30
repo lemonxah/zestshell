@@ -9,7 +9,9 @@ const DENSITY: f32 = 2.0;
 const STROKE: f32 = 2.0;
 const MOST: usize = 256;
 
-type Key = (&'static str, u32, [u8; 4]);
+const TURNS: [&str; 3] = ["-right", "-down", "-left"];
+
+type Key = (&'static str, u8, u32, [u8; 4]);
 
 const PROGRAMS: [(&str, Icon); 9] = [
     ("shell", Icon::House),
@@ -105,7 +107,24 @@ fn named(title: &str) -> Option<Icon> {
     found.min_by_key(|(at, _)| *at).map(|(_, icon)| icon)
 }
 
-fn draw(icon: Icon, side: u32, colour: [u8; 4]) -> Handle {
+pub fn turned(name: &str) -> Option<(Icon, u8)> {
+    let known = Icon::named(name).map(|icon| (icon, 0));
+    known.or_else(|| {
+        (1..).zip(TURNS).find_map(|(turns, end)| {
+            let icon = Icon::named(name.strip_suffix(end)?)?;
+            Some((icon, turns))
+        })
+    })
+}
+
+fn turn(pixels: &[u8], side: usize) -> Vec<u8> {
+    let dots = pixels.as_chunks::<4>().0;
+    let places = (0..side * side).map(|at| (at / side, at % side));
+    let dots = places.flat_map(|(down, across)| dots[(side - 1 - across) * side + down]);
+    dots.collect()
+}
+
+fn draw(icon: Icon, turns: u8, side: u32, colour: [u8; 4]) -> Handle {
     let [red, green, blue, alpha] = colour;
     let mut pixels = vec![0; side as usize * side as usize * 4];
     if let Some(mut canvas) = Canvas::new(&mut pixels, side, side, 1.0) {
@@ -117,20 +136,27 @@ fn draw(icon: Icon, side: u32, colour: [u8; 4]) -> Handle {
         let ink = u32::from(pixel[3]) * u32::from(alpha) / 255;
         *pixel = [red, green, blue, ink as u8];
     }
+    for _ in 0..turns {
+        pixels = turn(&pixels, side as usize);
+    }
     Handle::from_rgba(side, side, pixels)
 }
 
 pub fn sign(icon: Icon, side: f32, colour: Color) -> Image<Handle> {
+    turned_sign((icon, 0), side, colour)
+}
+
+pub fn turned_sign((icon, turns): (Icon, u8), side: f32, colour: Color) -> Image<Handle> {
     static DRAWN: Mutex<BTreeMap<Key, Handle>> = Mutex::new(BTreeMap::new());
     let pixels = (side * DENSITY).ceil() as u32;
-    let key = (icon.name(), pixels, colour.into_rgba8());
+    let key = (icon.name(), turns, pixels, colour.into_rgba8());
     let mut drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
     if drawn.len() >= MOST && !drawn.contains_key(&key) {
         drawn.clear();
     }
     let handle = drawn
         .entry(key)
-        .or_insert_with(|| draw(icon, pixels, key.2))
+        .or_insert_with(|| draw(icon, turns, pixels, key.3))
         .clone();
     Image::new(handle).width(side).height(side)
 }
@@ -158,8 +184,20 @@ mod tests {
     }
 
     #[test]
+    fn an_icon_is_turned_clockwise() {
+        assert_eq!(turned("monitor"), Some((Icon::Monitor, 0)));
+        assert_eq!(turned("monitor-left"), Some((Icon::Monitor, 3)));
+        assert_eq!(turned("chevron-left"), Some((Icon::ChevronLeft, 0)));
+        assert_eq!(turned("nothing-left"), None);
+        let dots: Vec<u8> = (0..4).flat_map(|dot| [dot; 4]).collect();
+        let first: Vec<u8> = turn(&dots, 2).into_iter().step_by(4).collect();
+        assert_eq!(first, [2, 0, 3, 1]);
+    }
+
+    #[test]
     fn an_icon_is_drawn_in_its_colour() {
-        let Handle::Rgba { pixels, width, .. } = draw(Icon::Monitor, 32, [200, 100, 0, 128]) else {
+        let Handle::Rgba { pixels, width, .. } = draw(Icon::Monitor, 0, 32, [200, 100, 0, 128])
+        else {
             panic!("no pixels");
         };
         assert_eq!(width, 32);

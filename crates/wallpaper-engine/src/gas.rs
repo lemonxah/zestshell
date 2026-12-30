@@ -1,6 +1,6 @@
 use crate::geometry::{Area, Size};
 use crate::region::{Region, joined};
-use crate::water::half;
+use crate::water::{half, smooth};
 
 const CELL: f32 = 12.0;
 const MOST_COLUMNS: f32 = 640.0;
@@ -27,6 +27,16 @@ pub struct Gas {
     pressure: [Vec<f32>; 2],
     scratch: Vec<f32>,
     busy: Option<Region>,
+}
+
+fn colour(first: f32, second: f32, tints: [[f32; 3]; 2]) -> [f32; 4] {
+    let thick = first + second;
+    if thick <= 0.0 {
+        return [0.0; 4];
+    }
+    let cover = COVER * (1.0 - (-thick).exp());
+    let light = |part: usize| (tints[0][part] * first + tints[1][part] * second) / thick * cover;
+    [light(0), light(1), light(2), cover]
 }
 
 impl Gas {
@@ -241,20 +251,22 @@ impl Gas {
                 .iter()
                 .zip(places.as_chunks_mut::<8>().0.iter_mut())
             {
-                let thick = first + second;
-                if thick <= 0.0 {
+                if first + second <= 0.0 {
                     continue;
                 }
-                let cover = COVER * (1.0 - (-thick).exp());
-                let light = |part: usize| {
-                    (tints[0][part] * first + tints[1][part] * second) / thick * cover
-                };
-                let values = [light(0), light(1), light(2), cover];
+                let values = colour(*first, *second, tints);
                 for (part, value) in place.as_chunks_mut::<2>().0.iter_mut().zip(values) {
                     *part = half(value).to_ne_bytes();
                 }
             }
         }
+    }
+
+    pub fn colour(&self, at: [f32; 2], tints: [[f32; 3]; 2]) -> [f32; 4] {
+        let at = at.map(|along| along / self.cell);
+        let thick =
+            |part: usize| smooth(at, [self.columns, self.rows], |cell| self.now[cell][part]);
+        colour(thick(2), thick(3), tints)
     }
 
     #[cfg(test)]

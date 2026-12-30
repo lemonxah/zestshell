@@ -8,6 +8,7 @@ mod daemon;
 mod defaults;
 mod desktop;
 mod displays;
+mod monitors;
 mod network;
 mod power;
 mod sound;
@@ -72,7 +73,7 @@ impl System {
             let is_hyprland = own.is_none();
             let displays = is_hyprland.then(|| scope.spawn(|| self.displays.page()));
             let sound = start(sound::page);
-            let network = scope.spawn(|| self.network.pages(changes));
+            let network = scope.spawn(|| self.network.page());
             let bluetooth = scope.spawn(|| self.bluetooth.page(changes));
             let power = start(power::page);
             let windows = [desktop::keyboard, desktop::mouse, desktop::windows].map(|page| {
@@ -86,8 +87,13 @@ impl System {
                 own.into_iter().flatten().partition(zestwm::is_displays);
             let mut pages = own_displays;
             pages.extend(displays.and_then(done));
+            let mut pages: Vec<Page> = pages.into_iter().map(monitors::dressed_page).collect();
+            let wallpapers = monitors::wallpapers();
+            for page in &mut pages {
+                monitors::with_wallpapers(page, &wallpapers);
+            }
             pages.extend(done(sound));
-            pages.extend(network.join().unwrap_or_default());
+            pages.extend(done(network));
             pages.extend(done(bluetooth));
             pages.extend(done(power));
             pages.extend(own);
@@ -140,7 +146,7 @@ impl Provider for System {
     }
 
     fn apply(&mut self, changes: Changes) -> Result<(), String> {
-        let changes = self.known(&changes).settled(changes)?;
+        let changes = monitors::plain(self.known(&changes).settled(changes)?);
         let is_display = |id: &str| id.starts_with(displays::ID);
         if changes.keys().any(|id| is_display(id)) {
             self.displays.apply(&changes)?;
@@ -171,6 +177,7 @@ impl Provider for System {
         }
         let (part, name) = id.split_once('.').unwrap_or((id, ""));
         match part {
+            "displays" if name == "names" => process::output("zestshell", &["names"]).map(drop),
             "displays" => self.displays.run(name),
             "network" | "wifi" => self.network.run(name),
             "bluetooth" => self.bluetooth.run(name),

@@ -2,7 +2,7 @@ use super::words::{choice, device_words, tray_name, workspace_name, workspace_st
 use super::{SMALL_ICON, View, gibibytes, image, named, of_window, side, volume_icon};
 use crate::config::{Edge, Labels, Style};
 use crate::launcher::Mode;
-use crate::message::{Message, Panel, Section};
+use crate::message::{Message, Panel, Press, Section};
 use crate::services::commands::Output;
 use crate::services::notes::Urgency;
 use crate::services::power::Battery;
@@ -852,7 +852,7 @@ impl<'a> Strip<'a> {
         let command = state.config.commands.get(name)?;
         let nothing = Output::default();
         let output = state.outputs.get(name).unwrap_or(&nothing);
-        let is_empty = output.text.is_empty() && output.alt.is_empty();
+        let is_empty = command.is_empty(output);
         if is_empty && command.longest.is_none() {
             return None;
         }
@@ -870,7 +870,9 @@ impl<'a> Strip<'a> {
             look.text
         };
         let mut parts = Vec::new();
-        if let Some(sign) = &command.icon {
+        let sign = command.sign(output);
+        let has_sign = sign.is_some();
+        if let Some(sign) = sign {
             let sign = match Icon::named(sign) {
                 Some(sign) => match output.part {
                     Some(part) => self.gauge(sign, part, ink),
@@ -881,7 +883,7 @@ impl<'a> Strip<'a> {
                     None => self.label(sign.clone(), ink),
                 },
             };
-            parts.push(if command.longest.is_some() {
+            parts.push(if command.longest.is_some() || command.icons.is_some() {
                 centred(sign)
                     .width(Length::Px(GAUGE))
                     .height(Length::Px(GAUGE))
@@ -889,22 +891,36 @@ impl<'a> Strip<'a> {
                 sign
             });
         }
-        let has_words = !output.text.is_empty() || command.longest.is_some();
-        if has_words && !(self.is_upright && command.icon.is_some()) {
-            let words = self.label(output.text.clone(), ink).at_most(260.0);
+        let words = command.words(name, output);
+        let called = format!("{name} {}", words.trim());
+        let has_words = !words.is_empty() || command.longest.is_some();
+        if has_words && !(self.is_upright && has_sign) {
+            let words = self.label(words, ink).at_most(260.0);
             parts.push(words.room_for(&command.longest));
         }
         let mut part = self
             .across(self.padded(self.line(parts, 6.0), 7.0))
             .radius(10.0)
             .hover(look.raised)
-            .tip(output.tip.clone())
-            .name(format!("{name} {}", output.text.trim()).trim_end());
-        if let Some(click) = &command.click {
-            part = part.on(Message::Start(click.clone()));
+            .tip(command.tip(output))
+            .name(called.trim_end());
+        let does = |press| {
+            let is_used = command.on(press).is_some();
+            is_used.then(|| Message::Press(name.to_owned(), press))
+        };
+        if let Some(click) = does(Press::Click) {
+            part = part.on(click);
         }
-        if let Some(click) = &command.right_click {
-            part = part.on_right(Message::Start(click.clone()));
+        if let Some(click) = does(Press::Right) {
+            part = part.on_right(click);
+        }
+        if let Some(click) = does(Press::Middle) {
+            part = part.on_middle(click);
+        }
+        let (up, down) = (does(Press::Up), does(Press::Down));
+        if up.is_some() || down.is_some() {
+            let or_nothing = |wheel: Option<Message>| wheel.unwrap_or(Message::Nothing);
+            part = part.on_wheel(or_nothing(up), or_nothing(down));
         }
         Some(part)
     }
@@ -1287,7 +1303,7 @@ mod tests {
             Message::Control(Some(Section::Outputs)),
             Message::Control(None),
             Message::InputMute,
-            Message::Start("b".into()),
+            Message::Press("pad".into(), Press::Click),
             Message::Toggle(Panel::Calendar),
             Message::Toggle(Panel::Notes),
             Message::Toggle(Panel::Power),
@@ -1339,6 +1355,28 @@ mod tests {
             let told = board.release(zestshell_ui::Button::Left);
             let wanted = zestshell_ui::Told::Do(Message::Toggle(Panel::Control));
             assert_eq!(told, [wanted]);
+        }
+    }
+
+    #[test]
+    fn the_icon_of_an_own_part_changes_without_moving_the_others() {
+        let mut fonts = Fonts::new(&Config::default().font);
+        let own = "[commands.vpn]\nrun = \"a\"\nlongest = \"none\"\nicons = { on = \"shield-check\", default = \"shield\" }\n[commands.shot]\nicon = \"camera\"\nclick = \"c\"\nwheel-up = \"d\"\n";
+        for place in ["top", "left"] {
+            let bar = format!(
+                "[bar]\nplace = \"{place}\"\nright = [\"vpn\", \"shot\", \"tray\", \"pad\", \"quick\", \"notifications\"]\n{own}"
+            );
+            let mut state = state(&bar);
+            let before = places(&state, &mut fonts);
+            let lines = [
+                r#"{"text":"on","alt":"on"}"#,
+                r#"{"text":"off","alt":"off","percentage":40}"#,
+                r#"{"text":"","alt":""}"#,
+            ];
+            for line in lines {
+                state.outputs.insert("vpn".into(), commands::read(line));
+                assert_eq!(places(&state, &mut fonts), before, "{line}, {place}");
+            }
         }
     }
 

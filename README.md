@@ -65,7 +65,7 @@ These programs are used when they are there:
 | `ffmpeg` and `bwrap` | No videos as wallpaper. Without `ffmpeg` no recordings |
 | `pactl` | The volume cannot be changed |
 | NetworkManager, BlueZ | No networks, VPN and Bluetooth in the quick settings and the settings app |
-| `nm-connection-editor` | No button in the settings app that adds a VPN |
+| `nm-connection-editor` | The settings app adds only VPN connections of WireGuard and from files |
 | `cliphist` and `wl-clipboard` | No clipboard history. Without `wl-clipboard` screenshots are not copied |
 | Papirus icons | Folders do not get the colour of the wallpaper |
 | adw-gtk-theme | GTK 3 programs use Adwaita |
@@ -104,7 +104,7 @@ The app has no settings of its own. Each program describes its settings and appl
 | [zestterm](https://github.com/lemonxah/zestterm) | Font, theme, window, cursor, status line, sessions, clipboard. Shown when zestterm is installed. See [docs/system-settings.md](docs/system-settings.md#zestterm) |
 | [zestlogin](https://github.com/lemonxah/zestlogin) | Login and lock screen: background, effects, colours, picture, monitors, keyboard, users |
 
-The programs are listed at the left, with the pages of the open program below its name. In a window that is narrower than 720 pixels, the button at the top left opens this list.
+The pages of the shell and the system are listed at the left. The other programs have one line each, and their pages are tabs. In a window that is narrower than 720 pixels, the button at the top left opens this list. With a wide font the list is wider, and so is this limit.
 
 The search field finds settings of all programs in the list, also of those that are not open. It looks at the names of settings, groups, pages and programs, at the help texts and at the options to choose from. Every word must be found. Capitals and accents do not matter. A program whose settings cannot be read is left out, and the results name it.
 

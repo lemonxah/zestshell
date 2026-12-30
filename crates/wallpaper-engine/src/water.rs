@@ -33,6 +33,22 @@ pub fn half(value: f32) -> u16 {
     sign | ((exponent as u16) << 10) | ((bits >> 13) & 0x3ff) as u16
 }
 
+pub fn smooth(at: [f32; 2], size: [usize; 2], value: impl Fn(usize) -> f32) -> f32 {
+    let along = |at: f32, count: usize| {
+        let at = (at - 0.5).clamp(0.0, count.saturating_sub(1) as f32);
+        let low = at as usize;
+        (low, (low + 1).min(count.saturating_sub(1)), at - at.floor())
+    };
+    let (left, right, across) = along(at[0], size[0]);
+    let (top, bottom, down) = along(at[1], size[1]);
+    let line = |row: usize| {
+        let (one, other) = (value(row * size[0] + left), value(row * size[0] + right));
+        one + (other - one) * across
+    };
+    let (one, other) = (line(top), line(bottom));
+    one + (other - one) * down
+}
+
 impl Water {
     pub fn new(size: Size) -> Self {
         let cell = CELL.max(size.width / MOST_COLUMNS);
@@ -137,6 +153,21 @@ impl Water {
                 *place = half(*height).to_ne_bytes();
             }
         }
+    }
+
+    pub fn slope(&self, at: [f32; 2]) -> [f32; 2] {
+        let height = |x: f32, y: f32| {
+            smooth(
+                [x / self.cell, y / self.cell],
+                [self.columns, self.rows],
+                |cell| self.now[cell],
+            )
+        };
+        let [x, y] = at;
+        [
+            height(x + self.cell, y) - height(x - self.cell, y),
+            height(x, y + self.cell) - height(x, y - self.cell),
+        ]
     }
 
     #[cfg(test)]

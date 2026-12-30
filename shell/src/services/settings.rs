@@ -1,4 +1,4 @@
-use super::pages;
+use super::{pages, parts};
 use crate::config::{self, Config, MODULES};
 use crate::icons::{self, Icons};
 use crate::{spaces, system};
@@ -155,7 +155,11 @@ impl Shell {
 
     fn save(&self, changes: &Changes) -> Result<(), String> {
         let text = changed(&tables::read(&self.file)?, changes)?;
-        files::replace(&self.file, &text)
+        self.write(&text)
+    }
+
+    fn write(&self, text: &str) -> Result<(), String> {
+        files::replace(&self.file, text)
             .map_err(|error| format!("{}: {error}", self.file.display()))
     }
 }
@@ -292,6 +296,7 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
     let config = Config::read(text)?;
     let known = [describe(&config, None), idle(&config, None)];
     let mut wishes = Vec::new();
+    let mut own = Vec::new();
     for (id, value) in changes {
         let field = known
             .iter()
@@ -304,6 +309,14 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
             let name = value.as_str().or(field.usual.as_str());
             let place = place.parse().map_err(|_| format!("{id} is not known"))?;
             wishes.extend(name.map(|name| (place, name.to_owned())));
+            continue;
+        }
+        if id == parts::NEW {
+            parts::add(&mut document, value.as_str().unwrap_or_default())?;
+            continue;
+        }
+        if parts::split(id).is_some() {
+            own.push((id, value));
             continue;
         }
         if let Some(name) = id.strip_prefix(pages::APP) {
@@ -325,6 +338,19 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
     if !wishes.is_empty() {
         put_in_order(&mut document, &config, &wishes)?;
     }
+    for (id, value) in own {
+        parts::put(&mut document, id, value)?;
+    }
+    let text = document.to_string();
+    Config::read(&text)?;
+    Ok(text)
+}
+
+fn without(text: &str, id: &str) -> Result<String, String> {
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|error: toml_edit::TomlError| error.to_string())?;
+    parts::remove(&mut document, id)?;
     let text = document.to_string();
     Config::read(&text)?;
     Ok(text)
@@ -566,7 +592,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             part("bar.right", "Right", &config.bar.right, &usual.bar.right),
                         ],
                     )
-                    .note("Shown in the bar in this order."),
+                    .note("Shown in the bar in this order. More parts can be made on the page Your own parts."),
                     Group::new(
                         "System",
                         vec![
@@ -597,6 +623,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                 ],
                 ..Page::default()
             },
+            parts::page(config),
             screens(config),
             pages::time(config, &usual),
             Page {
@@ -812,6 +839,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                     ],
                     ..Group::default()
                 }],
+                ..Page::default()
             },
         ],
     }
@@ -825,6 +853,11 @@ impl Provider for Shell {
 
     fn apply(&mut self, changes: Changes) -> Result<(), String> {
         self.save(&changes)
+    }
+
+    fn run(&mut self, id: &str) -> Result<(), String> {
+        let text = without(&tables::read(&self.file)?, id)?;
+        self.write(&text)
     }
 }
 
@@ -951,6 +984,95 @@ mod tests {
             let changes = Changes::from([(id.to_owned(), value)]);
             assert!(changed(text, &changes).is_err(), "{id}");
         }
+    }
+
+    #[test]
+    fn a_part_is_made_filled_in_placed_and_removed() {
+        let before = "font = \"A\"\n\n[bar]\nright = [\"clock\"]\n\n[osd]\nenabled = false\n";
+        let change = |text: &str, changes: &[(&str, Value)]| {
+            let changes = changes.iter();
+            let changes = changes.map(|(id, value)| ((*id).to_owned(), value.clone()));
+            changed(text, &changes.collect())
+        };
+        let made = change(before, &[("new-part", json!(" vpn "))]).unwrap();
+        assert!(made.starts_with(before), "{made}");
+        assert!(made.ends_with("[commands.vpn]\nevery = 30\n"), "{made}");
+        let filled = [
+            ("commands.vpn.run", json!("vpn-state")),
+            ("commands.vpn.every", json!("5")),
+            ("commands.vpn.text", json!("VPN {}")),
+            ("commands.vpn.icons", json!("on=shield-check, off = shield")),
+            ("commands.vpn.wheel-up", json!("a \"b\" 'c'")),
+            ("commands.vpn.place", json!("right")),
+        ];
+        let filled = change(&made, &filled).unwrap();
+        let config = Config::read(&filled).unwrap();
+        let vpn = &config.commands["vpn"];
+        assert_eq!(vpn.run.as_deref(), Some("vpn-state"));
+        assert_eq!((vpn.every, vpn.text.as_deref()), (Some(5), Some("VPN {}")));
+        assert_eq!(vpn.wheel_up.as_deref(), Some("a \"b\" 'c'"));
+        assert_eq!(config.bar.right, ["clock", "vpn"]);
+        let description = describe(&config, None);
+        assert_eq!(description.mistakes(), Vec::<String>::new());
+        let value = |id: &str| description.field(id).unwrap().value.clone();
+        assert_eq!(value("commands.vpn.place"), json!("right"));
+        assert_eq!(value("commands.vpn.every"), json!("5"));
+        let icons = json!("off=shield, on=shield-check");
+        assert_eq!(value("commands.vpn.icons"), icons);
+        let moved = [
+            ("commands.vpn.place", json!("left")),
+            ("commands.vpn.every", Value::Null),
+            ("commands.vpn.icons", json!("moon, sun")),
+        ];
+        let moved = change(&filled, &moved).unwrap();
+        let config = Config::read(&moved).unwrap();
+        assert_eq!(config.bar.right, ["clock"]);
+        let left = Config::read(before).unwrap().bar.left;
+        assert_eq!(config.bar.left[..left.len()], left);
+        assert_eq!(config.bar.left.last().unwrap(), "vpn");
+        assert_eq!(config.commands["vpn"].every, None);
+        let hidden = moved.replace(
+            "[osd]",
+            "[bar.hidden]\nDP-1 = [\"vpn\", \"clock\"]\n\n[osd]",
+        );
+        let gone = without(&hidden, "commands.vpn.remove").unwrap();
+        let config = Config::read(&gone).unwrap();
+        assert!(
+            config.commands.is_empty() && !gone.contains("vpn"),
+            "{gone}"
+        );
+        assert_eq!(config.bar.hidden["DP-1"], ["clock"]);
+        assert!(!config.osd.enabled);
+    }
+
+    #[test]
+    fn wrong_parts_are_refused() {
+        let text = "[commands.a]\nrun = \"x\"\nevery = 45\n";
+        let description = describe(&Config::read(text).unwrap(), None);
+        assert_eq!(description.mistakes(), Vec::<String>::new());
+        assert_eq!(
+            description.field("commands.a.every").unwrap().value,
+            json!("45")
+        );
+        let long = "x".repeat(41);
+        for (id, value) in [
+            ("new-part", "a"),
+            ("new-part", "clock"),
+            ("new-part", long.as_str()),
+            ("commands.a.icons", "on=sun, moon"),
+            ("commands.a.place", "top"),
+            ("commands.b.run", "x"),
+        ] {
+            let changes = Changes::from([(id.to_owned(), json!(value))]);
+            assert!(changed(text, &changes).is_err(), "{id} {value}");
+        }
+        for id in ["commands.b.remove", "commands.a.run", "bar.left"] {
+            assert!(without(text, id).is_err(), "{id}");
+        }
+        assert_eq!(
+            changed(text, &Changes::from([("new-part".into(), json!(""))])).unwrap(),
+            text
+        );
     }
 
     #[test]

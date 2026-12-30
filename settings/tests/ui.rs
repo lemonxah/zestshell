@@ -4,6 +4,7 @@ use serde_json::{Value as Json, json};
 use std::path::PathBuf;
 use zestshell_settings::app::{App, Message, Notice, State};
 use zestshell_settings::bus::Listed;
+use zestshell_settings::desk::Towards;
 use zestshell_settings::palette::Palette;
 use zestshell_settings::view::view;
 use zestshell_settings_protocol::{
@@ -347,7 +348,7 @@ fn moving_a_monitor_moves_nothing_else() {
     let places = |app: &App| {
         [SIZE.width, 760.0, 590.0].map(|width| {
             let mut screen = interface_of(app, Size::new(width, 1200.0));
-            ["Left", "Right", "Up", "Down", "Resolution"].map(|label| {
+            ["Arrangement", "Resolution"].map(|label| {
                 let found = screen.find(label);
                 let found = found.unwrap_or_else(|error| panic!("{label}: {error:?}"));
                 (found.bounds().x, found.bounds().y)
@@ -364,20 +365,22 @@ fn moving_a_monitor_moves_nothing_else() {
         assert_eq!(places(&app), before);
     }
     click(&mut app, "HDMI-A-1");
-    assert!(shows(&app, "Move HDMI-A-1"));
     assert_eq!(places(&app), before);
 }
 
 #[test]
-fn a_monitor_is_moved_with_the_buttons() {
+fn a_monitor_is_moved_with_the_arrow_keys() {
     let mut app = open();
     click(&mut app, "Monitors");
-    click(&mut app, "Right");
+    let shift = |app: &mut App, name: &str, towards| {
+        let field = "arrangement".to_owned();
+        send(app, Message::Mark(field.clone(), name.into()));
+        send(app, Message::Shift(field, towards));
+    };
+    shift(&mut app, "DP-1", Towards::Right);
     let first = json!({"arrangement": [["DP-2", "DP-1", "HDMI-A-1"]]});
     assert_eq!(changes(&app), first);
-    click(&mut app, "HDMI-A-1");
-    assert!(shows(&app, "Move HDMI-A-1"));
-    click(&mut app, "Up");
+    shift(&mut app, "HDMI-A-1", Towards::Up);
     let second = json!({"arrangement": [["HDMI-A-1"], ["DP-2", "DP-1"]]});
     assert_eq!(changes(&app), second);
     assert!(shows(
@@ -440,6 +443,7 @@ fn a_new_description_does_not_replace_changes() {
         Message::Described(1, 1, Box::new(Err("late".into()))),
     );
     assert_eq!(changes(&app), json!({"text": "#ffffff"}));
+    send(&mut app, Message::Waited);
     click(&mut app, "Bar");
     click(&mut app, "Login screen");
     assert_eq!(changes(&app), json!({"text": "#ffffff"}));

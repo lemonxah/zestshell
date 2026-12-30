@@ -92,6 +92,7 @@ pub fn confirmation(words: &[String]) -> Result<Confirmation, String> {
             "--text" => wanted.text = value()?,
             "--yes" => wanted.yes = value()?,
             "--no" => wanted.no = value()?,
+            "--everywhere" => wanted.everywhere = true,
             "--seconds" => {
                 wanted.seconds = value()?
                     .parse()
@@ -199,6 +200,8 @@ mod tests {
         let known = read(&["--yes", "Keep", "Keep this?", "--seconds", "20"]).unwrap();
         assert_eq!((known.question.as_str(), known.seconds), ("Keep this?", 20));
         assert_eq!((known.yes.as_str(), known.no.as_str()), ("Keep", "No"));
+        assert!(!known.everywhere);
+        assert!(read(&["--everywhere", "Keep this?"]).unwrap().everywhere);
         for wrong in [
             &[][..],
             &["--yes"],

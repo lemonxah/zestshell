@@ -18,9 +18,12 @@ const WIFI: &str = "org.freedesktop.NetworkManager.Device.Wireless";
 const POINT: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const V4: &str = "org.freedesktop.NetworkManager.IP4Config";
 const V6: &str = "org.freedesktop.NetworkManager.IP6Config";
+pub const CONNECTED: u32 = 100;
 const ETHERNET: u32 = 1;
 const WIRELESS_CARD: u32 = 2;
-const PASSWORD: u32 = 0x100 | 0x400;
+const PSK: u32 = 0x100;
+const SAE: u32 = 0x400;
+const PASSWORD: u32 = PSK | SAE;
 const LOGIN: u32 = 0x200 | 0x2000;
 const UNASKED: u32 = 0x800 | 0x1000;
 const IS_CONNECTING: u32 = 1;
@@ -81,6 +84,9 @@ pub struct Card {
     pub v6: Vec<String>,
     pub gateways: Vec<String>,
     pub servers: Vec<String>,
+    pub internet: u32,
+    pub has_gateway: Option<bool>,
+    pub has_dns: Option<bool>,
 }
 
 #[derive(Debug, Default)]
@@ -90,6 +96,7 @@ pub struct Point {
     pub card: String,
     pub strength: u8,
     pub guard: Guard,
+    pub only_sae: bool,
 }
 
 #[derive(Debug, Default)]
@@ -220,6 +227,7 @@ async fn points(bus: &Connection, card: &str, wireless: &Values) -> Vec<Point> {
             continue;
         };
         let flags = |key| number(&point, key).unwrap_or(0);
+        let flags = flags("RsnFlags") | flags("WpaFlags");
         let seen = Point {
             ssid,
             path,
@@ -228,7 +236,8 @@ async fn points(bus: &Connection, card: &str, wireless: &Values) -> Vec<Point> {
                 .get("Strength")
                 .and_then(|it| it.downcast_ref().ok())
                 .unwrap_or(0),
-            guard: guard(flags("RsnFlags") | flags("WpaFlags")),
+            guard: guard(flags),
+            only_sae: flags & SAE != 0 && flags & PSK == 0,
         };
         match all.iter_mut().find(|point| point.ssid == seen.ssid) {
             Some(point) if point.strength < seen.strength => *point = seen,
@@ -247,6 +256,7 @@ pub async fn read(bus: &Connection) -> zbus::Result<Found> {
         profiles: profiles(bus).await?,
         ..Found::default()
     };
+    let is_checked = truth(&manager, "ConnectivityCheckEnabled").unwrap_or(false);
     let mut active = HashMap::new();
     for at in paths(&manager, "ActiveConnections") {
         let Ok(one) = values(bus, NAME, &at, ACTIVE).await else {
@@ -297,6 +307,11 @@ pub async fn read(bus: &Connection) -> zbus::Result<Found> {
             mac: text(&device, "HwAddress").unwrap_or_default(),
             driver: text(&device, "Driver").unwrap_or_default(),
             speed,
+            internet: ["Ip4Connectivity", "Ip6Connectivity"]
+                .into_iter()
+                .filter_map(|key| number(&device, key).filter(|_| is_checked))
+                .max()
+                .unwrap_or(0),
             profile: path(&device, "ActiveConnection").and_then(|at| active.get(&at).cloned()),
             fits: fits.map(|profile| profile.uuid.clone()).collect(),
             ..Card::default()
@@ -383,11 +398,20 @@ pub async fn connect(
     }
 }
 
-pub async fn connect_open(bus: &Connection, point: &Point) -> Option<String> {
+pub async fn connect_card(bus: &Connection, card: &str) -> Option<String> {
+    let point = Point {
+        card: card.to_owned(),
+        path: "/".to_owned(),
+        ..Point::default()
+    };
+    connect_new(bus, &point, &Settings::new()).await
+}
+
+pub async fn connect_new(bus: &Connection, point: &Point, settings: &Settings) -> Option<String> {
     let start = async || -> zbus::Result<(OwnedObjectPath, OwnedObjectPath)> {
         let manager = proxy(bus, NAME, PATH, NAME).await?;
         let words = (
-            Settings::new(),
+            settings,
             object(Some(&point.card))?,
             object(Some(&point.path))?,
         );
@@ -433,22 +457,12 @@ pub async fn forget(bus: &Connection, uuid: &str) -> zbus::Result<()> {
         .await
 }
 
-pub async fn add_cable(bus: &Connection) -> Result<String, String> {
-    let uuid = std::fs::read_to_string("/proc/sys/kernel/random/uuid");
-    let uuid = uuid.map_err(|error| error.to_string())?.trim().to_owned();
-    let connection: HashMap<&str, Variant<'_>> = HashMap::from([
-        ("id", "New connection".into()),
-        ("uuid", uuid.as_str().into()),
-        ("type", CABLE.into()),
-        ("autoconnect", false.into()),
-    ]);
-    let all = HashMap::from([("connection", connection), (CABLE, HashMap::new())]);
+pub async fn add(bus: &Connection, all: &Settings) -> Result<(), String> {
     let add = async || -> zbus::Result<OwnedObjectPath> {
         let settings = proxy(bus, NAME, SETTINGS_PATH, SETTINGS).await?;
-        settings.call("AddConnection", &(&all,)).await
+        settings.call("AddConnection", &(all,)).await
     };
-    add().await.map_err(|error| words(&error))?;
-    Ok(uuid)
+    add().await.map(drop).map_err(|error| words(&error))
 }
 
 fn has_dns_as_text(version: &str) -> bool {
@@ -579,6 +593,11 @@ mod tests {
             true
         }
 
+        #[zbus(property)]
+        fn connectivity_check_enabled(&self) -> bool {
+            true
+        }
+
         fn activate_connection(
             &self,
             profile: OwnedObjectPath,
@@ -696,6 +715,11 @@ mod tests {
             vec![at(HOME)]
         }
 
+        #[zbus(property, name = "Ip4Connectivity")]
+        fn internet(&self) -> u32 {
+            4
+        }
+
         #[zbus(property, name = "Ip4Config")]
         fn v4(&self) -> OwnedObjectPath {
             at("/v4")
@@ -780,6 +804,7 @@ mod tests {
             (card.interface.as_str(), card.speed, card.state),
             ("eth0", 2500, 100)
         );
+        assert_eq!(card.internet, 4);
         assert_eq!(card.profile.as_deref(), Some("u-1"));
         assert_eq!(card.fits, ["u-1"]);
         assert_eq!(card.v4, ["10.0.0.2/24"]);
@@ -845,11 +870,15 @@ mod tests {
             ..Point::default()
         };
         mock.will(&[IS_ON], 0);
-        assert_eq!(connect_open(&bus, &point).await, None);
+        let none = Settings::new();
+        assert_eq!(connect_new(&bus, &point, &none).await, None);
         assert_eq!(mock.said(), [format!("add {CARD} /point/1")]);
         mock.will(&[4], 53);
-        assert!(connect_open(&bus, &point).await.is_some());
+        assert!(connect_new(&bus, &point, &none).await.is_some());
         assert_eq!(mock.said().last().unwrap(), &format!("delete {NEW}"));
+        mock.will(&[IS_ON], 0);
+        assert_eq!(connect_card(&bus, CARD).await, None);
+        assert_eq!(mock.said(), [format!("add {CARD} /")]);
     }
 
     #[tokio::test]
@@ -859,8 +888,9 @@ mod tests {
         disconnect(&bus, "u-2").await.unwrap();
         disconnect(&bus, "u-1").await.unwrap();
         forget(&bus, "u-1").await.unwrap();
-        assert_eq!(add_cable(&bus).await.unwrap().len(), 36);
-        let new = "new New connection Some(false)";
+        let cable = profile::cable("Workshop", "u-9").unwrap();
+        add(&bus, &cable).await.unwrap();
+        let new = "new Workshop Some(false)";
         assert_eq!(
             mock.said(),
             [&format!("off {LINK}"), &format!("delete {HOME}"), new]

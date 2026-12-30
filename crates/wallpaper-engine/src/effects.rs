@@ -3,7 +3,7 @@ use crate::geometry::{Area, Size};
 use crate::random::Random;
 use crate::sparks::Sparks;
 use crate::water::{self, Water};
-use crate::weather::{self, Weather};
+use crate::weather::{self, Sprite, Weather};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
@@ -394,6 +394,25 @@ impl Effects {
                 gas.rows as f32 * gas.cell,
             ))
         })
+    }
+
+    pub fn slope(&self, at: [f32; 2]) -> [f32; 2] {
+        self.water
+            .as_ref()
+            .map_or([0.0; 2], |water| water.slope(at))
+    }
+
+    pub fn gas_colour(&self, at: [f32; 2]) -> [f32; 4] {
+        let tints = [self.tints[0], self.tints[1]];
+        self.gas
+            .as_ref()
+            .map_or([0.0; 4], |gas| gas.colour(at, tints))
+    }
+
+    pub fn all_sprites(&self) -> impl Iterator<Item = Sprite> {
+        let weather = self.weather.iter().flat_map(Weather::sprites);
+        let sparks = self.sparks.iter();
+        weather.chain(sparks.flat_map(|sparks| sparks.sprites(self.tints)))
     }
 
     pub fn sprites(&self, area: Area, bytes: &mut Vec<u8>) -> u32 {

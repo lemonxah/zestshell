@@ -245,6 +245,7 @@ struct Window {
     waits: bool,
     turned: f64,
     aside: i32,
+    is_resized: bool,
 }
 
 impl Window {
@@ -621,6 +622,7 @@ impl Shell {
         }
         self.state.now = seconds;
         self.is_stale |= self.state.osd.is_some()
+            || self.state.names.is_some()
             || self.state.confirm.is_some()
             || !self.state.notes.toasts.is_empty();
         self.timer = None;
@@ -653,6 +655,9 @@ impl Shell {
         }
         if let Some(osd) = &self.state.osd {
             next = next.min(osd.until);
+        }
+        if let Some(names) = &self.state.names {
+            next = next.min(names.until);
         }
         next = next.min(self.state.active_until.unwrap_or(next));
         if let Some((gone, _)) = &self.state.capture {
@@ -812,6 +817,12 @@ impl Shell {
                 self.reload();
                 return Ok(String::new());
             }
+            ["refresh", part] => {
+                if !state.config.commands.contains_key(*part) {
+                    return Err(format!("there is no part of your own named {part}"));
+                }
+                Message::Order(Order::Again((*part).to_owned()))
+            }
             ["problem", problem] => {
                 let problem = problem.trim().trim_start_matches("zestshell: ");
                 state.problem(problem.to_owned());
@@ -824,6 +835,17 @@ impl Shell {
                     _ => tr!("Caps lock off").to_owned(),
                 };
                 state.show_osd(zestshell_ui::Icon::ArrowBigUpDash, title, None);
+                self.schedule();
+                return Ok(String::new());
+            }
+            ["names"] => {
+                let outputs = self.outputs.outputs();
+                let known = outputs.filter_map(|output| {
+                    let info = self.outputs.info(&output)?;
+                    Some((info.name?, info.model.trim().to_owned()))
+                });
+                let models = known.collect();
+                self.state.show_names(models);
                 self.schedule();
                 return Ok(String::new());
             }
@@ -1069,7 +1091,11 @@ impl Shell {
                 _ => None,
             });
             let monitor = present.filter(is_there).or_else(|| main.clone());
-            wanted.extend(monitor.map(|monitor| Place::Dialog(dialog, monitor)));
+            let others = names
+                .iter()
+                .filter(|name| state.asks_everywhere() && monitor.as_ref() != Some(*name));
+            let all = monitor.iter().chain(others).cloned();
+            wanted.extend(all.map(|monitor| Place::Dialog(dialog, monitor)));
         }
         if !state.notes.toasts.is_empty() {
             let present = self.windows.iter().find_map(|window| match &window.place {
@@ -1090,6 +1116,9 @@ impl Shell {
                 _ => None,
             });
             wanted.extend(present.or_else(|| main.clone()).map(Place::Osd));
+        }
+        if state.names.is_some() {
+            wanted.extend(names.iter().cloned().map(Place::Name));
         }
         if let Some(tip) = &state.tip {
             wanted.push(Place::Tip(tip.monitor.clone(), tip.x));
@@ -1150,6 +1179,7 @@ impl Shell {
             Place::Dialog(..) => (Layer::Overlay, "zestshell-dialog"),
             Place::Toasts(_) => (Layer::Overlay, "zestshell-notifications"),
             Place::Osd(_) => (Layer::Overlay, "zestshell-osd"),
+            Place::Name(_) => (Layer::Overlay, "zestshell-name"),
             Place::Tip(..) => (Layer::Overlay, "zestshell-tip"),
         };
         let surface = self.compositor.create_surface(&self.queue);
@@ -1215,10 +1245,19 @@ impl Shell {
                 } else {
                     Anchor::empty()
                 });
-                layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+                let has_one = self
+                    .windows
+                    .iter()
+                    .any(|window| matches!(window.place, Place::Dialog(..)));
+                layer.set_keyboard_interactivity(if has_one {
+                    KeyboardInteractivity::OnDemand
+                } else {
+                    KeyboardInteractivity::Exclusive
+                });
             }
             Place::Toasts(_) => layer.set_anchor(Anchor::TOP | Anchor::RIGHT),
             Place::Osd(_) => layer.set_anchor(Anchor::BOTTOM),
+            Place::Name(_) => layer.set_anchor(Anchor::empty()),
             Place::Tip(..) => layer.set_anchor(side_of(edge) | start_of(edge)),
         }
         let look = &self.state.look;
@@ -1239,6 +1278,7 @@ impl Shell {
             waits: false,
             turned: 0.0,
             aside: EDGE,
+            is_resized: false,
         });
     }
 
@@ -1296,12 +1336,17 @@ impl Shell {
                 let top = (height - above - crate::view::TALLEST as i32) / 2;
                 layer.set_margin(top.max(EDGE), 0, 0, 0);
             }
-            Place::Bar(_) | Place::Catcher(_) | Place::Shade(_) | Place::Dialog(..) => {}
+            Place::Bar(_)
+            | Place::Catcher(_)
+            | Place::Shade(_)
+            | Place::Name(_)
+            | Place::Dialog(..) => {}
         }
         layer.set_size(size.0, size.1);
         layer.commit();
         window.size = size;
         window.is_configured = false;
+        window.is_resized = true;
     }
 
     fn move_toasts(&mut self) {
@@ -1406,7 +1451,7 @@ impl Shell {
             }
             match window.place {
                 Place::Toasts(_) => surface.set_input_region(Some(region.wl_region())),
-                Place::Osd(_) | Place::Tip(..) | Place::Shade(_) => {
+                Place::Osd(_) | Place::Name(_) | Place::Tip(..) | Place::Shade(_) => {
                     if let Ok(nothing) = Region::new(&self.compositor) {
                         surface.set_input_region(Some(nothing.wl_region()));
                     }
@@ -1585,6 +1630,7 @@ impl Shell {
     }
 
     fn point(&mut self, connection: &Connection, at: usize, x: f64, y: f64) {
+        self.windows[at].is_resized = false;
         let told = self.windows[at].board.point(x as f32, y as f32);
         let icon = if self.windows[at].board.is_on_button() {
             CursorIcon::Pointer
@@ -1637,6 +1683,11 @@ impl PointerHandler for Shell {
                     if is_toast {
                         self.state.notes.hold(false, Instant::now());
                         self.schedule();
+                    }
+                    let window = &self.windows[at];
+                    let is_popup = matches!(window.place, Place::Popup(..));
+                    if is_popup && !window.is_resized && self.state.pointer_left() {
+                        self.after_message();
                     }
                 }
                 PointerEventKind::Press { button: code, .. } => {

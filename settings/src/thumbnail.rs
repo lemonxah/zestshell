@@ -1,35 +1,46 @@
 use iced::widget::image::Handle;
-use image::{ImageReader, Limits};
-use std::fs::File;
-use std::io::BufReader;
-use std::path::PathBuf;
+use image::imageops::FilterType;
+use image::{DynamicImage, RgbaImage};
+use std::path::{Path, PathBuf};
 use zestshell_ui::Picture;
+use zestwall_engine::Size;
+use zestwall_engine::picture::{self, Background};
 
 pub const ICON: u32 = 22;
-const SIDE: u32 = 320;
-const LARGEST_SIDE: u32 = 16384;
-const LARGEST_PICTURE: u64 = 1 << 30;
+const SIDE: u32 = 640;
+const FACE: u32 = 112;
 
-fn read(path: &PathBuf) -> Option<Handle> {
-    let file = File::open(path).ok()?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
+fn circle(picture: &DynamicImage) -> RgbaImage {
+    let side = picture.width().min(picture.height()).max(1);
+    let left = (picture.width() - side.min(picture.width())) / 2;
+    let top = (picture.height() - side.min(picture.height())) / 2;
+    let square = picture.crop_imm(left, top, side, side);
+    let square = square.resize_exact(FACE, FACE, FilterType::Triangle);
+    let mut face = square.into_rgba8();
+    let middle = FACE as f32 / 2.0;
+    for (column, row, pixel) in face.enumerate_pixels_mut() {
+        let away = |at: u32| at as f32 + 0.5 - middle;
+        let cover = (middle - away(column).hypot(away(row)) + 0.5).clamp(0.0, 1.0);
+        pixel.0[3] = (f32::from(pixel.0[3]) * cover) as u8;
     }
-    let mut reader = ImageReader::new(BufReader::new(file))
-        .with_guessed_format()
-        .ok()?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(LARGEST_SIDE);
-    limits.max_image_height = Some(LARGEST_SIDE);
-    limits.max_alloc = Some(LARGEST_PICTURE);
-    reader.limits(limits);
-    let small = reader.decode().ok()?.thumbnail(SIDE, SIDE).into_rgba8();
+    face
+}
+
+fn read(path: &Path, is_round: bool) -> Option<Handle> {
+    let largest = Size::new(SIDE as f32, SIDE as f32);
+    let (Background::Still(picture) | Background::Moving(_, picture)) =
+        picture::open(path, largest).ok()?;
+    let small = if is_round {
+        circle(&picture)
+    } else {
+        picture.thumbnail(SIDE, SIDE).into_rgba8()
+    };
     let (width, height) = small.dimensions();
     Some(Handle::from_rgba(width, height, small.into_raw()))
 }
 
-pub async fn load(path: PathBuf) -> Option<Handle> {
-    tokio::task::spawn_blocking(move || read(&path))
+pub async fn load(path: PathBuf, is_round: bool) -> Option<Handle> {
+    tokio::task::spawn_blocking(move || read(&path, is_round))
         .await
         .ok()
         .flatten()
@@ -55,13 +66,21 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("a.png");
         image::RgbImage::new(1000, 500).save(&file).unwrap();
-        let Some(Handle::Rgba { width, height, .. }) = read(&file) else {
+        let Some(Handle::Rgba { width, height, .. }) = read(&file, false) else {
             panic!("no picture");
         };
-        assert_eq!((width, height), (320, 160));
+        assert_eq!((width, height), (640, 320));
+        let Some(Handle::Rgba { width, pixels, .. }) = read(&file, true) else {
+            panic!("no picture");
+        };
+        assert_eq!(width, FACE);
+        assert_eq!(
+            (pixels[3], pixels[(FACE * FACE * 2 + FACE * 2 + 3) as usize]),
+            (0, 255)
+        );
         std::fs::write(&file, "text").unwrap();
-        assert!(read(&file).is_none());
-        assert!(read(&folder.path().to_owned()).is_none());
+        assert!(read(&file, false).is_none());
+        assert!(read(folder.path(), false).is_none());
     }
 
     #[test]

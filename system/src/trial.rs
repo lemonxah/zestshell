@@ -8,7 +8,7 @@ use zestshell_settings_protocol::{Description, Kind, Page};
 const KEEP: &str = "displays.keep";
 const UNDO: &str = "displays.undo";
 const QUESTION: &str = "Keep these display settings?";
-const TEXT: &str = "Without an answer they are undone.";
+const TEXT: &str = "This question is on every screen. If one of them is dark or garbled, wait: without an answer the old settings come back.";
 const SECONDS: &str = "19";
 
 #[derive(Default)]
@@ -44,7 +44,8 @@ pub fn without_choices(pages: &mut [Page]) {
 
 fn question() -> Command {
     let mut question = Command::new("zestshell");
-    question.args(["confirm", "--yes", "Keep", "--no", "Undo"]);
+    question.args(["confirm", "--everywhere"]);
+    question.args(["--yes", "Keep", "--no", "Go back now"]);
     question.args(["--seconds", SECONDS, "--text", TEXT, QUESTION]);
     question
 }

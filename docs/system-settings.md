@@ -6,8 +6,7 @@
 | --- | --- | --- |
 | Displays | Places, resolution, scale, rotation, variable refresh rate, in use | Hyprland |
 | Sound | Outputs, inputs, volume | `pactl` |
-| Wi-Fi | On or off, networks in range, saved networks and their settings | NetworkManager |
-| Network | Network cards, connections for a cable, VPN and their settings | NetworkManager |
+| Network | Network cards, Wi-Fi, connections for a cable, VPN and their settings | NetworkManager |
 | Bluetooth | On or off, name, visible, search, devices and their settings | BlueZ |
 | Power | Profile | power-profiles-daemon |
 | Keyboard, Mouse, Windows | Layout, speed, focus, gaps, borders, effects | Hyprland |
@@ -16,13 +15,33 @@
 | Default apps | Browser, mail and others | `xdg-mime` |
 | Date and time | Time zone, time from the internet | `timedatectl` |
 
-## Wi-Fi and network
+## Network
 
-`zestshell-system` talks to NetworkManager over D-Bus. The page Wi-Fi is there when the computer has a Wi-Fi card.
+`zestshell-system` talks to NetworkManager over D-Bus.
 
-The page Network has a section for each network card with its state, addresses, gateway, DNS servers, speed, MAC address and driver, and the saved connections that fit it. Connections of a card that is not there or not ready are below "Other connections", and those of the types `vpn` and `wireguard` below "VPN".
+The page Network lists the connections, the network cards without one, Wi-Fi and "Add VPN or profile". In a narrow window the list and the chosen connection are shown one after the other.
 
-"Settings" shows the settings of a connection:
+A connection has a row with the cable or Wi-Fi, the gateway, the DNS servers and the internet, each with its state, and these tabs:
+
+| Tab | |
+| --- | --- |
+| Overview | Device, MAC address, driver, speed, addresses, gateway and DNS servers. Each can be copied |
+| IPv4, IPv6, General | The settings below |
+
+Wi-Fi has the switch, the networks you know and the others nearby. The password is asked in the line of the network. It goes over the session bus to `zestshell-system`, and NetworkManager keeps it. An open network and one with a saved password are connected at once. A network with a login of a company is added in the dialog of `zestshell`, which has to run for it. An open network is not saved when the connection fails.
+
+"Add VPN or profile" has:
+
+| | |
+| --- | --- |
+| Import a VPN file | A `.conf` of WireGuard, or an `.ovpn` when the plugin of NetworkManager for OpenVPN is installed. It is added without connecting. A file of WireGuard that runs commands, such as `PostUp`, is refused |
+| Set up a VPN by hand | WireGuard with one server |
+| Another profile for a cable | For example with a fixed address |
+| Hidden Wi-Fi network | With its exact name |
+
+Other kinds of VPN are added with `nm-connection-editor` when it is installed, or with `nmcli`.
+
+The settings of a connection are:
 
 | Setting | |
 | --- | --- |
@@ -38,8 +57,6 @@ The page Network has a section for each network card with its state, addresses, 
 Several addresses or servers are separated by commas or spaces. A change is saved in NetworkManager. If it changes the link, a connection that is on uses it at once. When the card cannot do this, it connects again. A VPN uses the change the next time it connects.
 
 A change of a connection that belongs to all users needs the password of an administrator, depending on the rules of polkit.
-
-A new network with a password or a login is added in the dialog of `zestshell`, which has to run for it. An open network is connected at once, and is not saved when this fails. VPN connections are added with `nm-connection-editor` when it is installed, or with `nmcli`.
 
 ## Bluetooth
 
@@ -57,7 +74,7 @@ D-Bus starts `zestshell-system` with the environment of the session. When zestwm
 
 The pages and the values come from zestwm through `org.zest.Wm`. A change is given to zestwm, which checks it, uses it at once and keeps it in `~/.config/zestwm/config.toml`.
 
-The page Displays has the arrangement of the monitors, the main screen, and for each monitor whether it is in use, its resolution, scale and rotation. The arrangement and the main screen are kept at once. The other settings are undone after 20 seconds if they are not kept, and are written to the file when they are kept. zestshell asks for this in the middle of the screen. If zestshell does not run, the page has the buttons Keep and Undo. zestwm offers this page when it runs on the screens itself. In a window there is no page Displays.
+The page Displays has the arrangement of the monitors, and below it the settings of the monitor that is chosen there: whether it is in use, its resolution, scale, rotation, colour settings and workspaces. The main screen is chosen when the page opens. A monitor is moved with the pointer or the arrow keys. zestwm places the monitors in rows, so there is no exact position. The arrangement and the main screen are kept at once. The other settings are undone after 20 seconds if they are not kept, and are written to the file when they are kept. zestshell asks for this on every monitor. If zestshell does not run, the page has the buttons Keep and Undo. zestwm offers this page when it runs on the screens itself. In a window there is no page Displays.
 
 ## Hyprland
 
@@ -71,7 +88,9 @@ The file has only the settings that were changed in the settings app. For a moni
 
 ## Displays
 
-A change of the displays is undone after 20 seconds unless it is kept. zestshell asks for this in the middle of the screen. If zestshell does not run, the page has the buttons Keep and Undo. The last monitor cannot be turned off. HDR and colour settings from the configuration of Hyprland are kept.
+The monitors on the page show their wallpaper and its effects, from `~/.config/zestshell/wallpaper.toml`. "Show names on the screens" shows the name of each monitor on it for some seconds and needs `zestshell`.
+
+A change of the displays is undone after 20 seconds unless it is kept. zestshell asks for this on every monitor. If zestshell does not run, the page has the buttons Keep and Undo. The last monitor cannot be turned off. HDR and colour settings from the configuration of Hyprland are kept.
 
 ## zestterm
 
@@ -118,7 +137,7 @@ The tree is made only while a reader is active, see [Keyboard and screen readers
 ## Limits
 
 - The password or login of a saved Wi-Fi network cannot be changed. Forget the network and enter it again
-- The settings of a VPN itself, such as its server and keys, are not shown. `nm-connection-editor` and `nmcli` can change them
+- The server and the keys of a saved VPN are not shown. `nm-connection-editor` and `nmcli` can change them
 - Static routes, bridges, bonds and VLANs are not shown. Static routes stay as they are when other settings change
 - Settings of the whole computer, such as the time zone, need a polkit agent. `zestshell` is one, see [Administrator passwords](shell.md#administrator-passwords)
 - A screen reader is not told that a list is open. The library that is used for AT-SPI does not pass this on

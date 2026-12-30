@@ -60,6 +60,7 @@ Commands for the shell that is running:
   microphone up|down|mute
   caps-lock                               Show the state of caps lock
   focus-mode                              Focus by click or by pointer
+  names                                   Show the name of every monitor on it
   quiet                                   Do not disturb on or off
   night                                   Night light on or off
   brightness up|down                      Of the focused monitor
@@ -68,6 +69,7 @@ Commands for the shell that is running:
   timer <time> [title]                    Start a timer: 10m, 1h30, 90s or 14:30
   timer stop                              Stop the timer that ends first
   keep-awake                              Keep the screen on or not
+  refresh <part>                          Run the command of your own part of the bar again
   screenshot [region|monitor|window]      Take a picture of the screen. region, which is the
                                           default, lets you choose a part and draw on it.
                                           monitor and window copy and save at once
@@ -82,7 +84,8 @@ Commands that work on their own:
                                           -p -mesg -format i|s -selected-row -sep -no-custom
   confirm [options] <question>            Ask in the middle of the screen. Prints yes or no and
                                           ends with 0 for yes:
-                                          --text --yes --no --seconds
+                                          --text --yes --no --seconds. --everywhere asks on
+                                          every monitor
   record start [region|monitor|window] [--sound]
                                           Record the screen into a file. --sound adds the
                                           sound of the default output

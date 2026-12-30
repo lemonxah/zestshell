@@ -21,6 +21,8 @@ pub struct Confirmation {
     pub yes: String,
     pub no: String,
     pub seconds: u32,
+    #[serde(default)]
+    pub everywhere: bool,
 }
 
 impl Default for Confirmation {
@@ -31,6 +33,7 @@ impl Default for Confirmation {
             yes: "Yes".into(),
             no: "No".into(),
             seconds: 0,
+            everywhere: false,
         }
     }
 }

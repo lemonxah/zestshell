@@ -1,9 +1,10 @@
 use std::ops::Range;
 
 const SHEET: &[u8] = include_bytes!("drawings.webp");
-const CELL: u32 = 128;
+pub const CELL: u32 = 128;
+pub const COLUMNS: u32 = 6;
 const LEVELS: usize = 5;
-const FIRST: usize = 10;
+pub const FIRST: usize = 10;
 
 pub const PETALS: Range<usize> = 0..4;
 pub const ROSES: Range<usize> = 4..6;

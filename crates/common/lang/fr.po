@@ -66,6 +66,9 @@ msgstr "Un fichier .pem ou .p12"
 msgid "A background here is used instead of the one for all monitors."
 msgstr "Un fond ici est utilisé à la place de celui de tous les écrans."
 
+msgid "A built-in icon such as cpu, an icon of the icon theme, or text."
+msgstr "Une icône intégrée comme cpu, une icône du thème d'icônes ou du texte."
+
 msgid "A calendar is not loaded: {}"
 msgstr "Un calendrier n'est pas chargé : {}"
 
@@ -74,6 +77,9 @@ msgstr "Un clic donne le focus aux fenêtres"
 
 msgid "A colour or value is not complete"
 msgstr "Une couleur ou une valeur est incomplète"
+
+msgid "A command."
+msgstr "Une commande."
 
 msgid "A font that is changed in one program afterwards stays until the font here is changed again. The login and lock screen have their own setting."
 msgstr "Une police changée ensuite dans un programme reste jusqu'à ce que la police soit de nouveau changée ici. L'écran de connexion et l'écran de verrouillage ont leur propre réglage."
@@ -110,6 +116,9 @@ msgstr "Accélération"
 
 msgid "Add"
 msgstr "Ajouter"
+
+msgid "Add VPN or profile"
+msgstr "Ajouter un VPN ou un profil"
 
 msgid "Add a VPN and more"
 msgstr "Ajouter un VPN et plus"
@@ -168,6 +177,9 @@ msgstr "Toujours à la même vitesse"
 msgid "Amount"
 msgstr "Quantité"
 
+msgid "An ICC file made for this screen. It is not used while HDR is on."
+msgstr "Un fichier ICC fait pour cet écran. Il n’est pas utilisé quand le HDR est activé."
+
 msgid "An own one for this connection"
 msgstr "Une propre à cette connexion"
 
@@ -185,6 +197,9 @@ msgstr "Une autre connexion à un réseau à portée"
 
 msgid "Another one each time"
 msgstr "Une autre à chaque fois"
+
+msgid "Another profile for a cable"
+msgstr "Un autre profil pour un câble"
 
 msgid "Another program has changes or a mistake"
 msgstr "Un autre programme a des modifications ou une erreur"
@@ -227,6 +242,12 @@ msgstr "Comme d'habitude"
 
 msgid "Ask for administrator passwords"
 msgstr "Demander les mots de passe d'administrateur"
+
+msgid "Asks for a user and a password."
+msgstr "Demande un utilisateur et un mot de passe."
+
+msgid "At the end of this side. The order is changed on the page Bar."
+msgstr "À la fin de ce côté. L'ordre se change sur la page Barre."
 
 msgid "Audio"
 msgstr "Audio"
@@ -345,6 +366,9 @@ msgstr "Luminosité de {}"
 msgid "Brightness of {}: {}"
 msgstr "Luminosité de {} : {}"
 
+msgid "Browse files"
+msgstr "Parcourir les fichiers"
+
 msgid "Built in"
 msgstr "Intégré"
 
@@ -420,6 +444,9 @@ msgstr "Pétales de cerisier"
 msgid "Choose"
 msgstr "Choisir"
 
+msgid "Choose a file"
+msgstr "Choisir un fichier"
+
 msgid "Choose {}"
 msgstr "Choisir {}"
 
@@ -438,8 +465,14 @@ msgstr "Tout effacer"
 msgid "Clear the search"
 msgstr "Effacer la recherche"
 
+msgid "Click"
+msgstr "Clic"
+
 msgid "Click a window or drag an area. Enter takes the marked part, Escape cancels"
 msgstr "Cliquer sur une fenêtre ou tracer une zone. Entrée prend la partie marquée, Échap annule"
+
+msgid "Click one to move it here or to free it. A free one opens on any screen."
+msgstr "Cliquez sur un espace pour l’amener ici ou le libérer. Un espace libre s’ouvre sur n’importe quel écran."
 
 msgid "Click to focus"
 msgstr "Focus au clic"
@@ -473,6 +506,9 @@ msgstr "Codes comme us, de ou za, séparés par des virgules. Vide est us."
 
 msgid "Colour"
 msgstr "Couleur"
+
+msgid "Colour and games"
+msgstr "Couleur et jeux"
 
 msgid "Colour gradient"
 msgstr "Dégradé de couleurs"
@@ -510,6 +546,9 @@ msgstr "Commande"
 msgid "Command for the bell"
 msgstr "Commande pour la cloche"
 
+msgid "Commands and buttons that can be put in the bar, as the custom modules of waybar."
+msgstr "Commandes et boutons pour la barre, comme les modules personnalisés de waybar."
+
 msgid "Commands that the shell starts."
 msgstr "Commandes que la shell lance."
 
@@ -546,6 +585,9 @@ msgstr "Manette"
 msgid "Copied"
 msgstr "Copié"
 
+msgid "Copy"
+msgstr "Copier"
+
 msgid "Copy the selection at once"
 msgstr "Copier la sélection aussitôt"
 
@@ -557,6 +599,9 @@ msgstr "Compter les changements dans git"
 
 msgid "Critical"
 msgstr "Critique"
+
+msgid "Ctrl F"
+msgstr "Ctrl F"
 
 msgid "Cursor"
 msgstr "Curseur"
@@ -593,6 +638,9 @@ msgstr "Appareil"
 
 msgid "Devices"
 msgstr "Appareils"
+
+msgid "Did not connect"
+msgstr "Connexion échouée"
 
 msgid "Dim the screens after"
 msgstr "Assombrir les écrans après"
@@ -633,6 +681,9 @@ msgstr "Points"
 msgid "Down"
 msgstr "Bas"
 
+msgid "Drag a screen to move it, or use the arrow keys. The pointer crosses at the white edges."
+msgstr "Faites glisser un écran pour le déplacer, ou utilisez les flèches. Le pointeur passe aux bords blancs."
+
 msgid "Drag the border to change the size"
 msgstr "Tirer la bordure pour changer la taille"
 
@@ -672,6 +723,9 @@ msgstr "Vide est automatique."
 msgid "Empty uses $TERMINAL, or zestterm."
 msgstr "Vide utilise $TERMINAL ou zestterm."
 
+msgid "Empty uses those of the network."
+msgstr "Vide utilise ceux du réseau."
+
 msgid "End"
 msgstr "Fin"
 
@@ -704,6 +758,24 @@ msgstr "Entreprise (802.1X)"
 
 msgid "Events"
 msgstr "Événements"
+
+msgid "Every hour"
+msgstr "Chaque heure"
+
+msgid "Every minute"
+msgstr "Chaque minute"
+
+msgid "Every second"
+msgstr "Chaque seconde"
+
+msgid "Every {} hours"
+msgstr "Toutes les {} heures"
+
+msgid "Every {} minutes"
+msgstr "Toutes les {} minutes"
+
+msgid "Every {} seconds"
+msgstr "Toutes les {} secondes"
 
 msgid "Everything else uses another connection."
 msgstr "Tout le reste utilise une autre connexion."
@@ -828,6 +900,12 @@ msgstr "Pour « Manuel ». Avec la longueur du réseau, comme 192.168.1.20/24"
 msgid "For Manual. With the length of the network, such as fd00::20/64"
 msgstr "Pour « Manuel ». Avec la longueur du réseau, comme fd00::20/64"
 
+msgid "For a command that prints the percentage of a battery."
+msgstr "Pour une commande qui écrit le pourcentage d'une batterie."
+
+msgid "For example with a fixed address for one place."
+msgstr "Par exemple avec une adresse fixe pour un lieu."
+
 msgid "For example with a fixed address."
 msgstr "Par exemple avec une adresse fixe."
 
@@ -921,6 +999,9 @@ msgstr "Branche et changements git"
 msgid "Glow"
 msgstr "Lueur"
 
+msgid "Go back now"
+msgstr "Revenir maintenant"
+
 msgid "Go back to the settings before"
 msgstr "Revenir aux réglages précédents"
 
@@ -957,6 +1038,9 @@ msgstr "Grandir et apparaître"
 msgid "Hands-free"
 msgstr "Mains libres"
 
+msgid "Hardware"
+msgstr "Matériel"
+
 msgid "Hardware cursor"
 msgstr "Curseur matériel"
 
@@ -972,8 +1056,14 @@ msgstr "Micro-casque"
 msgid "Height"
 msgstr "Hauteur"
 
+msgid "Hidden Wi-Fi network"
+msgstr "Réseau Wi-Fi masqué"
+
 msgid "Hidden network"
 msgstr "Réseau caché"
+
+msgid "Hide"
+msgstr "Masquer"
 
 msgid "Hide the pointer after"
 msgstr "Masquer le pointeur après"
@@ -999,11 +1089,17 @@ msgstr "L'intensité des couleurs des programmes sans HDR, quand le HDR est acti
 msgid "Hyprland does this with its own setting."
 msgstr "Hyprland le fait avec son propre réglage."
 
+msgid "Icon"
+msgstr "Icône"
+
 msgid "Icon of the last window"
 msgstr "Icône de la dernière fenêtre"
 
 msgid "Icons"
 msgstr "Icônes"
+
+msgid "Icons for its states"
+msgstr "Icônes pour ses états"
 
 msgid "Idle"
 msgstr "Inactivité"
@@ -1013,6 +1109,9 @@ msgstr "Ignorer"
 
 msgid "Image, {}"
 msgstr "Image, {}"
+
+msgid "Import a VPN file"
+msgstr "Importer un fichier VPN"
 
 msgid "In the air"
 msgstr "Dans l'air"
@@ -1032,6 +1131,15 @@ msgstr "Entrée"
 msgid "Input device"
 msgstr "Périphérique d'entrée"
 
+msgid "Install nm-connection-editor for other kinds of VPN."
+msgstr "Installez nm-connection-editor pour les autres types de VPN."
+
+msgid "Internet"
+msgstr "Internet"
+
+msgid "Is a network missing?"
+msgstr "Il manque un réseau ?"
+
 msgid "Islands"
 msgstr "Îlots"
 
@@ -1047,6 +1155,9 @@ msgstr "Il ne peut pas se connecter."
 msgid "It has to be paired again."
 msgstr "Il faudra l’associer à nouveau."
 
+msgid "It is added without connecting."
+msgstr "Il est ajouté sans connexion."
+
 msgid "It is already being connected"
 msgstr "Il est déjà en cours de connexion"
 
@@ -1055,6 +1166,9 @@ msgstr "Elle est supprimée avec son mot de passe."
 
 msgid "It is shown on the device or in its manual. Many devices use 0000 or 1234"
 msgstr "Il est affiché sur l'appareil ou dans son manuel. Beaucoup utilisent 0000 ou 1234"
+
+msgid "It keeps running and prints a line for each change"
+msgstr "Elle reste active et écrit une ligne à chaque changement"
 
 msgid "It may connect without a question."
 msgstr "Il peut se connecter sans demander."
@@ -1073,6 +1187,9 @@ msgstr "janv."
 
 msgid "January"
 msgstr "janvier"
+
+msgid "Join a hidden network"
+msgstr "Rejoindre un réseau masqué"
 
 msgid "Jul"
 msgstr "juil."
@@ -1155,6 +1272,9 @@ msgstr "Gauche"
 msgid "Left-handed buttons"
 msgstr "Boutons pour gauchers"
 
+msgid "Let go to place it at the dashed outline."
+msgstr "Relâchez pour le placer sur le contour en pointillés."
+
 msgid "Light"
 msgstr "Clair"
 
@@ -1169,6 +1289,9 @@ msgstr "Clair ou sombre"
 
 msgid "Light. A click changes to dark"
 msgstr "Clair. Un clic passe au sombre"
+
+msgid "Limited"
+msgstr "Limité"
 
 msgid "Limited data"
 msgstr "Données limitées"
@@ -1209,6 +1332,9 @@ msgstr "Connexion"
 msgid "Login & Lock"
 msgstr "Connexion & verrouillage"
 
+msgid "Longest text"
+msgstr "Texte le plus long"
+
 msgid "Look"
 msgstr "Aspect"
 
@@ -1233,8 +1359,14 @@ msgstr "Écran principal"
 msgid "Main screen"
 msgstr "Écran principal"
 
+msgid "Main screen, where new windows open first"
+msgstr "Écran principal, où les nouvelles fenêtres s’ouvrent d’abord"
+
 msgid "Make a part unreadable"
 msgstr "Rendre une partie illisible"
+
+msgid "Make this the main screen"
+msgstr "En faire l’écran principal"
 
 msgid "Making thumbnails"
 msgstr "Création des miniatures"
@@ -1298,6 +1430,9 @@ msgstr "Microphones"
 
 msgid "Middle"
 msgstr "Milieu"
+
+msgid "Middle click"
+msgstr "Clic du milieu"
 
 msgid "Mirrored"
 msgstr "En miroir"
@@ -1401,6 +1536,9 @@ msgstr "Muet"
 msgid "Name"
 msgstr "Nom"
 
+msgid "Name in the list of batteries"
+msgstr "Nom dans la liste des batteries"
+
 msgid "Name of the server"
 msgstr "Nom du serveur"
 
@@ -1415,6 +1553,9 @@ msgstr "Nom de cet ordinateur"
 
 msgid "Names of panels that get no blur and no animation, separated by commas."
 msgstr "Noms des panneaux sans flou ni animation, séparés par des virgules."
+
+msgid "Needs a login"
+msgstr "Connexion requise"
 
 msgid "Needs access to the i2c devices and a monitor with DDC/CI. Without it, the picture is made darker."
 msgstr "Nécessite l'accès aux périphériques i2c et un écran avec DDC/CI. Sinon, l'image est assombrie."
@@ -1431,14 +1572,26 @@ msgstr "Réseau"
 msgid "Network and Bluetooth"
 msgstr "Réseau et Bluetooth"
 
+msgid "Network cards"
+msgstr "Cartes réseau"
+
 msgid "Network settings"
 msgstr "Paramètres réseau"
+
+msgid "NetworkManager keeps it. Next time it connects by itself."
+msgstr "NetworkManager le garde. La prochaine fois, la connexion se fait toute seule."
 
 msgid "Networks"
 msgstr "Réseaux"
 
+msgid "Networks behind it"
+msgstr "Réseaux derrière"
+
 msgid "Networks that do not show their name"
 msgstr "Réseaux qui ne montrent pas leur nom"
+
+msgid "Networks you know"
+msgstr "Réseaux connus"
 
 msgid "New"
 msgstr "Nouveau"
@@ -1454,6 +1607,9 @@ msgstr "Nouveaux réglages d'affichage"
 
 msgid "New notifications"
 msgstr "Nouvelles notifications"
+
+msgid "New part"
+msgstr "Nouvel élément"
 
 msgid "Newest"
 msgstr "Récents"
@@ -1472,6 +1628,9 @@ msgstr "Non"
 
 msgid "No Bluetooth device is connected"
 msgstr "Aucun appareil Bluetooth n'est connecté"
+
+msgid "No answer"
+msgstr "Pas de réponse"
 
 msgid "No cable"
 msgstr "Pas de câble"
@@ -1515,6 +1674,9 @@ msgstr "Aucune"
 msgid "None means all."
 msgstr "Aucun signifie tous."
 
+msgid "Not checked"
+msgstr "Non vérifié"
+
 msgid "Not complete"
 msgstr "Incomplet"
 
@@ -1524,11 +1686,23 @@ msgstr "Non connecté"
 msgid "Not in range"
 msgstr "Hors de portée"
 
+msgid "Not in the bar"
+msgstr "Pas dans la barre"
+
+msgid "Not in use"
+msgstr "Non utilisé"
+
+msgid "Not known"
+msgstr "Inconnu"
+
 msgid "Not longer than the time between blinks."
 msgstr "Pas plus long que le temps entre les clignotements."
 
 msgid "Not managed"
 msgstr "Non géré"
+
+msgid "Not reachable"
+msgstr "Injoignable"
 
 msgid "Not ready"
 msgstr "Pas prêt"
@@ -1596,6 +1770,9 @@ msgstr "Sur batterie"
 msgid "On by itself"
 msgstr "Activé seul"
 
+msgid "Once"
+msgstr "Une fois"
+
 msgid "One font for all programs is set in Shell, on the page General."
 msgstr "Une police pour tous les programmes se règle dans Shell, sur la page Général."
 
@@ -1628,6 +1805,9 @@ msgstr "Seulement dans la liste"
 
 msgid "Only the name, such as zestterm"
 msgstr "Seulement le nom, par exemple zestterm"
+
+msgid "Only when the server has one."
+msgstr "Seulement si le serveur en a une."
 
 msgid "Only without a charger"
 msgstr "Seulement sans chargeur"
@@ -1689,8 +1869,20 @@ msgstr "Les autres appareils peuvent trouver cet ordinateur"
 msgid "Other devices can pair with this computer"
 msgstr "Les autres appareils peuvent s’associer à cet ordinateur"
 
+msgid "Other programs"
+msgstr "Autres programmes"
+
+msgid "Others nearby"
+msgstr "Autres à proximité"
+
+msgid "Others nearby can read what is sent without encryption."
+msgstr "Les personnes proches peuvent lire ce qui est envoyé sans chiffrement."
+
 msgid "Output"
 msgstr "Sortie"
+
+msgid "Overview"
+msgstr "Vue d’ensemble"
 
 msgid "Own addresses"
 msgstr "Adresses personnalisées"
@@ -1782,6 +1974,9 @@ msgstr "Répertoire"
 msgid "Pick a colour"
 msgstr "Prélever une couleur"
 
+msgid "Picture"
+msgstr "Image"
+
 msgid "Pictures"
 msgstr "Images"
 
@@ -1808,6 +2003,9 @@ msgstr "Lire"
 
 msgid "Play a sound after a screenshot"
 msgstr "Jouer un son après une capture"
+
+msgid "Plugged in"
+msgstr "Branché"
 
 msgid "Pointer"
 msgstr "Pointeur"
@@ -1881,6 +2079,9 @@ msgstr "Les programmes peuvent prendre tous les raccourcis"
 msgid "Programs that follow this load less over it."
 msgstr "Les programmes qui en tiennent compte y téléchargent moins."
 
+msgid "Public key of the server"
+msgstr "Clé publique du serveur"
+
 msgid "Put aside"
 msgstr "Mise de côté"
 
@@ -1905,6 +2106,9 @@ msgstr "Pluie"
 msgid "Random wallpaper"
 msgstr "Fond d'écran au hasard"
 
+msgid "Reachable"
+msgstr "Joignable"
+
 msgid "Record"
 msgstr "Enregistrer"
 
@@ -1920,6 +2124,9 @@ msgstr "Enregistrement, minuteurs et événements"
 msgid "Rectangle"
 msgstr "Rectangle"
 
+msgid "Refresh rate in Hz"
+msgstr "Fréquence de rafraîchissement en Hz"
+
 msgid "Refuse"
 msgstr "Refuser"
 
@@ -1934,6 +2141,9 @@ msgstr "Les bureaux à distance et les machines virtuelles le demandent quand il
 
 msgid "Remove"
 msgstr "Retirer"
+
+msgid "Remove this part"
+msgstr "Retirer cet élément"
 
 msgid "Remove this rule"
 msgstr "Retirer cette règle"
@@ -1965,6 +2175,9 @@ msgstr "Inverser le sens du défilement"
 msgid "Right"
 msgstr "Droite"
 
+msgid "Right click"
+msgstr "Clic droit"
+
 msgid "Ring {}, turned left"
 msgstr "Anneau {}, tourné à gauche"
 
@@ -1985,6 +2198,9 @@ msgstr "Coins arrondis"
 
 msgid "Run"
 msgstr "Exécuter"
+
+msgid "Run the command"
+msgstr "Exécuter la commande"
 
 msgid "Running program"
 msgstr "Programme en cours"
@@ -2052,6 +2268,9 @@ msgstr "Colonnes défilantes"
 msgid "Search"
 msgstr "Recherche"
 
+msgid "Search again"
+msgstr "Rechercher à nouveau"
+
 msgid "Search all settings"
 msgstr "Chercher un réglage"
 
@@ -2088,11 +2307,17 @@ msgstr "sept."
 msgid "Separated by commas."
 msgstr "Séparés par des virgules."
 
+msgid "Separated by commas. moon, sun goes by the percentage. on=sun, off=moon goes by alt and class."
+msgstr "Séparées par des virgules. moon, sun suit percentage. on=sun, off=moon suit alt et class."
+
 msgid "September"
 msgstr "septembre"
 
 msgid "Serial port"
 msgstr "Port série"
+
+msgid "Server"
+msgstr "Serveur"
 
 msgid "Services"
 msgstr "Services"
@@ -2108,6 +2333,9 @@ msgstr "Défini"
 
 msgid "Set the time from the internet"
 msgstr "Régler l'heure par internet"
+
+msgid "Set up a VPN by hand"
+msgstr "Configurer un VPN à la main"
 
 msgid "Sets them for GTK and KDE apps, zestfiles and zestterm. The sizes stay."
 msgstr "Les applique aux programmes GTK et KDE, à zestfiles et à zestterm. Les tailles ne changent pas."
@@ -2126,6 +2354,9 @@ msgstr "Forme"
 
 msgid "Share the connection of this computer"
 msgstr "Partager la connexion de cet ordinateur"
+
+msgid "Shared key"
+msgstr "Clé partagée"
 
 msgid "Shell"
 msgstr "Shell"
@@ -2153,6 +2384,9 @@ msgstr "Plus petit mouvement avec traînée"
 
 msgid "Show"
 msgstr "Afficher"
+
+msgid "Show names on the screens"
+msgstr "Afficher les noms sur les écrans"
 
 msgid "Show numbers next to the rings"
 msgstr "Afficher les nombres à côté des anneaux"
@@ -2186,6 +2420,9 @@ msgstr "Affiché ici"
 
 msgid "Shown in the bar in this order."
 msgstr "Affichés dans la barre dans cet ordre."
+
+msgid "Shown in the bar in this order. More parts can be made on the page Your own parts."
+msgstr "Affichés dans la barre dans cet ordre. D'autres éléments se créent sur la page Vos propres éléments."
 
 msgid "Shut down"
 msgstr "Éteindre"
@@ -2313,6 +2550,9 @@ msgstr "Par exemple *Picture-in-Picture*."
 msgid "Such as 1, 2, 3. Empty takes the next free one."
 msgstr "Par exemple 1, 2, 3. Vide prend le prochain libre."
 
+msgid "Such as 10.8.0.2/24"
+msgstr "Par exemple 10.8.0.2/24"
+
 msgid "Such as 20, 20 from the left and the top, or -20, -20 from the right and the bottom. The window floats."
 msgstr "Par exemple 20, 20 depuis la gauche et le haut, ou -20, -20 depuis la droite et le bas. La fenêtre flotte."
 
@@ -2339,6 +2579,12 @@ msgstr "Par exemple intl, une par disposition."
 
 msgid "Such as the bar, the launcher and notifications."
 msgstr "Comme la barre, le lanceur et les notifications."
+
+msgid "Such as vpn.example.org:51820"
+msgstr "Par exemple vpn.example.org:51820"
+
+msgid "Such as weather. Its settings appear below."
+msgstr "Par exemple météo. Ses réglages apparaissent en dessous."
 
 msgid "Suggested: {}"
 msgstr "Suggestion : {}"
@@ -2403,6 +2649,9 @@ msgstr "Texte"
 msgid "Text size"
 msgstr "Taille du texte"
 
+msgid "Text under the pointer"
+msgstr "Texte sous le pointeur"
+
 msgid "Text. Click, then type"
 msgstr "Texte. Cliquer, puis taper"
 
@@ -2423,6 +2672,9 @@ msgstr "Le VPN ne donne pas d'adresse valide"
 
 msgid "The VPN service does not run"
 msgstr "Le service VPN ne tourne pas"
+
+msgid "The arrow keys move it"
+msgstr "Les flèches le déplacent"
 
 msgid "The battery is low"
 msgstr "La batterie est faible"
@@ -2462,6 +2714,9 @@ msgstr "L’appareil doit être prêt à être associé."
 
 msgid "The device shows 6 digits"
 msgstr "L'appareil affiche 6 chiffres"
+
+msgid "The editor has other kinds of VPN."
+msgstr "L’éditeur propose d’autres types de VPN."
 
 msgid "The exact name"
 msgstr "Le nom exact"
@@ -2544,8 +2799,14 @@ msgstr "Le réseau refuse la connexion"
 msgid "The network was not found"
 msgstr "Le réseau est introuvable"
 
+msgid "The networks behind the server are missing"
+msgstr "Il manque les réseaux derrière le serveur"
+
 msgid "The one of the card"
 msgstr "Celle de la carte"
+
+msgid "The own address is missing"
+msgstr "Il manque votre adresse"
 
 msgid "The pairing failed. The code may be wrong"
 msgstr "L'association a échoué. Le code est peut-être faux"
@@ -2558,6 +2819,9 @@ msgstr "L'association a été annulée"
 
 msgid "The pairing was refused"
 msgstr "L'association a été refusée"
+
+msgid "The part keeps the width of this text. Empty hides the part while the command prints nothing."
+msgstr "L'élément garde la largeur de ce texte. Vide masque l'élément tant que la commande n'écrit rien."
 
 msgid "The password cannot be checked"
 msgstr "Le mot de passe ne peut pas être vérifié"
@@ -2589,6 +2853,9 @@ msgstr "Le pointeur laisse des particules lumineuses aux couleurs du thème."
 msgid "The pointer moves the background like water."
 msgstr "Le pointeur bouge le fond comme de l'eau."
 
+msgid "The private key is not correct"
+msgstr "La clé privée n’est pas correcte"
+
 msgid "The program asked for these global shortcuts. They work while other windows have the focus. Empty turns one off."
 msgstr "Le programme a demandé ces raccourcis globaux. Ils fonctionnent quand d'autres fenêtres ont le focus. Vide en désactive un."
 
@@ -2597,6 +2864,9 @@ msgstr "Le programme n'est pas lancé."
 
 msgid "The program that locks the screen."
 msgstr "Le programme qui verrouille l'écran."
+
+msgid "The public key of the server is not correct"
+msgstr "La clé publique du serveur n’est pas correcte"
 
 msgid "The quick settings of the bar have the list of networks."
 msgstr "Les réglages rapides de la barre ont la liste des réseaux."
@@ -2640,11 +2910,20 @@ msgstr "L'écran que couvre toute la surface d'une tablette graphique ou d'un é
 msgid "The screen was not locked before the computer went to sleep"
 msgstr "L'écran n'a pas été verrouillé avant la mise en veille"
 
+msgid "The server is missing"
+msgstr "Il manque le serveur"
+
+msgid "The server needs a port, such as vpn.example.org:51820"
+msgstr "Le serveur a besoin d’un port, par exemple vpn.example.org:51820"
+
 msgid "The settings are still being read"
 msgstr "Les réglages sont encore en cours de lecture"
 
 msgid "The settings cannot be shown"
 msgstr "Impossible d'afficher les réglages"
+
+msgid "The shared key is not correct"
+msgstr "La clé partagée n’est pas correcte"
 
 msgid "The sound of the computer is recorded"
 msgstr "Le son de l'ordinateur est enregistré"
@@ -2688,6 +2967,9 @@ msgstr "Il n'y a pas de réglages"
 msgid "There are no tray icons"
 msgstr "Il n'y a pas d'icônes"
 
+msgid "There is no Wi-Fi card"
+msgstr "Il n’y a pas de carte Wi-Fi"
+
 msgid "There is no Wi-Fi device"
 msgstr "Il n'y a pas d'appareil Wi-Fi"
 
@@ -2721,6 +3003,9 @@ msgstr "Épaisseur"
 msgid "Third monitor"
 msgstr "Troisième écran"
 
+msgid "This is not a WireGuard file"
+msgstr "Ce n’est pas un fichier WireGuard"
+
 msgid "This monitor has no bar."
 msgstr "Cet écran n'a pas de barre."
 
@@ -2738,6 +3023,12 @@ msgstr "Ce réseau demande un utilisateur et un mot de passe ou un certificat"
 
 msgid "This network needs no password"
 msgstr "Ce réseau ne demande pas de mot de passe"
+
+msgid "This network only"
+msgstr "Ce réseau uniquement"
+
+msgid "This question is on every screen. If one of them is dark or garbled, wait: without an answer the old settings come back."
+msgstr "Cette question est sur tous les écrans. Si l’un d’eux est noir ou brouillé, attendez : sans réponse, les anciens réglages reviennent."
 
 msgid "Through the ScreenSaver service, as browsers and games do."
 msgstr "Par le service ScreenSaver, comme le font les navigateurs et les jeux."
@@ -2825,6 +3116,9 @@ msgstr "Taper ce code sur {}"
 
 msgid "Type to search"
 msgstr "Taper pour chercher"
+
+msgid "USB network"
+msgstr "Réseau USB"
 
 msgid "Underline"
 msgstr "Soulignement"
@@ -2946,6 +3240,15 @@ msgstr "Les semaines commencent le dimanche"
 msgid "What counts as use"
 msgstr "Ce qui compte comme utilisation"
 
+msgid "What it prints is shown. Without a command, the part is a button."
+msgstr "Ce qu'elle écrit est affiché. Sans commande, l'élément est un bouton."
+
+msgid "Wheel down"
+msgstr "Molette vers le bas"
+
+msgid "Wheel up"
+msgstr "Molette vers le haut"
+
 msgid "When nothing is used"
 msgstr "Quand rien n'est utilisé"
 
@@ -3006,6 +3309,12 @@ msgstr "Fenêtres qui s'ouvrent et se ferment"
 msgid "Windows under the pointer have the focus"
 msgstr "Les fenêtres sous le pointeur ont le focus"
 
+msgid "WireGuard .conf or OpenVPN .ovpn. Most providers give you one."
+msgstr "WireGuard .conf ou OpenVPN .ovpn. La plupart des fournisseurs en donnent un."
+
+msgid "WireGuard. Type the server and keys yourself."
+msgstr "WireGuard. Saisissez vous-même le serveur et les clés."
+
 msgid "With a login"
 msgstr "Avec identifiants"
 
@@ -3014,6 +3323,9 @@ msgstr "Avec un paquet magique."
 
 msgid "With a password"
 msgstr "Avec mot de passe"
+
+msgid "With a time or Once, it also runs after a click on the part."
+msgstr "Avec une durée ou Une fois, elle s'exécute aussi après un clic sur l'élément."
 
 msgid "Without a command it is hyprshutdown or the exit of Hyprland."
 msgstr "Sans commande, c'est hyprshutdown ou la sortie de Hyprland."
@@ -3051,11 +3363,29 @@ msgstr "Espaces de travail"
 msgid "Workspaces of each monitor"
 msgstr "Espaces par écran"
 
+msgid "Workspaces that open here"
+msgstr "Espaces de travail qui s’ouvrent ici"
+
 msgid "Yes"
 msgstr "Oui"
 
+msgid "You need its exact name."
+msgstr "Il faut son nom exact."
+
+msgid "Your address"
+msgstr "Votre adresse"
+
+msgid "Your own parts"
+msgstr "Vos propres éléments"
+
 msgid "Your password is needed"
 msgstr "Votre mot de passe est nécessaire"
+
+msgid "Your private key"
+msgstr "Votre clé privée"
+
+msgid "any"
+msgstr "tous"
 
 msgid "connecting"
 msgstr "connexion en cours"
@@ -3071,6 +3401,9 @@ msgstr "fidèle"
 
 msgid "fruit salad"
 msgstr "salade de fruits"
+
+msgid "here"
+msgstr "ici"
 
 msgid "monochrome"
 msgstr "monochrome"
@@ -3095,6 +3428,9 @@ msgstr "tonal"
 
 msgid "vibrant"
 msgstr "vif"
+
+msgid "{} (native)"
+msgstr "{} (native)"
 
 msgid "{} apps play sound"
 msgstr "{} programmes jouent du son"
@@ -3123,6 +3459,9 @@ msgstr "{} n'a pas de réglages ici"
 msgid "{} is connected"
 msgstr "{} est connecté"
 
+msgid "{} is what the command prints, as in CPU {}. Empty shows only what it prints."
+msgstr "{} est ce que la commande écrit, comme dans CPU {}. Vide affiche seulement ce qu'elle écrit."
+
 msgid "{} left"
 msgstr "Reste {}"
 
@@ -3150,8 +3489,20 @@ msgstr "{} résultats"
 msgid "{} seconds left"
 msgstr "{} secondes restantes"
 
+msgid "{} · Not in use"
+msgstr "{} · Non utilisé"
+
+msgid "{}, above"
+msgstr "{}, en haut"
+
+msgid "{}, below"
+msgstr "{}, en bas"
+
 msgid "{}, has events"
 msgstr "{}, a des événements"
+
+msgid "{}, left"
+msgstr "{}, à gauche"
 
 msgid "{}, muted"
 msgstr "{}, muet"
@@ -3161,6 +3512,9 @@ msgstr "{}, non connecté"
 
 msgid "{}, not there"
 msgstr "{}, absent"
+
+msgid "{}, right"
+msgstr "{}, à droite"
 
 msgid "{}, today"
 msgstr "{}, aujourd'hui"

@@ -1,7 +1,9 @@
 use zestshell_common::{files, lang, tables};
-use zestshell_settings_protocol::{Choice, Description, Field, Group, Kind, Page, Registration};
+use zestshell_settings_protocol::{
+    Button, Choice, Description, Field, Group, Input, Item, Kind, Page, Registration, Typed,
+};
 
-const WITH_A_NAME: [&str; 2] = ["Suggested: {}", "{}, not connected"];
+const WITH_A_NAME: [&str; 3] = ["Suggested: {}", "{}, not connected", "{} (native)"];
 
 pub fn use_language() {
     let file = files::config().join("shell.toml");
@@ -67,7 +69,17 @@ fn options(options: &mut [Choice]) {
     for option in options {
         if option.picture.is_none() {
             text(&mut option.label);
+            maybe(&mut option.group);
         }
+        maybe(&mut option.note);
+    }
+}
+
+fn input(input: &mut Input) {
+    text(&mut input.label);
+    maybe(&mut input.help);
+    if let Typed::Choice { options: all } = &mut input.kind {
+        options(all);
     }
 }
 
@@ -76,6 +88,7 @@ fn field(field: &mut Field) {
         text(&mut field.label);
     }
     maybe(&mut field.help);
+    maybe(&mut field.second);
     match &mut field.kind {
         Kind::Font { unset, .. } => maybe(unset),
         Kind::Number { unit, .. } => maybe(unit),
@@ -86,18 +99,40 @@ fn field(field: &mut Field) {
             options(all);
             maybe(unset);
         }
-        Kind::Several { options: all } => options(all),
+        Kind::Several { options: all } | Kind::Share { options: all, .. } => options(all),
+        Kind::Form {
+            note,
+            about,
+            problem,
+            inputs,
+            buttons: all,
+            ..
+        } => {
+            [note, about, problem].into_iter().for_each(maybe);
+            inputs.iter_mut().for_each(input);
+            buttons(all);
+        }
+        Kind::Fact => {
+            if let Some(words) = field.value.as_str() {
+                field.value = translated(words).into();
+            }
+        }
         Kind::List { options: all, add } => {
             options(all);
             maybe(add);
         }
-        Kind::Action { button, .. } => text(button),
-        Kind::Buttons { buttons } => {
-            for button in buttons {
-                text(&mut button.label);
-                maybe(&mut button.other);
+        Kind::Monitors {
+            live: Some(live), ..
+        } => {
+            maybe(&mut live.tip);
+            if let Some(card) = &mut live.card {
+                text(&mut card.ask);
+                card.views.iter_mut().for_each(|view| text(&mut view.label));
+                buttons(card.button.as_mut_slice());
             }
         }
+        Kind::Action { button, .. } => text(button),
+        Kind::Buttons { buttons: all } => buttons(all),
         _ => {}
     }
 }
@@ -110,10 +145,35 @@ fn group(group: &mut Group) {
     group.fields.iter_mut().for_each(field);
 }
 
+fn buttons(buttons: &mut [Button]) {
+    for button in buttons {
+        text(&mut button.label);
+        maybe(&mut button.other);
+    }
+}
+
+fn item(item: &mut Item) {
+    if !item.named {
+        text(&mut item.title);
+    }
+    maybe(&mut item.state);
+    maybe(&mut item.about);
+    buttons(&mut item.buttons);
+    for step in &mut item.steps {
+        text(&mut step.label);
+        text(&mut step.value);
+    }
+    for tab in &mut item.tabs {
+        text(&mut tab.title);
+    }
+}
+
 fn page(page: &mut Page) {
     text(&mut page.title);
     maybe(&mut page.note);
-    page.groups.iter_mut().for_each(group);
+    buttons(&mut page.buttons);
+    page.items.iter_mut().for_each(item);
+    page.all_groups_mut().for_each(group);
 }
 
 pub fn place(mut place: Registration) -> Registration {

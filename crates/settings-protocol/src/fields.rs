@@ -1,4 +1,7 @@
-use crate::{Button, Choice, Field, Group, Kind, Monitor, Page};
+use crate::{
+    Button, Choice, Field, Group, Health, Input, Item, Kind, Monitor, Page, Sets, Step, Tab, Typed,
+    When,
+};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -7,8 +10,18 @@ impl Choice {
         Self {
             value: value.into(),
             label: label.into(),
-            picture: None,
+            ..Self::default()
         }
+    }
+
+    pub fn sign(mut self, sign: &str) -> Self {
+        self.sign = Some(sign.into());
+        self
+    }
+
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = Some(group.into());
+        self
     }
 
     pub fn picture(mut self, picture: Option<PathBuf>) -> Self {
@@ -41,6 +54,125 @@ impl Button {
     pub fn only_if(mut self, is_ready: bool) -> Self {
         self.disabled = !is_ready;
         self
+    }
+
+    pub fn opens(mut self, item: impl Into<String>) -> Self {
+        self.opens = Some(item.into());
+        self
+    }
+
+    pub fn sends(mut self) -> Self {
+        self.sends = true;
+        self
+    }
+
+    pub fn sets(mut self, field: &str, value: &str) -> Self {
+        self.sets = Some(Sets {
+            id: field.into(),
+            value: value.into(),
+        });
+        self
+    }
+}
+
+impl Input {
+    pub fn new(id: &str, label: &str, kind: Typed) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            kind,
+            ..Self::default()
+        }
+    }
+
+    pub fn least(mut self, least: usize) -> Self {
+        self.least = least;
+        self
+    }
+
+    pub fn value(mut self, value: &str) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    pub fn help(mut self, help: &str) -> Self {
+        self.help = Some(help.into());
+        self
+    }
+
+    pub fn when(mut self, id: &str, values: &[&str]) -> Self {
+        self.when = Some(When::new(id, values));
+        self
+    }
+}
+
+impl When {
+    pub fn new(id: &str, values: &[&str]) -> Self {
+        Self {
+            id: id.into(),
+            values: values.iter().map(ToString::to_string).collect(),
+            hides: false,
+        }
+    }
+}
+
+impl Item {
+    pub fn new(id: impl Into<String>, title: &str, tabs: Vec<Tab>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            tabs,
+            ..Self::default()
+        }
+    }
+
+    pub fn named(mut self) -> Self {
+        self.named = true;
+        self
+    }
+
+    pub fn sign(mut self, sign: &str) -> Self {
+        self.sign = Some(sign.into());
+        self
+    }
+
+    pub fn state(mut self, state: impl Into<String>) -> Self {
+        self.state = Some(state.into());
+        self
+    }
+
+    pub fn about(mut self, about: impl Into<String>) -> Self {
+        self.about = Some(about.into());
+        self
+    }
+
+    pub fn within(mut self, item: &str) -> Self {
+        self.within = Some(item.into());
+        self
+    }
+
+    pub fn switch(mut self, field: &str) -> Self {
+        self.switch = Some(field.into());
+        self
+    }
+}
+
+impl Tab {
+    pub fn new(title: &str, groups: Vec<Group>) -> Self {
+        Self {
+            title: title.into(),
+            groups,
+        }
+    }
+}
+
+impl Step {
+    pub fn new(label: &str, value: impl Into<String>, state: Health) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            state,
+        }
     }
 }
 
@@ -84,7 +216,10 @@ impl Page {
     }
 }
 
-const PICTURES: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
+const PICTURES: [&str; 14] = [
+    "png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "jxl", "mp4", "m4v", "mkv", "webm", "mov",
+    "avi",
+];
 
 fn is_picture(file: &str) -> bool {
     let ending = file.rsplit('.').next().unwrap_or_default().to_lowercase();
@@ -100,8 +235,67 @@ impl Field {
             help: None,
             value,
             usual,
+            when: None,
+            at_once: false,
+            spread: false,
+            second: None,
             kind,
         }
+    }
+
+    pub fn fact(id: &str, label: &str, value: &str) -> Self {
+        Self::new(id, label, value.into(), Value::Null, Kind::Fact)
+    }
+
+    pub fn when(mut self, id: &str, values: &[&str]) -> Self {
+        self.when = Some(When::new(id, values));
+        self
+    }
+
+    pub fn at_once(mut self) -> Self {
+        self.at_once = true;
+        self
+    }
+
+    pub fn form(
+        id: &str,
+        label: &str,
+        sign: &str,
+        inputs: Vec<Input>,
+        buttons: Vec<Button>,
+    ) -> Self {
+        let kind = Kind::Form {
+            sign: Some(sign.into()),
+            note: None,
+            about: None,
+            problem: None,
+            on: false,
+            inputs,
+            buttons,
+        };
+        Self::new(id, label, Value::Null, Value::Null, kind)
+    }
+
+    pub fn noted(mut self, words: &str) -> Self {
+        if let Kind::Form { note, .. } = &mut self.kind {
+            *note = Some(words.into());
+        }
+        self
+    }
+
+    pub fn telling(mut self, words: &str, wrong: Option<&str>) -> Self {
+        if let Kind::Form { about, problem, .. } = &mut self.kind {
+            *about = Some(words.to_owned()).filter(|words| !words.is_empty());
+            *problem = wrong.map(str::to_owned);
+        }
+        self
+    }
+
+    pub fn lit_if(mut self, is_on: bool) -> Self {
+        if let Kind::Form { on, .. } = &mut self.kind {
+            *on = is_on;
+        }
+        self
     }
 
     pub fn named(mut self) -> Self {
@@ -154,6 +348,28 @@ impl Field {
         Self::new(id, label, value.into(), usual, kind)
     }
 
+    pub fn spread(mut self) -> Self {
+        self.spread = true;
+        self
+    }
+
+    pub fn second(mut self, label: &str) -> Self {
+        self.second = Some(label.into());
+        self
+    }
+
+    pub fn share(
+        id: &str,
+        label: &str,
+        value: &[String],
+        options: Vec<Choice>,
+        holders: Vec<Choice>,
+    ) -> Self {
+        let kind = Kind::Share { options, holders };
+        let none: [String; 0] = [];
+        Self::new(id, label, value.into(), none.as_slice().into(), kind)
+    }
+
     pub fn several(
         id: &str,
         label: &str,
@@ -195,6 +411,8 @@ impl Field {
         let kind = Kind::File {
             endings: endings.iter().map(|ending| (*ending).to_owned()).collect(),
             picture: value.filter(|file| is_picture(file)).map(Into::into),
+            offers: false,
+            round: false,
         };
         Self::new(id, label, value.into(), Value::Null, kind)
     }
@@ -208,7 +426,12 @@ impl Field {
                 .map(|row| Value::from(row.as_slice()))
                 .collect(),
             Value::Null,
-            Kind::Monitors { monitors },
+            Kind::Monitors {
+                monitors,
+                main: None,
+                live: None,
+                fixed: false,
+            },
         )
     }
 
@@ -308,12 +531,13 @@ mod tests {
     }
 
     #[test]
-    fn only_pictures_are_shown() {
-        let picture = |file| match Field::file("f", "F", Some(file), &["png", "mp4"]).kind {
+    fn pictures_and_videos_are_shown() {
+        let picture = |file| match Field::file("f", "F", Some(file), &["png", "icc"]).kind {
             Kind::File { picture, .. } => picture,
             _ => None,
         };
         assert_eq!(picture("/a.PNG"), Some("/a.PNG".into()));
-        assert_eq!(picture("/a.mp4"), None);
+        assert_eq!(picture("/a.mp4"), Some("/a.mp4".into()));
+        assert_eq!(picture("/a.icc"), None);
     }
 }

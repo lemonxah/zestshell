@@ -239,7 +239,7 @@ fn pages(size: Size) -> Vec<Window> {
         let mut window = open(size);
         let app = &mut window.app;
         drop(app.update(Message::Choose(chosen)));
-        drop(app.update(Message::Page(page)));
+        drop(app.update(Message::Page(0, page)));
         if with_changes {
             drop(app.update(Message::Set("switch".into(), false.into())));
             drop(app.update(Message::Set("colour".into(), "#12".into())));
@@ -409,22 +409,24 @@ fn tab_walks_over_the_controls_and_passes_the_list_of_pages_in_one_step() {
                 }
                 walked.push(ring(&window).to_owned());
             }
-            assert_eq!(walked[..3], [FIND, "page 0", "field name/reset"]);
-            assert_eq!(walked.last().unwrap(), "field desk/shift Down");
+            assert_eq!(walked[..3], [FIND, "page 0 0", "field name/reset"]);
+            assert_eq!(walked.last().unwrap(), "field desk/monitor DP-2");
             let usable = controls(&window.app).into_iter();
             let usable = usable.filter(|(id, is_off)| {
-                let is_other = id.starts_with("place ") || *id == "page 1";
+                let is_other = id.starts_with("place ") || *id == "page 0 1";
                 !is_off && !is_other
             });
             assert_eq!(walked, usable.map(|(id, _)| id).collect::<Vec<_>>());
             back(&mut window);
-            assert_eq!(ring(&window), "field desk/shift Down");
-            go(&mut window, "page 0");
+            assert_eq!(ring(&window), "field desk/monitor DP-2");
+            go(&mut window, "page 0 0");
             key(&mut window, Named::ArrowDown);
-            assert_eq!(ring(&window), "page 1");
+            assert_eq!(ring(&window), "page 0 1");
+            key(&mut window, Named::ArrowDown);
+            assert_eq!(ring(&window), "place 1");
             key(&mut window, Named::ArrowUp);
             key(&mut window, Named::ArrowUp);
-            assert_eq!(ring(&window), "place 0");
+            assert_eq!(ring(&window), "page 0 0");
             back(&mut window);
             assert_eq!(ring(&window), FIND);
         },
@@ -542,7 +544,7 @@ fn the_ring_stays_near_when_its_control_goes_away() {
         assert_eq!(ring(&window), "field switch/control");
         go(&mut window, "discard");
         key(&mut window, Named::Enter);
-        assert_eq!(ring(&window), "field desk/shift Down");
+        assert_eq!(ring(&window), "field desk/monitor DP-2");
         go(&mut window, "field switch/control");
         key(&mut window, Named::Space);
         go(&mut window, "apply");
@@ -550,7 +552,7 @@ fn the_ring_stays_near_when_its_control_goes_away() {
         assert_eq!(ring(&window), "apply");
         assert!(part(&window.app, "apply").is_off);
         drop(window.app.update(Message::Applied(0, Ok(()))));
-        assert_eq!(ring(&window), "field desk/shift Down");
+        assert_eq!(ring(&window), "field desk/monitor DP-2");
         assert_eq!(part(&window.app, "status").name, "Saved");
     });
 }
@@ -726,7 +728,7 @@ fn a_covered_page_is_not_read_and_not_reached() {
         key(&mut window, Named::Enter);
         assert!(window.app.shows_menu && !has_fields(&window));
         assert_eq!(part(&window.app, "menu").is_open, Some(true));
-        go(&mut window, "page 1");
+        go(&mut window, "page 0 1");
         key(&mut window, Named::Enter);
         assert!(!window.app.shows_menu);
         assert_eq!(ring(&window), "field other/control");
@@ -897,13 +899,13 @@ fn a_reader_gets_roles_values_states_and_descriptions() {
     assert!(told(&app, "apply").is_disabled());
     assert_eq!(
         told(&app, "field desk/monitor DP-1").description(),
-        Some("Left one")
+        Some("Left one. The arrow keys move it")
     );
     assert_eq!(
         told(&app, "field picture/choose").description(),
         Some("Set")
     );
-    assert_eq!(told(&app, "page 0").is_selected(), Some(true));
+    assert_eq!(told(&app, "page 0 0").is_selected(), Some(true));
     drop(app.update(Message::Set("colour".into(), "#12".into())));
     let colour = told(&app, "field colour/control");
     assert!(colour.invalid().is_some());
@@ -911,7 +913,7 @@ fn a_reader_gets_roles_values_states_and_descriptions() {
         colour.description(),
         Some("Changed, not applied. Not complete")
     );
-    assert_eq!(told(&app, "page 0").description(), Some("Has changes"));
+    assert_eq!(told(&app, "page 0 0").description(), Some("Has changes"));
 }
 
 #[test]
@@ -1002,7 +1004,7 @@ fn a_reader_uses_the_controls() {
     assert_eq!(value(&app, "layout"), "c");
     ask(&mut app, "field name/control", Action::Focus, None);
     assert_eq!(app.ring(), Some("field name/control"));
-    ask(&mut app, "page 1", Action::Click, None);
+    ask(&mut app, "page 0 1", Action::Click, None);
     assert_eq!(app.section().unwrap().page, 1);
     ask(&mut app, "field name/control", Action::Focus, None);
     ask(&mut app, "field off/control", Action::Click, None);

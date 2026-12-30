@@ -38,6 +38,21 @@ pub enum Session {
     Off,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Press {
+    Click,
+    Right,
+    Middle,
+    Up,
+    Down,
+}
+
+impl Press {
+    pub fn is_wheel(self) -> bool {
+        matches!(self, Self::Up | Self::Down)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
     Nothing,
@@ -63,6 +78,7 @@ pub enum Message {
     TrayOpen,
     Start(String),
     StartApp(String),
+    Press(String, Press),
     Order(Order),
     Profile,
     OutputVolume,

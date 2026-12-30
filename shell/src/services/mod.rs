@@ -13,6 +13,7 @@ pub mod notes;
 pub mod pads;
 mod pages;
 pub mod pairing;
+mod parts;
 pub mod plugin;
 pub mod polkit;
 pub mod power;
@@ -86,6 +87,7 @@ pub enum Order {
     Light(light::Order),
     Find(find::Order),
     Commands(Box<Config>),
+    Again(String),
 }
 
 #[derive(Clone)]
@@ -242,6 +244,10 @@ async fn serve(tell: Tell, mut orders: UnboundedReceiver<Order>, config: Config)
                 let _ = calendar.send(config.calendars.sources.clone());
                 let _ = sleep.send(config.lock.before_sleep);
                 let _ = login.send(polkit::Order::Use(config.polkit.enabled));
+                true
+            }
+            Order::Again(name) => {
+                commands.again(&name);
                 true
             }
         };

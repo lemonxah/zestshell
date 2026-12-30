@@ -367,10 +367,12 @@ fn a_narrow_window_reaches_every_page() {
                 window.picture(&format!("menu-{}", place.id));
                 assert!(window.app.shows_menu);
                 assert_eq!(window.place("Apply"), bar);
-                if at != window.app.chosen {
+                if window.app.is_tabbed(at) {
                     press_last(&mut window, &place.name);
-                }
-                if window.app.shows_menu {
+                    if number > 0 {
+                        press_last(&mut window, &wanted.title);
+                    }
+                } else {
                     press_last(&mut window, &wanted.title);
                 }
                 assert!(!window.app.shows_menu, "{}", wanted.title);
@@ -409,7 +411,7 @@ fn the_marked_result_stays_in_view_and_only_lines_in_view_are_built() {
 #[test]
 fn the_search_and_the_open_list_do_not_meet() {
     let mut window = open(WIDE);
-    send(&mut window.app, Message::Page(3));
+    send(&mut window.app, Message::Page(0, 3));
     let field = window.place("Monitor");
     window.press_at(iced::Point::new(840.0, field.center_y()));
     let is_open = |window: &Window| {
