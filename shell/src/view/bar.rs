@@ -300,16 +300,17 @@ impl<'a> Strip<'a> {
 
     fn tiling(&self) -> Option<View> {
         let workspace = self.state.desktop.workspace_on(self.monitor)?;
-        let (sign, words) = tiling::shown(workspace)?;
+        let (sign, words) = tiling::style(tiling::name(workspace))?;
         let next = |step| Message::NextLayout(self.monitor.to_owned(), step);
         Some(
             self.button(sign, self.state.look.text)
-                .on(next(1))
+                .on(Message::Toggle(Panel::Tiling))
                 .on_right(Message::NextMode(self.monitor.to_owned()))
                 .on_wheel(next(-1), next(1))
                 .tip(words)
                 .name(tr!("Tiling style"))
-                .about(words),
+                .about(words)
+                .opened(self.state.is_open(Panel::Tiling)),
         )
     }
 
@@ -1319,7 +1320,7 @@ mod tests {
             Message::Workspace(1),
             Message::Workspace(2),
             Message::Workspace(3),
-            Message::NextLayout("A".into(), 1),
+            Message::Toggle(Panel::Tiling),
             Message::ClickToFocus,
             Message::Appearance,
             Message::Profile,
@@ -1389,7 +1390,7 @@ mod tests {
     fn the_tiling_style_is_only_shown_when_it_is_known() {
         let mut fonts = Fonts::new("sans-serif");
         let mut state = state("");
-        let name = format!("{:?}", Message::NextLayout("A".into(), 1));
+        let name = format!("{:?}", Message::Toggle(Panel::Tiling));
         let mut is_shown = |state: &State| {
             let places = places(state, &mut fonts);
             places.iter().any(|(known, _)| *known == name)

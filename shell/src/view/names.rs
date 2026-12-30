@@ -29,7 +29,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Instant;
 use zestshell_ui::{Board, Fonts, Frame, Icon, Role, Size};
 
-const PANELS: [Panel; 9] = [
+const PANELS: [Panel; 10] = [
     Panel::Launcher,
     Panel::Papers,
     Panel::Control,
@@ -39,6 +39,7 @@ const PANELS: [Panel; 9] = [
     Panel::Media,
     Panel::Menu,
     Panel::Power,
+    Panel::Tiling,
 ];
 
 const SECTIONS: [Section; 9] = [
@@ -627,7 +628,8 @@ fn no_kind_of_panel_is_left_out() {
         | Panel::System
         | Panel::Media
         | Panel::Menu
-        | Panel::Power => PANELS.contains(&panel),
+        | Panel::Power
+        | Panel::Tiling => PANELS.contains(&panel),
     };
     assert!(PANELS.into_iter().all(known));
     let known = |section: Section| match section {

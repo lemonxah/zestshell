@@ -1,5 +1,5 @@
 use crate::config::{Config, Edge};
-use crate::desktop::{self, Desktop};
+use crate::desktop::{self, Desktop, Workspace};
 use crate::dialog::{Confirm, Confirmation, Dialog};
 use crate::events::{self, Days, Shown};
 use crate::gamma::{self, Shade};
@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use smithay_client_toolkit::seat::keyboard::Keysym;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
+use std::io::{self, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -71,6 +71,7 @@ pub struct Osd {
     pub icon: Icon,
     pub title: String,
     pub part: Option<f32>,
+    pub monitor: Option<String>,
     pub until: Instant,
 }
 
@@ -702,8 +703,36 @@ impl State {
                 icon,
                 title,
                 part,
+                monitor: None,
                 until: Instant::now() + SHOWN,
             });
+        }
+    }
+
+    pub fn tell_style(&mut self, before: &[Workspace]) {
+        let Some((monitor, workspace)) = self.desktop.restyled(before) else {
+            return;
+        };
+        let monitor = monitor.name.clone();
+        if let Some((icon, title)) = tiling::message(workspace) {
+            self.show_osd(icon, title, None);
+            if let Some(osd) = &mut self.osd {
+                osd.monitor = Some(monitor);
+            }
+        }
+    }
+
+    fn tile(
+        &mut self,
+        monitor: &str,
+        set: fn(&str, i64) -> io::Result<()>,
+        name: impl Fn(&Workspace) -> Option<&'static str>,
+    ) {
+        if let Some(workspace) = self.desktop.workspace_on(monitor)
+            && let Some(name) = name(workspace)
+            && let Err(error) = set(name, workspace.id)
+        {
+            self.problem(error.to_string());
         }
     }
 
@@ -1143,20 +1172,20 @@ impl State {
                 }
             }
             Message::NextLayout(monitor, step) => {
-                if let Some(workspace) = self.desktop.workspace_on(&monitor)
-                    && let Some(next) = tiling::beside(&tiling::LAYOUTS, &workspace.layout, step)
-                    && let Err(error) = zestwm::set_layout(next, workspace.id)
-                {
-                    self.problem(error.to_string());
-                }
+                self.tile(&monitor, zestwm::set_layout, |workspace| {
+                    tiling::beside(&tiling::LAYOUTS, &workspace.layout, step)
+                });
             }
             Message::NextMode(monitor) => {
-                if let Some(workspace) = self.desktop.workspace_on(&monitor)
-                    && let Some(next) = tiling::beside(&tiling::MODES, &workspace.mode, 1)
-                    && let Err(error) = zestwm::set_mode(next, workspace.id)
-                {
-                    self.problem(error.to_string());
-                }
+                self.tile(&monitor, zestwm::set_mode, |workspace| {
+                    tiling::beside(&tiling::MODES, &workspace.mode, 1)
+                });
+            }
+            Message::TileLayout(monitor, layout) => {
+                self.tile(&monitor, zestwm::set_layout, |_| Some(layout));
+            }
+            Message::TileMode(monitor, mode) => {
+                self.tile(&monitor, zestwm::set_mode, |_| Some(mode));
             }
             Message::ClickToFocus => {
                 let click = !self.desktop.click_to_focus;
@@ -1445,6 +1474,13 @@ impl State {
         self.capture
             .take_if(|(gone, _)| *gone <= now)
             .map(|(_, command)| command)
+    }
+
+    pub fn shows_for_a_while(&self) -> bool {
+        self.osd.is_some()
+            || self.names.is_some()
+            || self.confirm.is_some()
+            || !self.notes.toasts.is_empty()
     }
 
     pub fn expire(&mut self, now: Instant) {
@@ -1852,6 +1888,7 @@ mod tests {
             (Panel::Calendar, false),
             (Panel::Menu, false),
             (Panel::Power, false),
+            (Panel::Tiling, false),
         ] {
             state.open(panel, Some("A".into()), None);
             assert_eq!(state.pointer_left(), closes, "{panel:?}");

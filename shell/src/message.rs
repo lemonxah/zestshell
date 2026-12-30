@@ -14,6 +14,7 @@ pub enum Panel {
     Media,
     Menu,
     Power,
+    Tiling,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +70,8 @@ pub enum Message {
     NextWorkspace(String, i64),
     NextLayout(String, i64),
     NextMode(String),
+    TileLayout(String, &'static str),
+    TileMode(String, &'static str),
     ClickToFocus,
     Appearance,
     KeepAwake,

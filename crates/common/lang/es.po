@@ -210,6 +210,9 @@ msgstr "Permitir"
 msgid "Allow {} to connect?"
 msgstr "¿Permitir que {} se conecte?"
 
+msgid "Also changes of the brightness, the microphone and the tiling style."
+msgstr "También los cambios del brillo, del micrófono y de la disposición de las ventanas."
+
 msgid "Also programs on other computers, over ssh."
 msgstr "También programas en otros equipos, por ssh."
 
@@ -3602,6 +3605,9 @@ msgstr "jue"
 
 msgid "Thursday"
 msgstr "jueves"
+
+msgid "Tiled mode of the workspace, with the layout it had"
+msgstr "Modo en mosaico del espacio de trabajo, con la disposición que tenía"
 
 msgid "Tiled: windows side by side"
 msgstr "En mosaico: ventanas una al lado de otra"

@@ -92,7 +92,7 @@ The settings app has both on the page Monitors, in a table with one column for e
 | `launcher` | A button | Launcher | Commands | | |
 | `apps` | The apps of `pinned` | Start the app | | | |
 | `workspaces` | The workspaces of this monitor | Go there | | | Next or previous |
-| `tiling` | How the workspace of this monitor places its windows. The tip names it | Next layout for tiles | Tiled, tabbed or stacked | | Previous or next layout |
+| `tiling` | How the workspace of this monitor places its windows. The tip names it | All styles to choose from | Next mode: tiled, tabbed or stacked | | Previous or next layout for tiles |
 | `title` | The window of this monitor | | | | |
 | `media` | The song | Player | | Play or pause | Previous or next |
 | `clock` | The time | Calendar and timers | Other format | | |
@@ -121,7 +121,7 @@ These parts can be added. Most of what they do is also in the quick settings.
 
 `battery`, `profile`, `connections`, `media`, `activity` and `privacy` are not shown when there is nothing to show. While the tray is closed, a dot on its arrow means that an icon needs attention.
 
-`tiling` is shown in zestwm only. A click on a tabbed or stacked workspace makes it tiled again.
+`tiling` is shown in zestwm only. A layout for tiles makes a tabbed or stacked workspace tiled again.
 
 In zestwm, `focus` changes `focus-follows-mouse` in `~/.config/zestwm/config.toml`, which is also on the page Windows of the settings app. In Hyprland it changes `input:follow_mouse`, and zestshell remembers it.
 
@@ -330,7 +330,7 @@ hl.bind("XF86AudioMute", hl.dsp.exec_cmd("zestshell volume mute"), { locked = tr
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("zestshell microphone mute"), { locked = true })
 ```
 
-A change of the volume is shown on the screen, whichever program made it. `[osd]` `enabled = false` turns this off.
+A change of the volume is shown on the screen, whichever program made it. In zestwm, a new mode or layout of a workspace is shown as well, on its monitor, also when a shortcut changed it. `[osd]` `enabled = false` turns this off.
 
 ```
 zestshell media play-pause|play|pause|stop|next|previous

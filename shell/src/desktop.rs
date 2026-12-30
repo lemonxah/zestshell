@@ -1,5 +1,6 @@
 use crate::config::Workspaces;
 use crate::spaces::Rules;
+use crate::tiling;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -318,6 +319,19 @@ impl Desktop {
         self.workspaces.iter().find(|workspace| workspace.id == id)
     }
 
+    pub fn restyled(&self, before: &[Workspace]) -> Option<(&Monitor, &Workspace)> {
+        let is_other = |now: &Workspace| {
+            let mut before = before.iter();
+            let known = before.find(|old| old.id == now.id && !old.mode.is_empty());
+            known.is_some_and(|old| tiling::name(old) != tiling::name(now))
+        };
+        self.monitors
+            .iter()
+            .filter_map(|monitor| Some((monitor, self.workspace_on(&monitor.name)?)))
+            .filter(|(_, workspace)| is_other(workspace))
+            .max_by_key(|(monitor, _)| monitor.focused)
+    }
+
     fn ids(&self, monitor: &str) -> Vec<i64> {
         let mut ids: Vec<i64> = self
             .workspaces
@@ -612,6 +626,32 @@ mod tests {
             (on("DP-3"), on("DP-2"), on("DP-9")),
             (Some(2), Some(4), None)
         );
+    }
+
+    #[test]
+    fn only_a_new_style_of_a_workspace_that_is_seen_is_told() {
+        let mut desktop = desktop();
+        for workspace in &mut desktop.workspaces {
+            (workspace.mode, workspace.layout) = ("tiled".into(), "split".into());
+        }
+        let before = desktop.workspaces.clone();
+        let told = |desktop: &Desktop, before: &[Workspace]| {
+            let found = desktop.restyled(before);
+            found.map(|(monitor, workspace)| (monitor.name.clone(), workspace.id))
+        };
+        assert_eq!(told(&desktop, &before), None);
+        desktop.monitors[1].active_workspace.id = 1;
+        assert_eq!(told(&desktop, &before), None, "another workspace");
+        desktop.workspaces[2].layout = "grid".into();
+        assert_eq!(told(&desktop, &before), None, "a hidden workspace");
+        desktop.workspaces[3].mode = "tabbed".into();
+        assert_eq!(told(&desktop, &before), Some(("DP-2".into(), 4)));
+        let tabbed = desktop.workspaces.clone();
+        desktop.workspaces[3].layout = "grid".into();
+        assert_eq!(told(&desktop, &tabbed), None, "a layout below the tabs");
+        desktop.workspaces[1].layout = "main".into();
+        assert_eq!(told(&desktop, &before), Some(("DP-3".into(), 1)));
+        assert_eq!(told(&desktop, &[]), None, "a new workspace");
     }
 
     #[test]

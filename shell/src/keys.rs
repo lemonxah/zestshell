@@ -159,7 +159,8 @@ pub fn press(
             | Panel::Notes
             | Panel::System
             | Panel::Media
-            | Panel::Menu),
+            | Panel::Menu
+            | Panel::Tiling),
             ..,
         ) if key != Keysym::Escape => controls(state, board, *panel, key, held),
         _ => Answer::Own(key),
@@ -271,6 +272,7 @@ mod tests {
             Panel::Notes,
             Panel::Media,
             Panel::Menu,
+            Panel::Tiling,
         ] {
             let mut desk = Desk::popup(panel);
             let mut seen = Vec::new();

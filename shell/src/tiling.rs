@@ -2,17 +2,36 @@ use crate::desktop::Workspace;
 use zestshell_common::tr;
 use zestshell_ui::Icon;
 
+pub const TILED: &str = "tiled";
 pub const LAYOUTS: [&str; 7] = [
     "split", "main", "centre", "columns", "rows", "grid", "scroll",
 ];
-pub const MODES: [&str; 3] = ["tiled", "tabbed", "stacked"];
+pub const MODES: [&str; 3] = [TILED, "tabbed", "stacked"];
 
-pub fn shown(workspace: &Workspace) -> Option<(Icon, &'static str)> {
-    let name = match workspace.mode.as_str() {
-        "tiled" => workspace.layout.as_str(),
+pub fn name(workspace: &Workspace) -> &str {
+    match workspace.mode.as_str() {
+        TILED => &workspace.layout,
         mode => mode,
-    };
+    }
+}
+
+pub fn title(words: &str) -> &str {
+    let title = words.split_once(':').map_or(words, |(title, _)| title);
+    title.trim_end()
+}
+
+pub fn message(workspace: &Workspace) -> Option<(Icon, String)> {
+    let (icon, words) = style(name(workspace))?;
+    let title = title(words);
+    Some(match style(&workspace.mode)? {
+        (_, mode) if workspace.mode == TILED => (icon, format!("{}: {title}", self::title(mode))),
+        _ => (icon, title.to_owned()),
+    })
+}
+
+pub fn style(name: &str) -> Option<(Icon, &'static str)> {
     Some(match name {
+        TILED => (Icon::TilesSplit, tr!("Tiled: windows side by side")),
         "split" => (
             Icon::TilesSplit,
             tr!("Split: a new window halves the one with focus"),
@@ -64,8 +83,9 @@ mod tests {
 
     #[test]
     fn every_style_has_its_own_icon() {
-        let layouts = LAYOUTS.map(|layout| shown(&workspace("tiled", layout)).unwrap());
-        let modes = ["tabbed", "stacked"].map(|mode| shown(&workspace(mode, "grid")).unwrap());
+        let layouts = LAYOUTS.map(|layout| style(name(&workspace(TILED, layout))).unwrap());
+        let modes =
+            ["tabbed", "stacked"].map(|mode| style(name(&workspace(mode, "grid"))).unwrap());
         let all: Vec<_> = layouts.into_iter().chain(modes).collect();
         for (at, (icon, words)) in all.iter().enumerate() {
             let others = &all[at + 1..];
@@ -75,9 +95,20 @@ mod tests {
 
     #[test]
     fn an_unknown_style_is_not_shown() {
-        for (mode, layout) in [("", ""), ("tiled", "spiral"), ("floating", "split")] {
-            assert_eq!(shown(&workspace(mode, layout)), None, "{mode} {layout}");
+        for (mode, layout) in [("", ""), (TILED, "spiral"), ("floating", "split")] {
+            let workspace = workspace(mode, layout);
+            assert_eq!(style(name(&workspace)), None, "{mode} {layout}");
+            assert_eq!(message(&workspace), None, "{mode} {layout}");
         }
+    }
+
+    #[test]
+    fn a_message_has_the_mode_and_the_layout() {
+        let words = |mode, layout| message(&workspace(mode, layout)).map(|(_, words)| words);
+        assert_eq!(words(TILED, "main").as_deref(), Some("Tiled: Main"));
+        assert_eq!(words("tabbed", "main").as_deref(), Some("Tabbed"));
+        assert_eq!(words("stacked", "main").as_deref(), Some("Stacked"));
+        assert_eq!(title("Diviser\u{a0}: une fenêtre"), "Diviser");
     }
 
     #[test]

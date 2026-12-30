@@ -37,6 +37,28 @@ fn root() -> PathBuf {
 }
 
 #[test]
+fn the_tiling_styles_start_with_a_short_name() {
+    let names = [
+        "Split", "Main", "Centre", "Columns", "Rows", "Grid", "Scroll", "Tiled", "Tabbed",
+        "Stacked",
+    ];
+    for language in ["de", "es", "fr"] {
+        let file = root().join(format!("crates/common/lang/{language}.po"));
+        let words = lang::read(&std::fs::read_to_string(file).unwrap());
+        for name in names {
+            let start = format!("{name}: ");
+            let text = words.iter().find(|(from, _)| from.starts_with(&start));
+            let (_, text) = text.unwrap_or_else(|| panic!("{language}: {name}"));
+            let short = text.split_once(':').map(|(short, _)| short.trim_end());
+            assert!(
+                short.is_some_and(|short| short.chars().count() <= 12),
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
 fn every_text_of_the_programs_has_a_translation() {
     let mut files = Vec::new();
     for program in ["shell/src", "settings/src", "crates/common/src"] {

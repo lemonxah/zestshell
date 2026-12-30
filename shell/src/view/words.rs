@@ -33,6 +33,7 @@ pub fn panel_name(panel: Panel) -> &'static str {
         Panel::Media => tr!("Media"),
         Panel::Menu => tr!("Menu"),
         Panel::Power => tr!("Power"),
+        Panel::Tiling => tr!("Tiling style"),
     }
 }
 

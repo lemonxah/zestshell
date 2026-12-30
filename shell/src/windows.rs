@@ -577,6 +577,7 @@ impl Shell {
         let mut layout = false;
         let mut config = false;
         let mut monitors = false;
+        let workspaces = self.state.desktop.workspaces.clone();
         for (name, data) in events {
             let changed = self.state.desktop.hear(name, data);
             layout |= changed.layout;
@@ -596,12 +597,17 @@ impl Shell {
                 self.state.load_desktop(Keep::Screens);
             }
         }
+        if config || layout {
+            self.state.tell_style(&workspaces);
+            self.schedule();
+        }
         self.is_stale = true;
     }
 
     fn tick(&mut self) {
         let now = Instant::now();
         let before = self.state.now;
+        self.is_stale |= self.state.shows_for_a_while();
         self.state.expire(now);
         let every = Duration::from_secs(self.state.config.system.every.max(1));
         let shows_system =
@@ -621,10 +627,7 @@ impl Shell {
             self.is_stale = true;
         }
         self.state.now = seconds;
-        self.is_stale |= self.state.osd.is_some()
-            || self.state.names.is_some()
-            || self.state.confirm.is_some()
-            || !self.state.notes.toasts.is_empty();
+        self.is_stale |= self.state.shows_for_a_while();
         self.timer = None;
         self.schedule();
     }
@@ -1110,12 +1113,13 @@ impl Shell {
                     .map(Place::Toasts),
             );
         }
-        if state.osd.is_some() {
+        if let Some(osd) = &state.osd {
+            let own = osd.monitor.clone().filter(is_there);
             let present = self.windows.iter().find_map(|window| match &window.place {
                 Place::Osd(name) => Some(name.clone()),
                 _ => None,
             });
-            wanted.extend(present.or_else(|| main.clone()).map(Place::Osd));
+            wanted.extend(own.or(present).or_else(|| main.clone()).map(Place::Osd));
         }
         if state.names.is_some() {
             wanted.extend(names.iter().cloned().map(Place::Name));

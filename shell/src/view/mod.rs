@@ -11,6 +11,7 @@ mod notes;
 mod papers;
 mod power;
 mod system;
+mod tiling;
 mod words;
 
 #[cfg(test)]
@@ -103,6 +104,7 @@ fn popup(state: &State, panel: Panel, monitor: &str) -> View {
         Panel::Media => card(look, 340.0, media::player(state)),
         Panel::Menu => menu::menu(state),
         Panel::Power => power::power(state),
+        Panel::Tiling => card(look, tiling::WIDTH, tiling::tiling(state, monitor)),
     }
 }
 

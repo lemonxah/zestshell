@@ -210,6 +210,9 @@ msgstr "Autoriser"
 msgid "Allow {} to connect?"
 msgstr "Autoriser {} à se connecter ?"
 
+msgid "Also changes of the brightness, the microphone and the tiling style."
+msgstr "Aussi les changements de la luminosité, du microphone et de la disposition des fenêtres."
+
 msgid "Also programs on other computers, over ssh."
 msgstr "Aussi les programmes sur d'autres ordinateurs, par ssh."
 
@@ -3602,6 +3605,9 @@ msgstr "jeu."
 
 msgid "Thursday"
 msgstr "jeudi"
+
+msgid "Tiled mode of the workspace, with the layout it had"
+msgstr "Mode mosaïque de l’espace de travail, avec la disposition qu’il avait"
 
 msgid "Tiled: windows side by side"
 msgstr "En mosaïque : fenêtres côte à côte"

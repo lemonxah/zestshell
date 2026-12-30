@@ -624,7 +624,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             toggle(
                                 "osd.enabled",
                                 "Show volume changes on the screen",
-                                "",
+                                "Also changes of the brightness, the microphone and the tiling style.",
                                 config.osd.enabled,
                                 usual.osd.enabled,
                             ),
