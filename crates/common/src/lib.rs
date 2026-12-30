@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod command;
 pub mod disks;
 pub mod files;
 pub mod fonts;

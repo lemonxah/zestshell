@@ -148,7 +148,7 @@ impl Lines {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
 #[serde(default)]
 pub struct Screen {
     pub name: String,
@@ -156,6 +156,47 @@ pub struct Screen {
     pub width: u32,
     pub height: u32,
     pub x: i32,
+    pub y: i32,
+    pub scale: f64,
+    pub transform: i64,
+}
+
+impl Screen {
+    pub fn size(&self) -> (f64, f64) {
+        let scale = if self.scale > 0.0 { self.scale } else { 1.0 };
+        let side = |side: u32| (f64::from(side) / scale).round().max(1.0);
+        let (width, height) = (side(self.width), side(self.height));
+        if self.transform % 2 == 0 {
+            (width, height)
+        } else {
+            (height, width)
+        }
+    }
+}
+
+pub struct Spot<'a> {
+    pub name: &'a str,
+    pub x: i32,
+    pub y: i32,
+    pub height: f64,
+}
+
+pub fn rows<'a>(spots: impl IntoIterator<Item = Spot<'a>>) -> Vec<Vec<String>> {
+    let mut left: Vec<Spot<'_>> = spots.into_iter().collect();
+    left.sort_by_key(|spot| (spot.y, spot.x));
+    let mut rows = Vec::new();
+    while let Some(first) = left.first() {
+        let (name, from) = (first.name, f64::from(first.y));
+        let to = from + first.height;
+        let (mut row, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|spot| {
+            let middle = f64::from(spot.y) + spot.height / 2.0;
+            (from..to).contains(&middle) || spot.name == name
+        });
+        row.sort_by_key(|spot| spot.x);
+        rows.push(row.iter().map(|spot| spot.name.to_owned()).collect());
+        left = rest;
+    }
+    rows
 }
 
 pub fn screens() -> Vec<Screen> {
@@ -204,6 +245,20 @@ mod tests {
         assert_eq!(fade(&animations), Duration::ZERO);
         animations.truncate(1);
         assert_eq!(fade(&animations), Duration::from_millis(800));
+    }
+
+    #[test]
+    fn a_screen_has_its_size_on_the_desk() {
+        let screen = |scale, transform| Screen {
+            width: 2560,
+            height: 1440,
+            scale,
+            transform,
+            ..Screen::default()
+        };
+        assert_eq!(screen(0.0, 0).size(), (2560.0, 1440.0));
+        assert_eq!(screen(1.25, 0).size(), (2048.0, 1152.0));
+        assert_eq!(screen(1.0, 3).size(), (1440.0, 2560.0));
     }
 
     #[test]

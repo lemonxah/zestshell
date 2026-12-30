@@ -8,7 +8,7 @@ use iced_test::selector::{Candidate, Selector};
 use image::RgbaImage;
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
-use window::{Window, press, seen};
+use window::{Window, press, press_id, seen};
 use zestshell_settings::app::{App, Message};
 use zestshell_settings::bus::Listed;
 use zestshell_settings::fonts::Fonts;
@@ -242,7 +242,7 @@ fn nothing_moves_when_a_list_opens() {
 #[test]
 fn a_list_without_room_below_opens_above() {
     let mut window = open();
-    window.size = Size::new(1040.0, 330.0);
+    window.size = Size::new(1040.0, 260.0);
     let field = window.field("Clock");
     let closed = window.picture("list-low-closed");
     window.press_at(field);
@@ -416,27 +416,27 @@ fn apps_are_added_swapped_moved_and_removed() {
         changes(&window),
         json!({"pinned": ["app1", "app5", "firefox"]})
     );
-    press(&mut window, "Up", 2);
+    press_id(&mut window, "field pinned/item 2 up");
     assert_eq!(
         changes(&window),
         json!({"pinned": ["app1", "firefox", "app5"]})
     );
-    press(&mut window, "Down", 0);
+    press_id(&mut window, "field pinned/item 0 down");
     assert_eq!(
         changes(&window),
         json!({"pinned": ["firefox", "app1", "app5"]})
     );
-    press(&mut window, "Up", 0);
-    press(&mut window, "Down", 2);
+    press_id(&mut window, "field pinned/item 0 up");
+    press_id(&mut window, "field pinned/item 2 down");
     assert_eq!(
         changes(&window),
         json!({"pinned": ["firefox", "app1", "app5"]})
     );
-    press(&mut window, "Remove", 1);
+    press_id(&mut window, "field pinned/item 1 remove");
     window.picture("apps-changed");
     assert_eq!(changes(&window), json!({"pinned": ["firefox", "app5"]}));
-    press(&mut window, "Remove", 0);
-    press(&mut window, "Remove", 0);
+    press_id(&mut window, "field pinned/item 0 remove");
+    press_id(&mut window, "field pinned/item 0 remove");
     assert_eq!(changes(&window), json!({"pinned": []}));
     window.place("The list is empty");
 }
@@ -475,7 +475,7 @@ fn a_longer_list_moves_nothing_above_it() {
 #[test]
 fn the_icon_of_the_usual_app_is_drawn_after_a_reset() {
     let mut window = with(apps(&json!(["app6"])));
-    press(&mut window, "Reset", 0);
+    press_id(&mut window, "field pinned/reset");
     assert_eq!(changes(&window), json!({"pinned": null}));
     let place = seen(&mut window, "App 09")[0];
     let picture = window.picture("apps-reset");

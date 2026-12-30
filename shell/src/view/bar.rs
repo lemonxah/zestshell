@@ -30,8 +30,8 @@ const SIGN: f32 = 16.0;
 const SHIELD: f32 = 10.0;
 const COVER: f32 = 22.0;
 const RECORDING: Colour = Colour::new(0xff, 0x45, 0x4d, 0xff);
-const ALONE: [&str; 5] = ["title", "media", "clock", "activity", "privacy"];
-const FIRST: [&str; 1] = ["quick"];
+pub const ALONE: [&str; 5] = ["title", "media", "clock", "activity", "privacy"];
+pub const FIRST: [&str; 1] = ["quick"];
 
 struct Strip<'a> {
     state: &'a State,
@@ -53,8 +53,8 @@ impl<'a> Strip<'a> {
     fn new(state: &'a State, monitor: &'a str) -> Self {
         let bar = &state.config.bar;
         let around = match bar.style {
-            Style::Islands => APART + 2.0 * PAD,
             Style::Solid => 12.0,
+            Style::Islands | Style::Groups | Style::Parts => APART + 2.0 * PAD,
         };
         let focused = state.desktop.focused();
         Self {
@@ -880,7 +880,7 @@ impl<'a> Strip<'a> {
                 },
                 None => match named(state, sign, SMALL_ICON) {
                     Some(found) => image(Some(found), SMALL_ICON, look),
-                    None => self.label(sign.clone(), ink),
+                    None => self.label(sign.to_owned(), ink),
                 },
             };
             parts.push(if command.longest.is_some() || command.icons.is_some() {
@@ -960,7 +960,7 @@ impl<'a> Strip<'a> {
         let look = &self.state.look;
         let bar = &self.state.config.bar;
         let inside = self.line(parts, 4.0);
-        let island = if bar.style == Style::Islands {
+        let island = if bar.style != Style::Solid {
             inside
                 .pad(PAD, PAD)
                 .radius(ROUND)
@@ -983,12 +983,17 @@ impl<'a> Strip<'a> {
         let mut islands = Vec::new();
         let mut open: Option<(&str, Vec<View>)> = None;
         let mut was_alone = true;
+        let style = self.state.config.bar.style;
         for name in names {
             let Some(part) = self.module(name) else {
                 continue;
             };
             let is_alone = ALONE.contains(name);
-            let is_new = is_alone || was_alone || FIRST.contains(name);
+            let is_new = match style {
+                Style::Groups => false,
+                Style::Parts => true,
+                _ => is_alone || was_alone || FIRST.contains(name),
+            };
             if is_new && let Some((first, parts)) = open.take() {
                 islands.push(self.island(first, parts));
             }
@@ -1335,6 +1340,30 @@ mod tests {
             };
             assert!((at - middle).abs() <= 1.0, "{clock:?}");
         }
+    }
+
+    #[test]
+    fn the_style_decides_which_parts_share_a_ground() {
+        let fonts = &mut Fonts::new("sans-serif");
+        let mut grounds = |style: &str| {
+            let text = format!(
+                "[bar]\nstyle = \"{style}\"\nleft = [\"launcher\", \"workspaces\"]\ncentre = [\"clock\"]\nright = [\"theme\", \"quick\", \"power\"]\n"
+            );
+            let state = state(&text);
+            let mut board = Board::default();
+            board.show(bar(&state, "A"));
+            let mut data = vec![0; 2560 * 42 * 4];
+            let mut canvas = Canvas::new(&mut data, 2560, 42, 1.0).unwrap();
+            let size = Size::new(2560.0, 42.0);
+            board.draw(&mut canvas, size, fonts, state.look.text);
+            let mut places: Vec<Rect> = board.glass().iter().map(|(place, _)| *place).collect();
+            places.sort_by(|one, other| one.x.total_cmp(&other.x));
+            let ends = places.windows(2);
+            ends.for_each(|two| assert!(two[0].x + two[0].width < two[1].x, "{style}: {two:?}"));
+            places.len()
+        };
+        assert_eq!(["groups", "parts"].map(&mut grounds), [3, 6]);
+        assert!(grounds("islands") > 3);
     }
 
     #[test]

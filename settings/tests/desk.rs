@@ -477,3 +477,81 @@ fn a_result_opens_the_tab_and_the_screen_it_belongs_to() {
     window.place("Picture on A-1");
     assert!(is_there(&window.app, "field own.A-1/choose"));
 }
+
+fn effects(folder: &Path) -> Json {
+    let toggle = |id: &str, label: &str| json!({"id": id, "label": label, "type": "toggle", "value": false, "usual": false});
+    let number = |id: &str, label: &str, value: f64, most: f64| {
+        json!({
+            "id": id, "label": label, "type": "number", "min": 1, "max": most, "step": 1,
+            "value": value, "usual": value, "unit": "px",
+        })
+    };
+    let ids = [
+        "glow.enabled",
+        "glow.range",
+        "glow.colour",
+        "blur.panels",
+        "blur.size",
+    ];
+    let fields: BTreeMap<&str, &str> = ids.into_iter().zip(ids).collect();
+    json!({
+        "title": "Effects", "columns": true,
+        "groups": [
+            {"fields": [{
+                "id": "preview", "label": "Preview", "type": "windows", "value": null,
+                "live": {
+                    "values": {"picture": painted(folder, "all.png", RED), "windows.border": 0},
+                    "fields": fields, "tip": "Sizes are as on the screen.",
+                },
+            }]},
+            {"title": "Glow", "fields": [
+                toggle("glow.enabled", "Glow"),
+                number("glow.range", "Size", 20.0, 100.0),
+                {"id": "glow.colour", "label": "Colour", "type": "colour", "value": "#14c814"},
+            ]},
+            {"title": "Blur", "fields": [
+                toggle("blur.panels", "Blur behind panels"),
+                number("blur.size", "Reach", 5.0, 20.0),
+            ]},
+        ],
+    })
+}
+
+#[test]
+fn the_preview_of_windows_follows_the_settings_and_moves_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let pages = vec![effects(folder.path()), more()];
+    let mut window = open(&[("system", "System", pages)]);
+    let area = spot(&mut window, "field preview/preview");
+    let places = zestshell_settings::sight::places(area.size());
+    let below = |window: &mut Window, name: &str| {
+        let picture = window.picture(name);
+        let place = places.focused + Vector::new(area.x, area.y);
+        let row = (place.y + place.height + 3.0) as u32;
+        let [red, green, blue, _] = picture.get_pixel(place.center_x() as u32, row).0;
+        [red, green, blue]
+    };
+    let own = |spots| all_but(spots, &["/reset"]);
+    for size in [SIZE, Size::new(720.0, 1500.0), Size::new(480.0, 1500.0)] {
+        window.size = size;
+        let before = own(spots(&mut window));
+        for (id, value) in [
+            ("glow.enabled", json!(true)),
+            ("glow.range", json!(100)),
+            ("blur.panels", json!(true)),
+            ("blur.size", json!(20)),
+        ] {
+            set(&mut window, id, value);
+            assert_eq!(own(spots(&mut window)), before, "{id} {size:?}");
+        }
+        send(&mut window, Message::Discard);
+    }
+    window.size = SIZE;
+    assert!(is_like(below(&mut window, "effects-start"), RED));
+    set(&mut window, "glow.enabled", json!(true));
+    let [red, green, _] = below(&mut window, "effects-glow");
+    assert!(red < 160 && green > 80, "{red} {green}");
+    set(&mut window, "glow.colour", json!("#1414dc"));
+    let [_, _, blue] = below(&mut window, "effects-colour");
+    assert!(blue > 80, "{blue}");
+}

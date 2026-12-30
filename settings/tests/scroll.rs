@@ -9,7 +9,7 @@ use zestshell_settings::view::view;
 use zestshell_settings_protocol::{Description, Registration};
 
 fn long_page() -> App {
-    let fields: Vec<Json> = (0..40)
+    let fields: Vec<Json> = (0..140)
         .map(|at| json!({"id": format!("f{at}"), "label": format!("Field {at}"), "type": "toggle", "value": false}))
         .collect();
     let text = json!({"protocol": 1, "pages": [{"title": "Long", "groups": [{"title": "All", "fields": fields}]}]});

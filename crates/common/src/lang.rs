@@ -267,16 +267,16 @@ mod tests {
     #[test]
     fn places_in_the_catalogs_fit_the_english_text() {
         let places = |text: &str| {
-            let mut next = 0;
-            let mut found: Vec<usize> = text
+            let mut next = 0_usize;
+            let mut found: Vec<String> = text
                 .split('{')
                 .skip(1)
                 .map(|rest| match rest.split('}').next().unwrap_or_default() {
                     "" => {
                         next += 1;
-                        next - 1
+                        (next - 1).to_string()
                     }
-                    number => number.parse().unwrap(),
+                    name => name.to_owned(),
                 })
                 .collect();
             found.sort_unstable();

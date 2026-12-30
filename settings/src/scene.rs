@@ -1,5 +1,6 @@
 use crate::app::{Message, OFFERS, press};
 use crate::fonts;
+use crate::layouts::Scene;
 use crate::outline::{of_button, of_field, of_view, stop};
 use crate::page::{Look, small, soft};
 use crate::palette::{Palette, colour};
@@ -11,7 +12,7 @@ use iced::widget::{Row, button, center, column, container, image, row, space, st
 use iced::{Alignment, Center, Color, ContentFit, Element, Fill, Shrink, Size};
 use serde_json::Value as Json;
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Card, Field, Live, Monitor};
+use zestshell_settings_protocol::{Card, Field, Kind, Live, Monitor};
 use zestshell_ui::Icon;
 use zestwall_engine::tints;
 
@@ -65,6 +66,17 @@ impl<'a> Look<'a> {
         card: &'a Card,
         area: Size,
     ) -> Element<'a, Message> {
+        if let Kind::Monitors { monitors, .. } = &field.kind {
+            let scene = Scene {
+                field,
+                monitors,
+                live,
+                card,
+            };
+            if let Some(sketch) = self.arranged(&scene) {
+                return sketch.into();
+            }
+        }
         let unit = (area.height / WHOLE).clamp(LEAST, LARGEST);
         let palette = self.palette;
         let ink = |role: &str, usual: Color| self.ink(live, role).unwrap_or(usual);

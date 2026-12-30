@@ -1,6 +1,9 @@
 use crate::app::{App, Form, LONG_LIST, List, Message, Notice, Open, Section, State, press};
+use crate::bars::{Act, EVERYTHING, Table, of_cell, of_every};
 use crate::desk;
+use crate::page::{UNDO, has_undo, said_of, undo_of};
 use crate::screens::{about as about_of, item_of, side_name, unplaced};
+use crate::strip::{self, Order, USUAL, WAYS, of_out, of_part, of_step, step_words};
 use accesskit::{Live, Role};
 use iced::Element;
 use iced::advanced::widget::Id;
@@ -9,8 +12,10 @@ use serde_json::Value as Json;
 use std::path::Path;
 use zestshell_common::tr;
 use zestshell_settings_protocol::{
-    Button, Choice, Field, Group, Input, Item, Kind, Monitor, Page, Typed,
+    Bars, Button, Choice, Field, Group, Input, Item, Kind, Monitor, Page, Strip, Typed,
 };
+
+mod parts;
 
 pub const FIND: &str = "find";
 const BEFORE: usize = 10;
@@ -24,6 +29,12 @@ pub struct Range {
     pub min: f64,
     pub max: f64,
     pub step: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Moves {
+    Desk(String),
+    Part(String),
 }
 
 #[derive(Debug, Clone)]
@@ -40,7 +51,7 @@ pub struct Part {
     pub is_stop: bool,
     pub is_off: bool,
     pub list: Option<&'static str>,
-    pub moves: Option<String>,
+    pub moves: Option<Moves>,
     pub live: Option<Live>,
     pub range: Option<Range>,
     pub press: Option<Message>,
@@ -125,7 +136,7 @@ impl Part {
     pub fn is_text(&self) -> bool {
         matches!(
             self.role,
-            Role::TextInput | Role::SearchInput | Role::PasswordInput
+            Role::TextInput | Role::MultilineTextInput | Role::SearchInput | Role::PasswordInput
         )
     }
 
@@ -251,9 +262,23 @@ pub fn face<'a>(open: &'a Open, field: &'a Field) -> &'a str {
     pick.map_or(value.unwrap_or_default(), |pick| pick.label)
 }
 
+const FEW: usize = 2;
+const LONGER: usize = 16;
+
 fn fits<'a>(mut options: impl Iterator<Item = &'a Choice>, count: usize) -> bool {
-    let is_short = |option: &Choice| option.sign.is_some() || option.label.chars().count() <= SHORT;
+    let most = if count <= FEW { LONGER } else { SHORT };
+    let is_short = |option: &Choice| option.sign.is_some() || option.label.chars().count() <= most;
     count <= LONG_LIST && options.all(is_short)
+}
+
+pub fn is_drawn(field: &Field) -> bool {
+    match &field.kind {
+        Kind::Choice {
+            options,
+            unset: None,
+        } => field.second.is_none() && options.iter().any(|option| !option.drawing.is_empty()),
+        _ => false,
+    }
 }
 
 pub fn is_spread(field: &Field) -> bool {
@@ -274,9 +299,22 @@ pub fn are_parts_spread(field: &Field) -> bool {
     })
 }
 
+pub fn is_scene(field: &Field) -> bool {
+    matches!(field.kind, Kind::Monitors { .. } | Kind::Windows { .. })
+}
+
+pub fn is_claimed(page: &Page, field: &Field) -> bool {
+    let strip = page.strip.as_ref();
+    strip.is_some_and(|strip| strip.fields().any(|id| *id == field.id))
+}
+
 pub fn is_apart(open: &Open, page: &Page, item: Option<&Item>, field: &Field) -> bool {
-    let is_fixed = matches!(field.kind, Kind::Monitors { fixed: true, .. });
-    if page.columns && is_fixed || !open.is_shown(field) || open.is_of_another_monitor(field) {
+    let is_above = page.items.is_empty() && is_scene(field);
+    if is_above
+        || is_claimed(page, field)
+        || !open.is_shown(field)
+        || open.is_of_another_monitor(field)
+    {
         return true;
     }
     if item.and_then(|item| item.switch.as_ref()) == Some(&field.id) {
@@ -564,9 +602,10 @@ impl App {
             return vec![words("title", tr!("There are no settings"))];
         };
         let mut parts = vec![heading(page.title.as_str())];
-        for (id, note) in [("problem", &open.description.problem), ("note", &page.note)] {
-            parts.extend(note.as_deref().map(|note| words(id, note)));
-        }
+        let problem = open.description.problem.as_deref();
+        parts.extend(problem.map(|problem| words("problem", problem)));
+        let note = said_of(section, page).or(page.note.as_deref());
+        parts.extend(note.map(|note| words("note", note).live(Live::Polite)));
         let look = Look {
             app: self,
             section,
@@ -595,15 +634,23 @@ impl App {
             let list = Part::new("pages", Role::TabList, "");
             parts.push(list.holding(pages.collect()));
         }
+        if has_undo(page) {
+            let undo = undo_of(section, page).filter(|_| look.is_free);
+            parts.push(Part::control(UNDO, Role::Button, tr!("Undo"), undo));
+        }
         parts.extend(look.buttons(&page.title, &page.buttons));
         match look.item {
             Some(item) if page.picker.is_some() => parts.extend(look.screens(item)),
+            Some(item) if page.own.is_some() => parts.extend(look.own(item)),
             Some(item) => parts.extend(look.listed(item)),
+            None if page.bars.is_some() => {
+                let bars = page.bars.iter();
+                parts.extend(bars.flat_map(|bars| look.bars(bars)));
+            }
             None => {
+                parts.extend(page.strip.iter().flat_map(|strip| look.strip(strip)));
                 let fields = page.groups.iter().flat_map(|group| &group.fields);
-                let fixed =
-                    |field: &&Field| matches!(field.kind, Kind::Monitors { fixed: true, .. });
-                for field in fields.filter(|field| page.columns && fixed(field)) {
+                for field in fields.filter(|field| is_scene(field)) {
                     parts.extend(look.scene(field));
                 }
                 parts.extend(look.groups("", page.groups.iter()));
@@ -788,12 +835,160 @@ impl<'a> Look<'a> {
         parts
     }
 
+    fn bars(&self, bars: &'a Bars) -> Vec<Part> {
+        let table = Table::of(self.open, bars);
+        let field = |id: &str| self.open.description.field(id);
+        let screens: Vec<&str> = table.screens().map(|one| &*one.monitor.name).collect();
+        let mut parts = Vec::new();
+        if let Some(on) = field(&bars.on) {
+            parts.extend(self.reset(on));
+            parts.extend(screens.iter().map(|name| {
+                let is_on = table.is_on(name);
+                let can = self.is_free && !table.is_last(name);
+                let press = Message::Bars(Act::On((*name).into(), !is_on));
+                let label = format!("{}, {name}", on.label);
+                let id = of_cell(&bars.on, name);
+                Part {
+                    is_on: Some(is_on),
+                    ..Part::control(id, Role::Switch, label, can.then_some(press))
+                }
+            }));
+        }
+        if let Some(main) = field(&bars.main) {
+            parts.extend(self.reset(main));
+            let chosen = table.main();
+            parts.extend(screens.iter().map(|name| {
+                let is_main = chosen == Some(name);
+                let press = Message::Bars(Act::Main((*name).into()));
+                let press = (self.is_free && !is_main).then_some(press);
+                let label = format!("{}, {name}", main.label);
+                Part {
+                    is_on: Some(is_main),
+                    ..Part::control(of_cell(&bars.main, name), Role::RadioButton, label, press)
+                }
+            }));
+        }
+        if screens.len() > 1 {
+            for screen in table.screens() {
+                let Some(same) = field(&screen.same) else {
+                    continue;
+                };
+                let look = Self {
+                    is_free: self.is_free && table.is_on(&screen.monitor.name),
+                    ..*self
+                };
+                let about = same.help.clone().unwrap_or_default();
+                let mut own = look.picker(same, None, same.label.clone(), about);
+                if let Some(first) = own.first_mut() {
+                    first.value = Some(face(self.open, same).to_owned());
+                }
+                parts.extend(own);
+            }
+        }
+        let can = self.is_free && table.can_show_all();
+        let all = can.then_some(Message::Bars(Act::All));
+        let name = tr!("Show everything everywhere");
+        parts.push(Part::control(EVERYTHING, Role::Button, name, all));
+        for part in table.options() {
+            let value = &part.value;
+            let every = Message::Bars(Act::Every(value.clone()));
+            let every = self.is_free.then_some(every);
+            let every = Part::control(of_every(value), Role::Button, &*part.label, every);
+            parts.push(every.about(tr!("On every screen")));
+            parts.extend(screens.iter().map(|name| {
+                let press = Message::Bars(Act::Part(value.clone(), (*name).into()));
+                let can = self.is_free && table.is_on(name);
+                let label = format!("{}, {name}", part.label);
+                let id = of_cell(&of_every(value), name);
+                Part {
+                    is_on: Some(table.shows(value, name)),
+                    ..Part::control(id, Role::CheckBox, label, can.then_some(press))
+                }
+            }));
+        }
+        parts
+    }
+
+    fn strip(&self, strip: &'a Strip) -> Vec<Part> {
+        let order = Order::of(self.open, strip);
+        let act = |act: strip::Act| self.is_free.then_some(Message::Strip(act));
+        let fields = [
+            &strip.edge,
+            &strip.style,
+            order.thick(),
+            &strip.text,
+            &strip.opacity,
+        ];
+        let fields = fields
+            .into_iter()
+            .filter_map(|id| self.open.description.field(id));
+        let mut parts: Vec<Part> = Vec::new();
+        for field in fields {
+            let look = self.of(field);
+            if let Kind::Choice { options, .. } = &field.kind {
+                let (label, about) = (field.label.as_str(), look.about(field));
+                parts.push(look.options(field, label, options.iter(), about));
+                parts.extend(self.reset(field));
+            } else {
+                parts.extend(self.reset(field));
+                parts.extend(look.control(field));
+            }
+        }
+        let usual = act(strip::Act::Usual).filter(|_| !order.is_usual());
+        parts.push(Part::control(
+            USUAL,
+            Role::Button,
+            tr!("Reset the parts"),
+            usual,
+        ));
+        for (parts_of, name) in order.zones().into_iter().zip(order.names()) {
+            for part in parts_of {
+                let (label, own) = (order.label(part), part.to_owned());
+                let is_marked = order.marked() == Some(part);
+                let help = tr!("Arrow keys move it, Delete takes it out.");
+                parts.push(Part {
+                    is_open: Some(is_marked),
+                    moves: self.is_free.then(|| Moves::Part(own.clone())),
+                    value: Some(name.to_owned()),
+                    ..Part::control(
+                        of_part(part),
+                        Role::Button,
+                        label,
+                        act(strip::Act::Mark(own.clone())),
+                    )
+                    .about(help)
+                });
+                let out = tr!("Take {} out of the bar", label);
+                let press = act(strip::Act::Out(own.clone()));
+                parts.push(Part::control(of_out(part), Role::Button, out, press));
+                if !is_marked {
+                    continue;
+                }
+                parts.extend(WAYS.map(|towards| {
+                    let can = order.next(part, towards).is_some();
+                    let press = act(strip::Act::Step(own.clone(), towards)).filter(|_| can);
+                    let name = format!("{}: {label}", step_words(towards));
+                    Part::control(of_step(part, towards), Role::Button, name, press)
+                }));
+            }
+        }
+        parts.extend(order.off().into_iter().map(|option| {
+            let name = tr!("Add {} to the bar", option.label);
+            let press = act(strip::Act::Add(option.value.clone()));
+            Part::control(of_part(&option.value), Role::Button, name, press)
+        }));
+        let makes = strip.makes.as_slice();
+        parts.extend(self.buttons(&self.page.title, makes));
+        parts
+    }
+
     fn scene(&self, field: &'a Field) -> Vec<Part> {
-        let Kind::Monitors { live, .. } = &field.kind else {
-            return Vec::new();
+        let live = match &field.kind {
+            Kind::Monitors { live, .. } => live.as_deref(),
+            _ => None,
         };
         let mut parts = Vec::new();
-        if let Some(card) = live.as_ref().and_then(|live| live.card.as_ref()) {
+        if let Some(card) = live.and_then(|live| live.card.as_ref()) {
             let chosen = self.open.view(field, card).map(|view| &view.value);
             let views = card.views.iter().map(|view| {
                 let press = Message::View(field.id.clone(), view.value.clone());
@@ -1010,14 +1205,18 @@ impl<'a> Look<'a> {
     }
 
     fn field(&self, field: &Field) -> Vec<Part> {
-        let mut parts = Vec::new();
-        if has_reset(field) && !self.open.is_usual(field) {
-            let (id, name) = (of_field(&field.id, "reset"), tr!("Reset {}", field.label));
-            let look = self.of(field);
-            parts.push(look.act(id, name, true, Message::Reset(field.id.clone())));
-        }
+        let mut parts: Vec<Part> = self.reset(field).into_iter().collect();
         parts.extend(self.of(field).control(field));
         parts
+    }
+
+    fn reset(&self, field: &Field) -> Option<Part> {
+        let can = has_reset(field) && !self.open.is_usual(field);
+        can.then(|| {
+            let (id, name) = (of_field(&field.id, "reset"), tr!("Reset {}", field.label));
+            let look = self.of(field);
+            look.act(id, name, true, Message::Reset(field.id.clone()))
+        })
     }
 
     fn control(&self, field: &Field) -> Vec<Part> {
@@ -1063,7 +1262,7 @@ impl<'a> Look<'a> {
                 }]
             }
             Kind::Choice { .. } if field.second.is_some() => self.halves(field, about),
-            Kind::Choice { options, .. } if is_spread(field) => {
+            Kind::Choice { options, .. } if is_spread(field) || is_drawn(field) => {
                 vec![self.options(field, label, options.iter(), about)]
             }
             Kind::Choice { .. } | Kind::Font { .. } => self.choice(field, about),
@@ -1096,6 +1295,10 @@ impl<'a> Look<'a> {
                 let mut parts = self.picker(field, None, format!("{label}, {add}"), about);
                 parts.push(self.items(field, options));
                 parts
+            }
+            Kind::Windows { live } => {
+                let about = joined(&[&about, live.tip.as_deref().unwrap_or_default()]);
+                vec![Part::new(of_field(&field.id, "preview"), Role::Image, label).about(about)]
             }
             Kind::Unknown => {
                 vec![words(id, label).about(tr!("This needs a newer settings app"))]
@@ -1158,10 +1361,18 @@ impl<'a> Look<'a> {
         );
         let remove = Message::Reset(id.clone());
         let name = tr!("Remove {}", label);
-        vec![
+        let mut parts = vec![
             choose.about(joined(&[&shown, &about])),
             self.act(of_field(id, "remove"), name, path.is_some(), remove),
-        ]
+        ];
+        let is_plain = !matches!(
+            field.kind,
+            Kind::File { round: true, .. } | Kind::File { offers: true, .. }
+        );
+        if is_plain && (self.item.is_none() || self.page.picker.is_some()) {
+            parts.reverse();
+        }
+        parts
     }
 
     fn picker(&self, field: &Field, slot: Option<usize>, name: String, about: String) -> Vec<Part> {
@@ -1271,7 +1482,7 @@ impl<'a> Look<'a> {
             ];
             Part {
                 is_on: Some(marked == Some(name)),
-                moves: self.is_free.then(|| id.clone()),
+                moves: self.is_free.then(|| Moves::Desk(id.clone())),
                 ..Part::control(own, Role::RadioButton, name, Some(press)).about(joined(&words))
             }
         });

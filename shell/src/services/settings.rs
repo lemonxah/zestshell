@@ -1,6 +1,8 @@
-use super::{pages, parts};
+use super::trial::{self, Board};
+use super::{bars, pages, parts};
 use crate::config::{self, Config, MODULES};
 use crate::icons::{self, Icons};
+use crate::walls::Walls;
 use crate::{spaces, system};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -11,14 +13,13 @@ use zestshell_common::apps::{self, App};
 use zestshell_common::disks::{self, Mounted};
 use zestshell_common::{files, hyprland, tables};
 use zestshell_hue::Scheme;
-use zestshell_settings_protocol::service::{self, Provider};
+use zestshell_settings_protocol::service::{self, Answer, Provider};
 use zestshell_settings_protocol::{
-    Changes, Choice, Description, Field, Group, Kind, PROTOCOL, Page,
+    Button, Changes, Choice, Description, Field, Group, Kind, PROTOCOL, Page,
 };
 
 const NAME: &str = "org.zest.Shell";
 const LOCK: &str = "org.zest.Lock";
-const SHOWN: &str = "bar.shown.";
 const ORDER: &str = "workspaces.order.";
 
 type Pages = fn(&Config, Option<String>) -> Description;
@@ -26,6 +27,14 @@ type Pages = fn(&Config, Option<String>) -> Description;
 struct Shell {
     file: PathBuf,
     pages: Pages,
+    board: Board,
+    undo: Option<Undo>,
+}
+
+struct Undo {
+    before: String,
+    after: String,
+    told: &'static str,
 }
 
 fn field(id: &str, label: &str, help: &str, value: Value, usual: Value, kind: Kind) -> Field {
@@ -58,17 +67,17 @@ fn rounded(number: f32) -> f64 {
     (f64::from(number) * 100.0).round() / 100.0
 }
 
-fn title(name: &str) -> String {
+pub fn title(name: &str) -> String {
     match name {
         "launcher" => "Launcher button",
         "apps" => "Pinned apps",
-        "system" => "Disk, memory, temperature and processor",
+        "system" => "Disk, memory, heat and load",
         "devices" => "Batteries of devices",
         "quick" => "Quick settings",
-        "activity" => "Recording, timers and events",
+        "activity" => "Recording, timers, events",
         "title" => "Window title",
         "workspaces" => "Workspaces",
-        "privacy" => "Microphone, camera and screen sharing in use",
+        "privacy" => "Mic, camera, screen in use",
         "media" => "Media player",
         "focus" => "Focus mode",
         "theme" => "Light and dark",
@@ -80,7 +89,7 @@ fn title(name: &str) -> String {
         "clock" => "Clock",
         "notifications" => "Notifications",
         "power" => "Power menu",
-        other => return format!("{other} (command)"),
+        other => return other.into(),
     }
     .into()
 }
@@ -151,11 +160,6 @@ impl Shell {
             Ok(config) => (config, None),
             Err(error) => (Config::default(), Some(error)),
         }
-    }
-
-    fn save(&self, changes: &Changes) -> Result<(), String> {
-        let text = changed(&tables::read(&self.file)?, changes)?;
-        self.write(&text)
     }
 
     fn write(&self, text: &str) -> Result<(), String> {
@@ -264,31 +268,6 @@ fn order(config: &Config) -> Option<Group> {
     Some(Group::new("Order of the numbers", fields.collect()).note(note))
 }
 
-fn hide(document: &mut DocumentMut, monitor: &str, parts: &[String]) -> Result<(), String> {
-    let wrong = || "bar.hidden is not a table".to_owned();
-    let new = || Item::Table(Table::new());
-    let bar = document
-        .entry("bar")
-        .or_insert_with(new)
-        .as_table_like_mut()
-        .ok_or_else(wrong)?;
-    let monitors = bar
-        .entry("hidden")
-        .or_insert_with(new)
-        .as_table_like_mut()
-        .ok_or_else(wrong)?;
-    if parts.is_empty() {
-        monitors.remove(monitor);
-    } else {
-        let parts: Array = parts.iter().map(String::as_str).collect();
-        monitors.insert(monitor, toml_edit::value(parts));
-    }
-    if monitors.is_empty() {
-        bar.remove("hidden");
-    }
-    Ok(())
-}
-
 fn changed(text: &str, changes: &Changes) -> Result<String, String> {
     let mut document: DocumentMut = text
         .parse()
@@ -311,8 +290,10 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
             wishes.extend(name.map(|name| (place, name.to_owned())));
             continue;
         }
-        if id == parts::NEW {
-            parts::add(&mut document, value.as_str().unwrap_or_default())?;
+        if [parts::NEW, parts::MODULE].contains(&id.as_str()) {
+            if !value.is_null() {
+                parts::add(&mut document, id, value)?;
+            }
             continue;
         }
         if parts::split(id).is_some() {
@@ -323,13 +304,12 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
             pages::put_app(&mut document, name, value)?;
             continue;
         }
-        if let Some(monitor) = id.strip_prefix(SHOWN) {
-            let shown = value.as_array();
-            let is_hidden = |part: &&String| {
-                shown.is_some_and(|shown| !shown.iter().any(|name| name == part.as_str()))
-            };
-            let hidden: Vec<String> = config.bar.parts().filter(is_hidden).cloned().collect();
-            hide(&mut document, monitor, &hidden)?;
+        if let Some(monitor) = id.strip_prefix(bars::SHOWN) {
+            bars::show(&mut document, &config, monitor, value)?;
+            continue;
+        }
+        if let Some(monitor) = id.strip_prefix(bars::SAME) {
+            bars::copy(&mut document, monitor, value)?;
             continue;
         }
         let item = item(id, value)?;
@@ -338,6 +318,7 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
     if !wishes.is_empty() {
         put_in_order(&mut document, &config, &wishes)?;
     }
+    own.sort_by_key(|(id, _)| parts::is_name(id));
     for (id, value) in own {
         parts::put(&mut document, id, value)?;
     }
@@ -346,86 +327,14 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
     Ok(text)
 }
 
-fn without(text: &str, id: &str) -> Result<String, String> {
+fn acted(text: &str, id: &str) -> Result<(String, &'static str), String> {
     let mut document: DocumentMut = text
         .parse()
         .map_err(|error: toml_edit::TomlError| error.to_string())?;
-    parts::remove(&mut document, id)?;
+    let told = parts::act(&mut document, id)?;
     let text = document.to_string();
     Config::read(&text)?;
-    Ok(text)
-}
-
-fn screens(config: &Config) -> Page {
-    let bar = &config.bar;
-    let named: Vec<String> = bar
-        .monitors
-        .iter()
-        .chain(bar.hidden.keys())
-        .cloned()
-        .collect();
-    let known = monitors(&named);
-    let mut parts: Vec<&String> = Vec::new();
-    for part in bar.parts() {
-        if !parts.contains(&part) {
-            parts.push(part);
-        }
-    }
-    let options: Vec<Choice> = parts
-        .iter()
-        .map(|part| Choice::new(part.as_str(), title(part)))
-        .collect();
-    let main = config.main_monitor.as_slice();
-    let mut groups = vec![Group::new(
-        "",
-        vec![
-            field(
-                "main-monitor",
-                "Main monitor",
-                "Its wallpaper gives the colours when they come from the main monitor.",
-                json!(config.main_monitor),
-                Value::Null,
-                Kind::Choice {
-                    options: monitors(main),
-                    unset: Some("The largest monitor".into()),
-                },
-            ),
-            field(
-                "bar.monitors",
-                "Monitors with a bar",
-                "None means all.",
-                json!(bar.monitors),
-                json!([]),
-                Kind::Several {
-                    options: known.clone(),
-                },
-            ),
-        ],
-    )];
-    groups.extend(known.iter().map(|monitor| {
-        let shown: Vec<&String> = parts
-            .iter()
-            .copied()
-            .filter(|part| bar.shows(part, &monitor.value))
-            .collect();
-        let field = field(
-            &format!("{SHOWN}{}", monitor.value),
-            "Shown here",
-            "",
-            json!(shown),
-            json!(parts),
-            Kind::Several {
-                options: options.clone(),
-            },
-        );
-        let group = Group::new(&monitor.label, vec![field]);
-        if bar.is_on(&monitor.value) {
-            group
-        } else {
-            group.note("This monitor has no bar.")
-        }
-    }));
-    Page::new("Monitors", groups).note("Parts are added to the bar on the page Bar.")
+    Ok((text, told))
 }
 
 fn typefaces(config: &Config, usual: &Config) -> Page {
@@ -517,7 +426,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
         .iter()
         .map(|name| (*name).to_owned())
         .chain(config.commands.keys().cloned())
-        .map(|name| Choice::new(name.as_str(), title(&name)))
+        .map(|name| Choice::new(name.as_str(), title(&name)).sign(&bars::sign(&name, config)))
         .collect();
     let part = |id: &str, label: &str, value: &[String], usual: &[String]| {
         Field::list(id, label, value, usual, parts.clone(), "Add a part")
@@ -555,7 +464,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             ),
                             field(
                                 "bar.width",
-                                "Width at the left or right edge",
+                                "Width",
                                 "",
                                 json!(config.bar.width),
                                 json!(usual.bar.width),
@@ -572,7 +481,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             field(
                                 "bar.opacity",
                                 "Opacity",
-                                "The wallpaper is seen through the bar below 1.",
+                                "",
                                 json!(rounded(config.bar.opacity)),
                                 json!(rounded(usual.bar.opacity)),
                                 number(0.0, 1.0, 0.02, None),
@@ -621,10 +530,13 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         ],
                     ),
                 ],
+                note: Some("Shown at its real size.".into()),
+                buttons: vec![Button::new("bar.screens", "Choose per screen").opens(bars::ON)],
+                strip: Some(bars::strip(config)),
                 ..Page::default()
             },
             parts::page(config),
-            screens(config),
+            bars::page(config, &hyprland::screens(), &Walls::load()),
             pages::time(config, &usual),
             Page {
                 title: "Workspaces".into(),
@@ -848,23 +760,72 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
 impl Provider for Shell {
     fn describe(&mut self) -> Description {
         let (config, problem) = self.load();
-        (self.pages)(&config, problem)
+        let mut description = (self.pages)(&config, problem);
+        let now = tables::read(&self.file).unwrap_or_default();
+        let undo = self.undo.as_ref().filter(|undo| undo.after == now);
+        for page in &mut description.pages {
+            if let Some(own) = &mut page.own {
+                let button = |undo: &Undo| Button::new(parts::UNDO, undo.told);
+                own.undo = undo.map(button);
+            }
+        }
+        description
     }
 
     fn apply(&mut self, changes: Changes) -> Result<(), String> {
-        self.save(&changes)
+        let before = tables::read(&self.file)?;
+        let after = changed(&before, &changes)?;
+        self.write(&after)?;
+        let adds = [parts::NEW, parts::MODULE];
+        if adds.iter().any(|id| changes.contains_key(*id)) {
+            self.undo = Some(Undo {
+                told: "The part is added.",
+                before,
+                after,
+            });
+        }
+        Ok(())
     }
 
     fn run(&mut self, id: &str) -> Result<(), String> {
-        let text = without(&tables::read(&self.file)?, id)?;
-        self.write(&text)
+        let before = tables::read(&self.file)?;
+        if id == parts::UNDO {
+            let undo = self.undo.take().filter(|undo| undo.after == before);
+            let undo = undo.ok_or("the settings have changed since then")?;
+            return self.write(&undo.before);
+        }
+        let (after, told) = acted(&before, id)?;
+        self.write(&after)?;
+        self.undo = Some(Undo {
+            before,
+            after,
+            told,
+        });
+        Ok(())
+    }
+
+    fn ask(&mut self, question: Value) -> Result<Answer, String> {
+        if let Some(name) = question.get("say").and_then(Value::as_str) {
+            let printed = json!(self.board.read(name));
+            return Ok(Box::new(move || Ok(printed)));
+        }
+        let attempt = question.get("try");
+        let command = attempt.and_then(|attempt| attempt.get("run")?.as_str());
+        let command = command.map(str::trim).filter(|command| !command.is_empty());
+        let command = command.ok_or("this question is not known")?.to_owned();
+        let stays = attempt.and_then(|attempt| attempt.get("stays")?.as_bool());
+        Ok(Box::new(move || {
+            Ok(json!(trial::run(&command, stays == Some(true))?))
+        }))
     }
 }
 
-async fn serve(bus: Connection, name: &str, pages: Pages) {
+async fn serve(bus: Connection, name: &str, pages: Pages, board: Board) {
     let shell = Shell {
         file: config::file(),
         pages,
+        board,
+        undo: None,
     };
     match service::serve(&bus, name, shell).await {
         Ok(()) => std::future::pending().await,
@@ -872,12 +833,12 @@ async fn serve(bus: Connection, name: &str, pages: Pages) {
     }
 }
 
-pub async fn run(bus: Connection) {
-    serve(bus, NAME, describe).await;
+pub async fn run(bus: Connection, board: Board) {
+    serve(bus, NAME, describe, board).await;
 }
 
 pub async fn run_lock(bus: Connection) {
-    serve(bus, LOCK, idle).await;
+    serve(bus, LOCK, idle, Board::default()).await;
 }
 
 #[cfg(test)]
@@ -994,11 +955,13 @@ mod tests {
             let changes = changes.map(|(id, value)| ((*id).to_owned(), value.clone()));
             changed(text, &changes.collect())
         };
-        let made = change(before, &[("new-part", json!(" vpn "))]).unwrap();
+        let new = json!({"name": " vpn ", "run": "vpn-state"});
+        let made = change(before, &[("new-part", new)]).unwrap();
         assert!(made.starts_with(before), "{made}");
-        assert!(made.ends_with("[commands.vpn]\nevery = 30\n"), "{made}");
+        let wanted = "[commands.vpn]\nevery = 30\nrun = \"vpn-state\"\n";
+        assert!(made.ends_with(wanted), "{made}");
         let filled = [
-            ("commands.vpn.run", json!("vpn-state")),
+            ("commands.vpn.run", json!("vpn-state -a")),
             ("commands.vpn.every", json!("5")),
             ("commands.vpn.text", json!("VPN {}")),
             ("commands.vpn.icons", json!("on=shield-check, off = shield")),
@@ -1008,7 +971,7 @@ mod tests {
         let filled = change(&made, &filled).unwrap();
         let config = Config::read(&filled).unwrap();
         let vpn = &config.commands["vpn"];
-        assert_eq!(vpn.run.as_deref(), Some("vpn-state"));
+        assert_eq!(vpn.run.as_deref(), Some("vpn-state -a"));
         assert_eq!((vpn.every, vpn.text.as_deref()), (Some(5), Some("VPN {}")));
         assert_eq!(vpn.wheel_up.as_deref(), Some("a \"b\" 'c'"));
         assert_eq!(config.bar.right, ["clock", "vpn"]);
@@ -1021,7 +984,7 @@ mod tests {
         assert_eq!(value("commands.vpn.icons"), icons);
         let moved = [
             ("commands.vpn.place", json!("left")),
-            ("commands.vpn.every", Value::Null),
+            ("commands.vpn.when", json!("stays")),
             ("commands.vpn.icons", json!("moon, sun")),
         ];
         let moved = change(&filled, &moved).unwrap();
@@ -1035,7 +998,26 @@ mod tests {
             "[osd]",
             "[bar.hidden]\nDP-1 = [\"vpn\", \"clock\"]\n\n[osd]",
         );
-        let gone = without(&hidden, "commands.vpn.remove").unwrap();
+        let renamed = [
+            ("commands.vpn.name", json!("net work")),
+            ("commands.vpn.text", json!("N {}")),
+            ("commands.vpn.place", json!("centre")),
+        ];
+        let renamed = change(&hidden, &renamed).unwrap();
+        let config = Config::read(&renamed).unwrap();
+        assert_eq!(config.commands["net work"].text.as_deref(), Some("N {}"));
+        assert_eq!(config.bar.hidden["DP-1"], ["net work", "clock"]);
+        assert_eq!(config.bar.centre.last().unwrap(), "net work");
+        assert!(!renamed.contains("vpn]"), "{renamed}");
+        let (copied, told) = acted(&hidden, "commands.vpn.copy").unwrap();
+        assert_eq!(told, "The copy is added.");
+        let config = Config::read(&copied).unwrap();
+        assert_eq!(config.commands["vpn copy"], config.commands["vpn"]);
+        let (again, _) = acted(&copied, "commands.vpn.copy").unwrap();
+        let config = Config::read(&again).unwrap();
+        assert!(config.commands.contains_key("vpn copy 2"));
+        assert!(!config.bar.parts().any(|part| part.contains("copy")));
+        let (gone, _) = acted(&hidden, "commands.vpn.remove").unwrap();
         let config = Config::read(&gone).unwrap();
         assert!(
             config.commands.is_empty() && !gone.contains("vpn"),
@@ -1055,24 +1037,134 @@ mod tests {
             json!("45")
         );
         let long = "x".repeat(41);
+        let new = |name: &str| json!({"name": name, "run": ""});
         for (id, value) in [
-            ("new-part", "a"),
-            ("new-part", "clock"),
-            ("new-part", long.as_str()),
-            ("commands.a.icons", "on=sun, moon"),
-            ("commands.a.place", "top"),
-            ("commands.b.run", "x"),
+            ("new-part", new("a")),
+            ("new-part", new("clock")),
+            ("new-part", new(&long)),
+            ("new-part", new(" ")),
+            ("new-waybar", json!({"module": "\"custom/x\": {"})),
+            ("new-waybar", json!({"module": "{}"})),
+            ("commands.a.icons", json!("on=sun, moon")),
+            ("commands.a.place", json!("top")),
+            ("commands.a.when", json!("never")),
+            ("commands.a.name", json!("clock")),
+            ("commands.a.name", json!("")),
+            ("commands.b.run", json!("x")),
         ] {
-            let changes = Changes::from([(id.to_owned(), json!(value))]);
+            let changes = Changes::from([(id.to_owned(), value.clone())]);
             assert!(changed(text, &changes).is_err(), "{id} {value}");
         }
         for id in ["commands.b.remove", "commands.a.run", "bar.left"] {
-            assert!(without(text, id).is_err(), "{id}");
+            assert!(acted(text, id).is_err(), "{id}");
         }
+        let same = Changes::from([("commands.a.name".into(), json!("a"))]);
+        assert_eq!(changed(text, &same).unwrap(), text);
+    }
+
+    #[test]
+    fn a_part_runs_all_the_time_with_pauses_or_once() {
+        let mut text = String::from("[commands.a]\nrun = \"x\"\nevery = 45\n");
+        for (when, every, shown) in [
+            ("timed", Some(45), "timed"),
+            ("once", Some(0), "once"),
+            ("stays", None, "stays"),
+            ("timed", Some(30), "timed"),
+        ] {
+            let changes = Changes::from([("commands.a.when".into(), json!(when))]);
+            text = changed(&text, &changes).unwrap();
+            let config = Config::read(&text).unwrap();
+            assert_eq!(config.commands["a"].every, every, "{when}");
+            let description = describe(&config, None);
+            let field = description.field("commands.a.when").unwrap();
+            assert_eq!(field.value, json!(shown));
+        }
+        let both = Changes::from([
+            ("commands.a.every".into(), json!("5")),
+            ("commands.a.when".into(), json!("timed")),
+        ]);
+        let once = "[commands.a]\nrun = \"x\"\nevery = 0\n";
+        let config = Config::read(&changed(once, &both).unwrap()).unwrap();
+        assert_eq!(config.commands["a"].every, Some(5));
+    }
+
+    #[test]
+    fn a_module_of_waybar_is_added() {
+        let module = "\"custom/weather\": {\n \"exec\": \"curl x\", \"interval\": 1800,\n \"format\": \"{icon} {}\", \"format-icons\": [\"moon\", \"cloud\"], \"on-click\": \"open x\",\n}";
+        let changes = Changes::from([("new-waybar".into(), json!({"module": module}))]);
+        let once = changed("", &changes).unwrap();
+        let config = Config::read(&once).unwrap();
+        let weather = &config.commands["weather"];
+        assert_eq!(weather.run.as_deref(), Some("curl x"));
+        assert_eq!(weather.every, Some(1800));
+        assert_eq!(weather.click.as_deref(), Some("open x"));
+        assert!(weather.icons.is_some());
+        let twice = changed(&once, &changes).unwrap();
+        let config = Config::read(&twice).unwrap();
+        assert!(config.commands.contains_key("weather 2"));
+        assert_eq!(describe(&config, None).mistakes(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_last_change_of_the_parts_is_undone() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("config.toml");
+        let text = "[commands.a]\nrun = \"x\"\n";
+        std::fs::write(&file, text).unwrap();
+        let mut shell = Shell {
+            file: file.clone(),
+            pages: describe,
+            board: Board::default(),
+            undo: None,
+        };
+        let read = || std::fs::read_to_string(&file).unwrap();
+        let told = |shell: &mut Shell| {
+            let pages = shell.describe().pages;
+            let own = pages.into_iter().find_map(|page| page.own).unwrap();
+            own.undo.map(|undo| (undo.id, undo.label))
+        };
+        assert_eq!(told(&mut shell), None);
+        assert!(shell.run(parts::UNDO).is_err());
+        shell.run("commands.a.remove").unwrap();
+        assert!(!read().contains("run"));
+        let button = (parts::UNDO.to_owned(), "The part is removed.".to_owned());
+        assert_eq!(told(&mut shell), Some(button));
+        shell.run(parts::UNDO).unwrap();
+        assert_eq!(read(), text);
+        assert_eq!(told(&mut shell), None);
+        let new = json!({"name": "b", "run": ""});
+        shell
+            .apply(Changes::from([("new-part".into(), new)]))
+            .unwrap();
+        assert!(told(&mut shell).is_some());
+        let name = Changes::from([("commands.b.click".into(), json!("y"))]);
+        shell.apply(name).unwrap();
+        assert_eq!(told(&mut shell), None);
+        assert!(shell.run(parts::UNDO).is_err());
+        assert!(read().contains("click"));
+    }
+
+    #[test]
+    fn questions_are_answered() {
+        let board = Board::default();
+        board.write("a", "7");
+        let mut shell = Shell {
+            file: PathBuf::new(),
+            pages: describe,
+            board,
+            undo: None,
+        };
+        let mut ask = |question: Value| shell.ask(question).and_then(|answer| answer());
+        assert_eq!(ask(json!({"say": "a"})).unwrap()["raw"], json!("7"));
+        assert_eq!(ask(json!({"say": "b"})).unwrap(), Value::Null);
+        let answer = ask(json!({"try": {"run": "exit 3", "stays": false}})).unwrap();
         assert_eq!(
-            changed(text, &Changes::from([("new-part".into(), json!(""))])).unwrap(),
-            text
+            (&answer["code"], &answer["failed"]),
+            (&json!(3), &json!(true))
         );
+        for wrong in [json!({}), json!({"try": {"run": " "}}), json!("a")] {
+            assert!(ask(wrong).is_err());
+        }
     }
 
     #[test]

@@ -38,6 +38,16 @@ fn columns(count: usize, fitting: usize) -> usize {
     count.div_ceil(rows).max(1)
 }
 
+pub fn width(options: &[Choice]) -> f32 {
+    let widths = options.iter().map(|option| match option.sign {
+        Some(_) => SIGN,
+        None => fonts::width(&option.label, LETTERS).ceil(),
+    });
+    let widest = widths.fold(0.0, f32::max) + 2.0 * (INSET + 2.0);
+    let count = options.len() as f32;
+    count * (widest.max(LEAST) + GAP) - GAP + 2.0 * EDGE
+}
+
 pub fn cells<'a>(
     cells: Vec<Cell<'a>>,
     most: usize,
@@ -97,7 +107,7 @@ fn grid<'a>(mut cells: Vec<Element<'a, Message>>, across: usize, gap: f32) -> El
 }
 
 impl<'a> Look<'a> {
-    fn spread(
+    pub fn spread(
         &self,
         field: &'a Field,
         options: Vec<&'a Choice>,

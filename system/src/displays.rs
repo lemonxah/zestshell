@@ -219,24 +219,13 @@ fn size(mode: &str, scale: f64, transform: i64) -> Option<(f64, f64)> {
 }
 
 fn rows(displays: &[Display]) -> Vec<Vec<String>> {
-    let mut left: Vec<&Display> = displays
-        .iter()
-        .filter(|display| !display.disabled)
-        .collect();
-    left.sort_by_key(|display| (display.y, display.x));
-    let mut rows = Vec::new();
-    while let Some(first) = left.first().copied() {
-        let (from, to) = (f64::from(first.y), f64::from(first.y) + first.size().1);
-        let (mut row, rest): (Vec<&Display>, Vec<&Display>) =
-            left.into_iter().partition(|display| {
-                let middle = f64::from(display.y) + display.size().1 / 2.0;
-                (from..to).contains(&middle) || display.name == first.name
-            });
-        row.sort_by_key(|display| display.x);
-        rows.push(row.iter().map(|display| display.name.clone()).collect());
-        left = rest;
-    }
-    rows
+    let shown = displays.iter().filter(|display| !display.disabled);
+    hyprland::rows(shown.map(|display| hyprland::Spot {
+        name: &display.name,
+        x: display.x,
+        y: display.y,
+        height: display.size().1,
+    }))
 }
 
 fn places(

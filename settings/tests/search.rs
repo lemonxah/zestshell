@@ -8,7 +8,7 @@ use iced_test::selector::{Candidate, Selector};
 use serde_json::{Value as Json, json};
 use std::process::Command;
 use std::time::Duration;
-use window::{Window, press, press_last, seen};
+use window::{Window, press, press_last, seen, spot};
 use zestshell_settings::app::{App, Message, field_id};
 use zestshell_settings::bus::Listed;
 use zestshell_settings::palette::Palette;
@@ -341,7 +341,7 @@ fn nothing_moves_when_a_change_is_made_reset_or_refused() {
         };
         let usual = labels(&mut window);
         set(&mut window, "bar.height", json!(40));
-        assert_eq!(seen(&mut window, "Reset").len(), 1);
+        spot(&mut window, "field bar.height/reset");
         window.picture(&format!("change-{}", size.width));
         assert_eq!(labels(&mut window), usual);
         let refused = Message::Applied(SHELL, Err("the password was not right".into()));
@@ -412,8 +412,8 @@ fn the_marked_result_stays_in_view_and_only_lines_in_view_are_built() {
 fn the_search_and_the_open_list_do_not_meet() {
     let mut window = open(WIDE);
     send(&mut window.app, Message::Page(0, 3));
-    let field = window.place("Monitor");
-    window.press_at(iced::Point::new(840.0, field.center_y()));
+    let field = window.field("Monitor");
+    window.press_at(field);
     let is_open = |window: &Window| {
         let section = window.app.section().unwrap();
         section.open().unwrap().list.is_some()

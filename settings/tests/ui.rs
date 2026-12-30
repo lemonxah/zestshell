@@ -182,7 +182,7 @@ fn a_change_is_kept_until_it_is_the_same_again() {
     assert_eq!(changes(&app), json!({"accent": null}));
     click(&mut app, "Discard");
     assert_eq!(changes(&app), json!({}));
-    click(&mut app, "Reset");
+    send(&mut app, Message::Reset("accent".into()));
     assert_eq!(changes(&app), json!({"accent": null}));
     click(&mut app, "Monitors");
     set(&mut app, "scale", json!(1.0));
@@ -199,7 +199,6 @@ fn nothing_moves_when_a_value_is_changed_and_reset() {
         let labels = [
             "On several monitors",
             "Choose",
-            "Remove",
             "Colours",
             "Accent",
             "Text",

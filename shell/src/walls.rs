@@ -9,6 +9,7 @@ use zestshell_common::hyprland::{self, Screen};
 #[serde(default)]
 pub struct Walls {
     background: Option<String>,
+    fit: Option<String>,
     monitors: BTreeMap<String, String>,
 }
 
@@ -47,6 +48,14 @@ impl Walls {
 
     pub fn background(&self) -> Option<PathBuf> {
         self.background.as_deref().map(files::expand)
+    }
+
+    pub fn fit(&self) -> Option<&str> {
+        self.fit.as_deref()
+    }
+
+    pub fn own(&self, monitor: &str) -> Option<PathBuf> {
+        self.monitors.get(monitor).map(|path| files::expand(path))
     }
 
     fn on(&self, monitor: &str) -> Option<&str> {

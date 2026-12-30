@@ -3,15 +3,14 @@ use crate::app::{
 };
 use crate::fonts;
 use crate::outline::{
-    self, has_reset, is_apart, is_long, is_spread, of_button, of_field, of_item, of_page,
+    self, has_reset, is_apart, is_drawn, is_long, is_spread, of_button, of_field, of_item, of_page,
     of_picker, stop, ticked,
 };
 use crate::palette::{Palette, colour};
 use crate::popup::Popup;
 use crate::room::room_for;
 use crate::scene::swatch;
-use crate::screens::WIDE;
-use crate::signs::{self, sign};
+use crate::signs::sign;
 use crate::style;
 use crate::thumbnail::ICON;
 use iced::widget::{
@@ -27,14 +26,14 @@ use zestshell_ui::Icon;
 
 pub const WIDTH: f32 = 780.0;
 pub const AROUND: f32 = 24.0;
-pub const HEAD: f32 = 44.0;
+pub const HEAD: f32 = 50.0;
+const TITLE: f32 = 24.0;
 const CONTROL: f32 = 330.0;
 const NARROW: f32 = 600.0;
 const TWO_COLUMNS: f32 = 420.0;
-const INSIDE: f32 = 18.0;
 const EDGE: f32 = 4.0;
 pub const DOT: f32 = 6.0;
-pub const GUTTER: f32 = INSIDE - EDGE;
+const GUTTER: f32 = 14.0;
 const BACK: f32 = 22.0;
 const SOFT: f32 = 14.0;
 const WORDS: f32 = 200.0;
@@ -47,6 +46,7 @@ const ONE_COLUMN: usize = 6;
 const FONT_SIZE: f32 = 58.0;
 const SPARE: usize = 3;
 const HEX: f32 = 84.0;
+const ACT: f32 = 28.0;
 
 pub fn small<'a>(words: impl text::IntoFragment<'a>, palette: &Palette) -> text::Text<'a> {
     text(words).size(13).color(palette.muted)
@@ -84,34 +84,18 @@ pub fn dot<'a>(is_shown: bool, palette: Palette) -> Element<'a, Message> {
 }
 
 pub fn heading<'a>(
-    icon: Icon,
     title: &'a str,
-    under: impl text::IntoFragment<'a>,
+    under: Option<impl text::IntoFragment<'a>>,
     palette: &Palette,
-) -> Row<'a, Message> {
-    let colours = *palette;
-    let tile = container(sign(icon, 24.0, palette.accent))
-        .center(HEAD)
-        .style(move |_| style::tile(&colours));
-    let title = text(title).size(24).font(fonts::heading()).line_height(1.2);
-    let words = column![
-        title.wrapping(text::Wrapping::None),
-        small(under, palette).line_height(1.2)
-    ];
-    let words = container(words).width(Fill).clip(true);
-    row![tile, words].spacing(14).align_y(Center)
-}
-
-fn titled<'a>(icon: Icon, title: &'a str, palette: &Palette) -> Row<'a, Message> {
-    let colours = *palette;
-    let tile = container(sign(icon, 24.0, palette.accent))
-        .center(HEAD)
-        .style(move |_| style::tile(&colours));
-    let title = text(title).size(24).font(fonts::heading());
+) -> Element<'a, Message> {
+    let title = text(title)
+        .size(TITLE)
+        .font(fonts::heading())
+        .line_height(1.2);
     let title = container(title.wrapping(text::Wrapping::None));
-    row![tile, title.width(Fill).clip(true)]
-        .spacing(14)
-        .align_y(Center)
+    let under = under.map(|under| small(under, palette).line_height(1.3));
+    let words = column![title.width(Fill).clip(true), under].spacing(2);
+    words.width(Fill).into()
 }
 
 pub fn page_view<'a>(
@@ -129,21 +113,26 @@ pub fn page_view<'a>(
         item: section.item(),
         is_free: !section.saving,
         resets: false,
-        frame: Frame::Card,
-        room: (width - 2.0 * AROUND).min(WIDTH) - 2.0 * INSIDE,
+        frame: Frame::Flat,
+        room: (width - 2.0 * AROUND).min(WIDTH),
         palette: app.palette,
     };
     match look.item {
         Some(item) if page.picker.is_some() => look.screens(item, width),
+        Some(item) if page.own.is_some() => look.own(item, width),
         Some(item) => look.items(item, width),
-        None if page.columns => look.spread_out(width),
-        None => look.plain(),
+        None => match &page.bars {
+            Some(bars) => look.table(bars, width),
+            None => match &page.strip {
+                Some(strip) => look.strip(strip, width),
+                None => look.spread_out(width),
+            },
+        },
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Frame {
-    Card,
     Flat,
     Column,
 }
@@ -193,7 +182,7 @@ impl<'a> Look<'a> {
         Self { resets, ..self }
     }
 
-    fn is_apart(&self, field: &Field) -> bool {
+    pub fn is_apart(&self, field: &Field) -> bool {
         is_apart(self.open, self.page, self.item, field)
     }
 
@@ -202,20 +191,33 @@ impl<'a> Look<'a> {
         let program = place.map_or("", |place| place.name.as_str());
         let title = &self.page.title;
         let has_tabs = self.has_tabs();
+        let note = self.page.note.as_deref().filter(|_| !self.is_listed());
+        let note = said_of(self.section, self.page).or(note);
+        let under = note.unwrap_or(program);
         let head = if has_tabs {
-            let icon = place.map_or(Icon::Settings, |place| signs::of_program(&place.id));
-            titled(icon, program, &self.palette)
+            heading(program, note, &self.palette)
         } else {
-            heading(signs::of_page(title), title, program, &self.palette)
+            heading(title, (under != title).then_some(under), &self.palette)
         };
-        let head = row![
-            container(head).width(Fill),
-            self.buttons(&self.page.title, &self.page.buttons)
-        ];
-        let head = head.spacing(12).align_y(Center);
+        let undo = self.has_undo().then(|| {
+            let undo = undo_of(self.section, self.page).filter(|_| self.is_free);
+            stop(UNDO, soft(tr!("Undo"), undo, self.palette))
+        });
+        let buttons = &self.page.buttons;
+        let buttons = (!buttons.is_empty()).then(|| self.buttons(&self.page.title, buttons));
+        let head = row![head, undo, buttons];
+        let head = head.spacing(16).align_y(Center);
         column![head, has_tabs.then(|| self.pages())]
             .spacing(14)
             .into()
+    }
+
+    fn is_listed(&self) -> bool {
+        self.item.is_some() && self.page.picker.is_none() && self.page.own.is_none()
+    }
+
+    fn has_undo(&self) -> bool {
+        has_undo(self.page)
     }
 
     pub fn has_tabs(&self) -> bool {
@@ -253,76 +255,32 @@ impl<'a> Look<'a> {
                 .style(move |_| style::banner(&palette, palette.warning))
                 .into()
         });
-        let note = self.page.note.as_deref();
+        let note = self.page.note.as_deref().filter(|_| self.is_listed());
         let note = note.map(|note| small(note, &palette).into());
         problem.into_iter().chain(note)
     }
 
-    fn plain(self) -> Element<'a, Message> {
-        let mut parts = column![self.head()].extend(self.notes());
-        let groups: Vec<&Group> = self.page.groups.iter().collect();
-        let look = self.with_resets(&groups);
-        for group in &self.page.groups {
-            parts = parts.push(look.group(group));
-        }
-        let parts = parts.spacing(20).max_width(WIDTH).width(Fill);
-        let has_tabs = self.has_tabs();
-        let parts = container(parts)
-            .width(Fill)
-            .max_width(if has_tabs { WIDE } else { WIDTH });
-        let parts = container(parts).width(Fill).align_x(Center).padding(AROUND);
-        scrolled(parts.into(), self.palette)
+    pub fn shown(&self, group: &'a Group) -> impl Iterator<Item = &'a Field> + use<'a> {
+        let look = *self;
+        let fields = group.fields.iter();
+        fields.filter(move |field| !look.is_apart(field))
     }
 
     pub fn group(&self, group: &'a Group) -> Option<Element<'a, Message>> {
         let palette = self.palette;
-        let fields = || group.fields.iter().filter(|field| !self.is_apart(field));
-        if fields().next().is_none() && !group.fields.is_empty() {
+        if self.shown(group).next().is_none() && !group.fields.is_empty() {
             return None;
         }
-        let is_card = self.frame == Frame::Card;
-        let mut head = Column::new().spacing(if is_card { 3 } else { 6 });
-        if let Some(title) = &group.title {
-            let title = text(title.as_str());
-            head = head.push(if is_card {
-                title.size(15).font(fonts::heading())
-            } else {
-                title.size(13)
-            });
-        }
-        if let Some(note) = &group.note {
-            head = head.push(small(note.as_str(), &palette));
-        }
-        if self.frame == Frame::Column {
-            let fields = Column::with_children(fields().map(|field| self.stacked(field)));
-            let head = head.push(line(palette));
-            return Some(
-                column![head, fields.spacing(18)]
-                    .spacing(16)
-                    .width(Fill)
-                    .into(),
-            );
-        }
-        let has_head = group.title.is_some() || group.note.is_some();
-        let head = has_head.then_some(head);
-        let inset = if is_card { INSIDE } else { 0.0 };
+        let title = group.title.as_deref().map(|title| text(title).size(13));
+        let note = group.note.as_deref().map(|note| small(note, &palette));
+        let has_head = title.is_some() || note.is_some();
+        let head = has_head.then(|| column![title, note].spacing(6));
         let mut lines = Column::new().width(Fill);
-        for (at, field) in fields().enumerate() {
-            if at > 0 || !is_card {
-                lines = lines.push(container(line(palette)).padding([0.0, inset]));
-            }
-            lines = lines.push(self.line(field));
+        for field in self.shown(group) {
+            lines = lines.push(line(palette)).push(self.line(field));
         }
-        let lines = (!group.fields.is_empty()).then(|| {
-            let lines = container(lines);
-            if is_card {
-                lines.style(move |_| style::card(&palette))
-            } else {
-                lines
-            }
-        });
-        let space = if is_card { 10 } else { 6 };
-        Some(column![head, lines].spacing(space).width(Fill).into())
+        let lines = (!group.fields.is_empty()).then_some(lines);
+        Some(column![head, lines].spacing(6).width(Fill).into())
     }
 
     fn line(&self, field: &'a Field) -> Element<'a, Message> {
@@ -332,20 +290,12 @@ impl<'a> Look<'a> {
         let is_form = matches!(field.kind, Kind::Form { .. });
         let inside = container(own.field(field))
             .width(Fill)
-            .padding(match self.frame {
-                _ if is_form => Padding::ZERO,
-                Frame::Card => Padding::from([10.0, GUTTER]).left(0),
-                Frame::Flat | Frame::Column => Padding::from([5.0, 0.0]),
-            })
+            .padding(if is_form { [0.0, 0.0] } else { [5.0, 0.0] })
             .style(move |_| style::lit(&palette, is_lit));
         container(inside)
             .id(field_id(&field.id))
             .width(Fill)
-            .padding(if self.frame == Frame::Card {
-                Padding::new(EDGE)
-            } else {
-                Padding::from([EDGE, 0.0])
-            })
+            .padding([EDGE, 0.0])
             .into()
     }
 
@@ -391,9 +341,7 @@ impl<'a> Look<'a> {
 
     fn words(&self, field: &'a Field) -> Element<'a, Message> {
         let is_changed = self.is_changed(field);
-        let label = text(field.label.as_str())
-            .size(if self.frame == Frame::Card { 15 } else { 14 })
-            .color(self.palette.text);
+        let label = text(field.label.as_str()).size(14).color(self.palette.text);
         let help = field.help.as_deref().filter(|help| !help.is_empty());
         let help = help.map(|help| small(help, &self.palette));
         let dot = container(dot(is_changed, self.palette))
@@ -415,6 +363,10 @@ impl<'a> Look<'a> {
                 let desk = self.desk(field, monitors, room - 2.0 * GUTTER);
                 let head = row![words, reset].spacing(8).align_y(Center);
                 column![head, indented(desk)].spacing(12).into()
+            }
+            Kind::Windows { live } => {
+                let shown = self.windows(field, live, room - 2.0 * GUTTER);
+                column![words, indented(shown)].spacing(12).into()
             }
             Kind::List { options, add } => {
                 let add = add.as_deref().unwrap_or(tr!("Add"));
@@ -465,40 +417,131 @@ impl<'a> Look<'a> {
         }
     }
 
-    fn stacked(&self, field: &'a Field) -> Element<'a, Message> {
+    pub fn stacked(&self, field: &'a Field) -> Element<'a, Message> {
         let look = self.of(field);
         let palette = look.palette;
         let is_lit = self.app.is_lit(&field.id);
-        let help = field.help.as_deref().filter(|help| !help.is_empty());
-        let help = help.map(|help| small(help, &palette).size(12));
-        let is_toggle = matches!(field.kind, Kind::Toggle);
-        let top = look.top(&field.label, Some(field));
-        if let Kind::Colour = field.kind {
-            let words = self.open.value(field).as_str().unwrap_or_default();
-            let line = row![swatch(words, palette), top, look.hex(field, HEX)];
-            let line = container(line.spacing(10).align_y(Center))
-                .width(Fill)
-                .style(move |_| style::lit(&palette, is_lit));
-            return container(line).id(field_id(&field.id)).width(Fill).into();
-        }
-        let control = look.control(field, self.room);
-        let parts = if is_toggle {
-            let words = column![top, help].spacing(3).width(Fill);
-            Element::from(row![words, control].spacing(12))
-        } else {
-            column![top, control, help].spacing(6).into()
-        };
-        let parts = container(parts)
+        let parts = container(look.stack(field))
             .width(Fill)
             .style(move |_| style::lit(&palette, is_lit));
         container(parts).id(field_id(&field.id)).width(Fill).into()
+    }
+
+    pub fn pictured(&self, field: &'a Field, label: Option<&'a str>) -> Element<'a, Message> {
+        let look = self.of(field);
+        let help = field.help.as_deref().filter(|help| !help.is_empty());
+        let top = look.top(label.or(help).unwrap_or_default(), Some(field));
+        let help = help.filter(|_| label.is_some());
+        let help = help.map(|help| small(help, &look.palette).size(12));
+        let shown = column![top, help, look.control(field, look.room)];
+        container(shown.spacing(8))
+            .id(field_id(&field.id))
+            .width(Fill)
+            .into()
+    }
+
+    fn stack(&self, field: &'a Field) -> Element<'a, Message> {
+        let palette = self.palette;
+        let help = field.help.as_deref().filter(|help| !help.is_empty());
+        let help = help.map(|help| small(help, &palette).size(12));
+        let top = self.top(&field.label, Some(field));
+        match &field.kind {
+            Kind::Fact => self.fact(field),
+            Kind::Form { .. } => self.form(field),
+            Kind::Colour => {
+                let words = self.open.value(field).as_str().unwrap_or_default();
+                let line = row![swatch(words, palette), top, self.hex(field, HEX)];
+                let line = line.spacing(10).align_y(Center);
+                column![line, help].spacing(6).into()
+            }
+            Kind::Toggle => {
+                let words = column![top, help].spacing(3).width(Fill);
+                row![words, self.control(field, self.room)]
+                    .spacing(12)
+                    .into()
+            }
+            Kind::Action { .. } | Kind::Buttons { .. } => {
+                let words = column![top, help].spacing(1);
+                column![words, self.control(field, self.room)]
+                    .spacing(8)
+                    .into()
+            }
+            Kind::List { options, add } => {
+                let add = add.as_deref().unwrap_or(tr!("Add"));
+                let face = text(add).size(14).wrapping(text::Wrapping::None);
+                let face = container(face).width(Fill).clip(true).into();
+                let add = picker(self.open, field, None, face, None, self.is_free, palette);
+                let items = self.items_of(field, options);
+                column![top, help, add, items].spacing(6).into()
+            }
+            _ => column![top, self.control(field, self.room), help]
+                .spacing(6)
+                .into(),
+        }
+    }
+
+    fn items_of(&self, field: &'a Field, options: &'a [Choice]) -> Element<'a, Message> {
+        let (open, is_free, palette) = (self.open, self.is_free, self.palette);
+        let items = open.items(field);
+        if items.is_empty() {
+            let words = small(tr!("The list is empty"), &palette);
+            return container(words).padding([8, 0]).into();
+        }
+        let last = items.len() - 1;
+        let has_icons = options.iter().any(|option| option.picture.is_some());
+        let id = &field.id;
+        let lines = items.into_iter().enumerate().map(|(at, item)| {
+            let option = options.iter().find(|option| option.value == item);
+            let face = item_face(open, option, item, has_icons);
+            let pick = picker(open, field, Some(at), face, None, is_free, palette);
+            let act = |what, icon, can: bool, message: Message| {
+                let press = (is_free && can).then_some(message);
+                let colour = if press.is_some() {
+                    palette.muted
+                } else {
+                    style::fade(palette.muted, 0.35)
+                };
+                let act = button(center(sign(icon, 15.0, colour)))
+                    .width(ACT)
+                    .height(ACT)
+                    .padding(0)
+                    .style(move |_, status| style::quiet(&palette, status, false))
+                    .on_press_maybe(press);
+                stop(of_item(id, at, what), act)
+            };
+            let up = Message::Swap(id.clone(), at, at.saturating_sub(1));
+            let down = Message::Swap(id.clone(), at, at + 1);
+            let drop = Message::Drop(id.clone(), at);
+            let acts = row![
+                act(" up", Icon::ArrowUp, at > 0, up),
+                act(" down", Icon::ArrowDown, at < last, down),
+                act(" remove", Icon::X, true, drop),
+            ];
+            let line = row![container(pick).width(Fill), acts];
+            line.spacing(4).align_y(Center).into()
+        });
+        Column::with_children(lines).spacing(6).into()
     }
 
     pub fn top(&self, label: &'a str, field: Option<&'a Field>) -> Element<'a, Message> {
         let palette = self.palette;
         let is_changed = field.is_some_and(|field| self.is_changed(field));
         let can = field.filter(|field| has_reset(field) && !self.open.is_usual(field));
-        let reset = can.map(|field| {
+        let words = row![
+            text(label).size(14).color(palette.text),
+            dot(is_changed, palette)
+        ];
+        row![
+            container(words.spacing(8).align_y(Center)).width(Fill),
+            self.back(can)
+        ]
+        .align_y(Center)
+        .into()
+    }
+
+    pub fn back(&self, field: Option<&'a Field>) -> Element<'a, Message> {
+        let palette = self.palette;
+        let reset = field.map(|field| {
             let reset = button(center(sign(Icon::Undo2, 14.0, palette.accent)))
                 .width(BACK)
                 .height(BACK)
@@ -507,17 +550,34 @@ impl<'a> Look<'a> {
                 .on_press_maybe(self.is_free.then(|| Message::Reset(field.id.clone())));
             stop(of_field(&field.id, "reset"), reset)
         });
-        let words = row![
-            text(label).size(14).color(palette.text),
-            dot(is_changed, palette)
-        ];
-        row![
-            container(words.spacing(8).align_y(Center)).width(Fill),
-            container(reset).width(BACK).height(BACK)
-        ]
-        .align_y(Center)
-        .into()
+        container(reset).width(BACK).height(BACK).into()
     }
+}
+
+pub const UNDO: &str = "undo";
+
+pub fn has_undo(page: &Page) -> bool {
+    page.bars.is_some() || page.strip.is_some() || page.own.is_some()
+}
+
+fn last_act<'a>(section: &Section, page: &'a Page) -> Option<&'a Button> {
+    let own = page.own.as_ref().filter(|_| !section.can_undo());
+    own.and_then(|own| own.undo.as_ref())
+}
+
+pub fn undo_of(section: &Section, page: &Page) -> Option<Message> {
+    let last = last_act(section, page).map(|undo| Message::Run(undo.id.clone()));
+    section.can_undo().then_some(Message::Undo).or(last)
+}
+
+pub fn said_of<'a>(section: &'a Section, page: &'a Page) -> Option<&'a str> {
+    let last = last_act(section, page).map(|undo| undo.label.as_str());
+    section.said.as_deref().or(last)
+}
+
+pub fn symbol_of(choice: &Choice) -> Icon {
+    let known = choice.sign.as_deref().and_then(Icon::named);
+    known.unwrap_or(Icon::Terminal)
 }
 
 fn indented(part: Element<'_, Message>) -> Element<'_, Message> {
@@ -565,12 +625,15 @@ impl<'a> Look<'a> {
             ),
             Kind::Text => stop(
                 own("control"),
-                text_input("", value.as_str().unwrap_or_default())
-                    .id(own("control"))
-                    .on_input_maybe(is_free.then_some(move |words: String| set(words.into())))
-                    .size(14)
-                    .padding([9, 12])
-                    .style(move |_, status| style::input(&palette, status, false)),
+                text_input(
+                    field.hint.as_deref().unwrap_or_default(),
+                    value.as_str().unwrap_or_default(),
+                )
+                .id(own("control"))
+                .on_input_maybe(is_free.then_some(move |words: String| set(words.into())))
+                .size(14)
+                .padding([9, 12])
+                .style(move |_, status| style::input(&palette, status, false)),
             ),
             Kind::Number {
                 min,
@@ -600,6 +663,7 @@ impl<'a> Look<'a> {
                 .into()
             }
             Kind::Choice { .. } if field.second.is_some() => self.halves(field, room),
+            Kind::Choice { options, .. } if is_drawn(field) => self.layouts(field, options, room),
             Kind::Choice { .. } if is_spread(field) => self.segments(field, room),
             Kind::Choice { .. } => choice(open, field, None, is_free, palette),
             Kind::Share { options, .. } => self.shares(field, options, room),
@@ -661,9 +725,11 @@ impl<'a> Look<'a> {
                 stop(own("control"), soft(button, run, palette))
             }
             Kind::Buttons { buttons } => self.buttons(id, buttons),
-            Kind::Monitors { .. } | Kind::List { .. } | Kind::Fact | Kind::Form { .. } => {
-                space().into()
-            }
+            Kind::Monitors { .. }
+            | Kind::Windows { .. }
+            | Kind::List { .. }
+            | Kind::Fact
+            | Kind::Form { .. } => space().into(),
             Kind::Unknown => small(tr!("This needs a newer settings app"), &palette).into(),
         }
     }
@@ -811,6 +877,22 @@ fn icon<'a>(open: &'a Open, picture: Option<&Path>) -> Element<'a, Message> {
     container(picture).width(side).height(side).into()
 }
 
+fn item_face<'a>(
+    open: &'a Open,
+    option: Option<&'a Choice>,
+    item: &'a str,
+    has_icons: bool,
+) -> Element<'a, Message> {
+    let label = option.map_or(item, |option| option.label.as_str());
+    let picture = option.and_then(|option| option.picture.as_deref());
+    let label = text(label).size(14).wrapping(text::Wrapping::None);
+    let label = container(label).width(Fill).clip(true);
+    row![has_icons.then(|| icon(open, picture)), label]
+        .spacing(10)
+        .align_y(Center)
+        .into()
+}
+
 fn items<'a>(
     open: &'a Open,
     field: &'a Field,
@@ -827,13 +909,7 @@ fn items<'a>(
     let has_icons = options.iter().any(|option| option.picture.is_some());
     let lines = items.into_iter().enumerate().map(|(at, item)| {
         let option = options.iter().find(|option| option.value == item);
-        let label = option.map_or(item, |option| option.label.as_str());
-        let picture = option.and_then(|option| option.picture.as_deref());
-        let label = text(label).size(14).wrapping(text::Wrapping::None);
-        let label = container(label).width(Fill).clip(true);
-        let face = row![has_icons.then(|| icon(open, picture)), label]
-            .spacing(10)
-            .align_y(Center);
+        let face = item_face(open, option, item, has_icons);
         let id = &field.id;
         let act = |what, label, can: bool, message: Message| {
             let press = (is_free && can).then_some(message);
@@ -841,7 +917,7 @@ fn items<'a>(
         };
         let up = Message::Swap(id.clone(), at, at.saturating_sub(1));
         let down = Message::Swap(id.clone(), at, at + 1);
-        let pick = picker(open, field, Some(at), face.into(), None, is_free, palette);
+        let pick = picker(open, field, Some(at), face, None, is_free, palette);
         let acts = row![
             act(" up", tr!("Up"), at > 0, up),
             act(" down", tr!("Down"), at < last, down),

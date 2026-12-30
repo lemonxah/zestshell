@@ -24,6 +24,13 @@ fn read(text: &str) -> Tints {
     )
 }
 
+pub fn second(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let table: toml::Table = toml::from_str(&text).ok()?;
+    let second = table.get("accent-second")?.as_str()?;
+    hex(second).map(|_| second.to_owned())
+}
+
 pub fn load(file: &Path) -> Tints {
     read(&std::fs::read_to_string(file).unwrap_or_default())
 }

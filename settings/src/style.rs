@@ -1,7 +1,9 @@
 use crate::palette::Palette;
 use iced::border::{self, Border};
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{button, checkbox, container, scrollable, slider, text_input, toggler};
+use iced::widget::{
+    button, checkbox, container, scrollable, slider, text_editor, text_input, toggler,
+};
 use iced::{Background, Color, Shadow, Theme, Vector};
 
 pub const RADIUS: f32 = 8.0;
@@ -255,6 +257,120 @@ pub fn well(palette: &Palette) -> container::Style {
     }
 }
 
+pub fn strip(palette: &Palette, corners: border::Radius) -> container::Style {
+    container::Style {
+        border: border::rounded(corners),
+        ..plain(fade(palette.surface, 0.86), palette.text)
+    }
+}
+
+pub fn surface(palette: &Palette, opacity: f32) -> container::Style {
+    plain(fade(palette.background, opacity), palette.text)
+}
+
+pub fn island(palette: &Palette, opacity: f32, round: f32) -> container::Style {
+    container::Style {
+        border: border::rounded(round)
+            .color(fade(palette.border, 0.8))
+            .width(1.0),
+        ..surface(palette, opacity)
+    }
+}
+
+pub fn panel(palette: &Palette) -> container::Style {
+    let back = mix(palette.background, palette.surface, 0.45);
+    pill(back, palette.border, RADIUS + 4.0)
+}
+
+pub fn chip(palette: &Palette) -> container::Style {
+    pill(palette.surface, palette.border, RADIUS)
+}
+
+pub fn danger(palette: &Palette, status: button::Status) -> button::Style {
+    let lit = match status {
+        button::Status::Hovered => 0.24,
+        button::Status::Pressed => 0.32,
+        button::Status::Active | button::Status::Disabled => 0.13,
+    };
+    let is_off = status == button::Status::Disabled;
+    button::Style {
+        background: Some(mix(palette.background, palette.danger, lit).into()),
+        text_color: fade(palette.danger, if is_off { 0.35 } else { 1.0 }),
+        border: edge(fade(palette.danger, 0.45), 1.0),
+        ..button::Style::default()
+    }
+}
+
+pub fn printed(palette: &Palette, is_bad: bool) -> container::Style {
+    if is_bad {
+        let back = mix(palette.background, palette.danger, 0.13);
+        return pill(back, fade(palette.danger, 0.45), RADIUS);
+    }
+    pill(palette.background, palette.border, RADIUS)
+}
+
+pub fn placed(palette: &Palette, is_in_bar: bool) -> container::Style {
+    let line = if is_in_bar {
+        palette.accent
+    } else {
+        Color::TRANSPARENT
+    };
+    let part = if is_in_bar { 0.25 } else { 0.0 };
+    pill(mix(palette.surface, palette.accent, part), line, RADIUS)
+}
+
+pub fn editor(palette: &Palette, status: text_editor::Status) -> text_editor::Style {
+    let colour = match status {
+        text_editor::Status::Focused { .. } => palette.accent,
+        text_editor::Status::Hovered => palette.muted,
+        text_editor::Status::Active | text_editor::Status::Disabled => palette.border,
+    };
+    text_editor::Style {
+        background: palette.background.into(),
+        border: edge(colour, 1.0),
+        placeholder: fade(palette.muted, 0.7),
+        value: palette.text,
+        selection: fade(palette.accent, 0.4),
+    }
+}
+
+pub fn carried(palette: &Palette, is_marked: bool) -> container::Style {
+    let part = if is_marked { 0.25 } else { 0.0 };
+    container::Style {
+        border: border::rounded(RADIUS),
+        ..plain(fade(palette.accent, part), palette.text)
+    }
+}
+
+pub fn spot(palette: &Palette, is_lit: bool) -> container::Style {
+    let part = if is_lit { 1.0 } else { 0.0 };
+    container::Style {
+        border: border::rounded(3.0),
+        ..plain(fade(palette.accent, part), palette.text)
+    }
+}
+
+pub fn outline(palette: &Palette) -> container::Style {
+    container::Style {
+        border: edge(palette.border, 1.0),
+        ..container::Style::default()
+    }
+}
+
+pub fn tick(palette: &Palette, is_on: bool) -> container::Style {
+    let (back, line) = if is_on {
+        (palette.accent, palette.accent)
+    } else {
+        (palette.background, palette.muted)
+    };
+    pill(back, line, 4.0)
+}
+
+pub fn pointed(palette: &Palette, is_pointed: bool) -> container::Style {
+    let part = if is_pointed { 0.08 } else { 0.0 };
+    plain(fade(palette.accent, part), palette.text)
+}
+
 pub fn plate(palette: &Palette) -> container::Style {
     container::Style {
         border: border::rounded(RADIUS - 2.0),
@@ -270,6 +386,35 @@ pub fn pill(back: Color, line: Color, radius: f32) -> container::Style {
         },
         background: Some(back.into()),
         ..container::Style::default()
+    }
+}
+
+pub fn chosen(palette: &Palette, is_chosen: bool) -> container::Style {
+    let colour = if is_chosen {
+        palette.accent
+    } else {
+        Color::TRANSPARENT
+    };
+    container::Style {
+        border: Border {
+            radius: border::radius(RADIUS + 5.0),
+            ..edge(colour, 2.0)
+        },
+        ..container::Style::default()
+    }
+}
+
+pub fn card_button(palette: &Palette, status: button::Status) -> button::Style {
+    let part = match status {
+        button::Status::Hovered => 0.08,
+        button::Status::Pressed => 0.14,
+        button::Status::Active | button::Status::Disabled => 0.0,
+    };
+    button::Style {
+        background: Some(fade(palette.text, part).into()),
+        text_color: palette.text,
+        border: border::rounded(RADIUS + 5.0),
+        ..button::Style::default()
     }
 }
 

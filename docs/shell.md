@@ -64,20 +64,28 @@ monitors = []
 ```
 
 - `place` is `top`, `bottom`, `left` or `right`. Popups and notifications open next to the bar. At the left and right edge, `left` is the upper group and `right` the lower one, the parts show icons without text, and `width` is used instead of `height`
-- `style` is `islands`, where parts that belong together share a surface, or `solid`, where the bar is one surface from edge to edge
-- The parts are shown in the order of the lists. The page Bar of the settings app adds, removes and moves them
+- `style` is one of these:
+  - `islands`: parts that belong together share a surface
+  - `solid`: the bar is one surface from edge to edge
+  - `groups`: each of the three lists is one surface
+  - `parts`: each part has its own surface
+- The parts are shown in the order of the lists. The page Bar of the settings app adds, removes and moves them, with the pointer or with the arrow keys and Delete
 - A list that is not in the file has its usual parts, without those that are in one of your lists
 - `monitors` names the monitors that have a bar, such as `["DP-3"]`. An empty list means all of them
 - `clock` in `centre` is always in the middle of the monitor. The parts before and after it are placed next to it. Without `clock`, the whole group is in the middle
 - `animations` is `all`, `short` or `off`. It is at the top of the file, before the first table. `short` leaves out the moving bars next to the song, which are drawn 11 times a second while music plays
 
-`[bar.hidden]` names the parts that are not shown on a monitor. The settings app has them on the page Monitors.
+`[bar.hidden]` names the parts that are not shown on a monitor. `[bar.same]` names a monitor whose parts another one copies. Its own list in `[bar.hidden]` is then not used, and is used again when the line is removed. A monitor that copies itself, also through others, is a mistake in the file.
 
 ```toml
 [bar.hidden]
 DP-1 = ["system", "media"]
-DP-2 = ["apps", "tray"]
+
+[bar.same]
+DP-2 = "DP-1"
 ```
+
+The settings app has both on the page Monitors, in a table with one column for each monitor. A click on the name of a part shows or hides it on all of them. The page also has which monitors have a bar and which one is the main one.
 
 | Part | Shows | Click | Right click | Middle click | Wheel |
 | --- | --- | --- | --- | --- | --- |
@@ -156,7 +164,7 @@ pinned = ["kitty", "firefox"]
 
 `disks` are folders. The free space is that of the disk which holds the folder, so use the folder where a disk is mounted, as `findmnt` shows it. `~` is the home folder. The settings app offers the disks that are mounted. The details name a disk by the last folder of its path, with the folder above it if two have the same name. The tooltip of the part has the whole path.
 
-Without `numbers`, `system` shows rings and the values are in the text under the pointer and in the popup.
+Without `numbers`, `system` shows rings and the values are in the text under the pointer and in the popup. The popup closes when the pointer leaves it.
 
 `temperature` is a file with thousandths of a degree. Without it, the sensor of the processor is used. `hottest` is the temperature in degrees that is shown as a warning. `pinned` takes the names of desktop files without the ending. The settings app offers the installed apps.
 
@@ -177,14 +185,19 @@ longest = "100%"
 battery = "8BitDo Ultimate 2"
 ```
 
-The page Your own parts of the settings app makes, changes, places and removes them.
+The page Your own parts of the settings app makes, changes, places, copies and removes them:
+
+- It shows the part as it is in the bar, what the command printed last, and what the shell reads from it. "Try" runs a command before it is applied, for 10 seconds at most
+- A new part starts empty, or from a custom module of a waybar configuration. `exec`, `interval`, `format`, `format-icons`, `on-click` and the other keys for the mouse are taken over. Keys that zestshell does not have are named
+- A new name also changes the lists of the bar and `[bar.hidden]`
+- Adding, copying and removing a part is done at once. The last one can be undone until the file changes again. Other changes wait for Apply
 
 | Key | Meaning |
 | --- | --- |
 | `run` | The command whose output is shown. Without it, the part is a button or a label |
 | `every` | Seconds until the command runs again. With `0` it runs once. Without `every`, the command keeps running and each line that it prints replaces the last one |
 | `text` | What is shown. `{}` or `{text}` is the text of the command, `{alt}` and `{percentage}` are values of its JSON. Without it, the text of the command is shown |
-| `icon` | The name of an icon in `crates/ui/icons`, an icon of the icon theme, or text |
+| `icon` | The name of an icon in `crates/ui/icons`, an icon of the icon theme, or text. Without it, the first one of `icons` is used |
 | `icons` | Icons that follow the state. `["moon", "sun"]` goes by `percentage`, `{ on = "sun", off = "moon", default = "circle" }` by `alt` and then `class`. `icon` is used when nothing fits |
 | `tip` | The text under the pointer, when the command gives no `tooltip` |
 | `click`, `right-click`, `middle-click`, `wheel-up`, `wheel-down` | Commands for the mouse |
@@ -297,7 +310,7 @@ Slack = "list"
 "org.telegram.desktop" = "always"
 ```
 
-The list opens with a click on the part `notifications` or with `zestshell notifications`. It closes when the pointer leaves it.
+The list opens with a click on the part `notifications` or with `zestshell notifications`. It closes when the pointer leaves it, and when the last notification is removed from it.
 
 `zestshell` is the notification service of the session, so swaync, dunst and mako must not run. `most` is how many are on the screen at the same time and `kept` how many the list remembers. Without `monitor`, they are on the focused monitor. Critical notifications stay until they are closed. With do not disturb, only critical ones are shown and the others are kept in the list.
 

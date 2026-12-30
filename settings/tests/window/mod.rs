@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
 use futures_util::{FutureExt, StreamExt};
-use iced::advanced::widget::{Operation, operation};
+use iced::advanced::widget::{Id, Operation, operation};
 use iced::keyboard::key::Named;
 use iced::mouse::{self, Button, ScrollDelta};
 use iced::{Color, Event, Point, Rectangle, Size, Task, window};
@@ -161,7 +161,8 @@ impl Window {
     }
 
     pub fn field(&mut self, label: &str) -> Point {
-        Point::new(840.0, self.place(label).center_y())
+        let label = self.place(label);
+        Point::new(label.x + 120.0, label.y + label.height + 24.0)
     }
 
     pub fn picture(&mut self, name: &str) -> RgbaImage {
@@ -224,5 +225,36 @@ pub fn press_last(window: &mut Window, label: &str) {
 pub fn press(window: &mut Window, label: &str, at: usize) {
     let place = seen(window, label);
     let place = place.get(at).unwrap_or_else(|| panic!("no {label} {at}"));
+    window.press_at(place.center());
+}
+
+pub fn spots(window: &mut Window) -> Vec<(Id, Rectangle, Option<Rectangle>)> {
+    let mut operation = Selector::find_all(|candidate: Candidate<'_>| match candidate {
+        Candidate::Container {
+            id: Some(id),
+            bounds,
+            visible_bounds,
+        } => Some((id.clone(), bounds, visible_bounds)),
+        _ => None,
+    });
+    window.interface(|interface, renderer| {
+        interface.operate(renderer, &mut operation::black_box(&mut operation));
+    });
+    match Operation::finish(&operation) {
+        operation::Outcome::Some(found) => found,
+        _ => Vec::new(),
+    }
+}
+
+pub fn spot(window: &mut Window, id: &str) -> Rectangle {
+    let wanted = Id::from(id.to_owned());
+    let spots = spots(window);
+    let spot = spots.iter().find(|(id, ..)| *id == wanted);
+    let spot = spot.and_then(|(.., seen)| *seen);
+    spot.unwrap_or_else(|| panic!("{id} is not on the screen"))
+}
+
+pub fn press_id(window: &mut Window, id: &str) {
+    let place = spot(window, id);
     window.press_at(place.center());
 }

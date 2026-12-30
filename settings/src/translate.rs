@@ -3,7 +3,15 @@ use zestshell_settings_protocol::{
     Button, Choice, Description, Field, Group, Input, Item, Kind, Page, Registration, Typed,
 };
 
-const WITH_A_NAME: [&str; 3] = ["Suggested: {}", "{}, not connected", "{} (native)"];
+const WITH_A_NAME: [&str; 7] = [
+    "Suggested: {}",
+    "{}, not connected",
+    "{} (native)",
+    "Picture on {}",
+    "Same as {}",
+    "Parts on {}",
+    "Parts of {}",
+];
 
 pub fn use_language() {
     let file = files::config().join("shell.toml");
@@ -78,6 +86,7 @@ fn options(options: &mut [Choice]) {
 fn input(input: &mut Input) {
     text(&mut input.label);
     maybe(&mut input.help);
+    maybe(&mut input.hint);
     if let Typed::Choice { options: all } = &mut input.kind {
         options(all);
     }
@@ -88,6 +97,7 @@ fn field(field: &mut Field) {
         text(&mut field.label);
     }
     maybe(&mut field.help);
+    maybe(&mut field.hint);
     maybe(&mut field.second);
     match &mut field.kind {
         Kind::Font { unset, .. } => maybe(unset),
@@ -131,6 +141,7 @@ fn field(field: &mut Field) {
                 buttons(card.button.as_mut_slice());
             }
         }
+        Kind::Windows { live } => maybe(&mut live.tip),
         Kind::Action { button, .. } => text(button),
         Kind::Buttons { buttons: all } => buttons(all),
         _ => {}
@@ -173,6 +184,18 @@ fn page(page: &mut Page) {
     maybe(&mut page.note);
     buttons(&mut page.buttons);
     page.items.iter_mut().for_each(item);
+    let screens = page.bars.iter_mut().flat_map(|bars| &mut bars.screens);
+    screens.for_each(|screen| maybe(&mut screen.place));
+    let strips = page.strip.iter_mut();
+    for strip in strips {
+        strip
+            .samples
+            .values_mut()
+            .for_each(|sample| maybe(&mut sample.text));
+        buttons(strip.makes.as_mut_slice());
+    }
+    let acts = page.own.iter_mut().filter_map(|own| own.undo.as_mut());
+    acts.for_each(|undo| text(&mut undo.label));
     page.all_groups_mut().for_each(group);
 }
 

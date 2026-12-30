@@ -2,8 +2,8 @@ use crate::app::{Message, Open, details_id, field_id, press};
 use crate::desk::{self, Towards};
 use crate::fonts;
 use crate::moving::{Desk, Face};
-use crate::outline::{is_apart, of_button, of_entry, of_field, screen_title, stop};
-use crate::page::{AROUND, Frame, Look, scrolled, small, with_room};
+use crate::outline::{of_button, of_entry, of_field, screen_title, stop};
+use crate::page::{AROUND, Look, small, with_room};
 use crate::signs::sign;
 use crate::style;
 use iced::widget::{Column, Row, button, center, column, container, row, space, text};
@@ -20,8 +20,6 @@ const LOW: f32 = 110.0;
 const PART: f32 = 0.3;
 const THREE_LINES: f32 = 80.0;
 const TWO_LINES: f32 = 56.0;
-const GAP: f32 = 28.0;
-const COLUMN: f32 = 212.0;
 const ONE_LINE: f32 = 520.0;
 const TITLE: f32 = 20.0;
 const HEAD: f32 = 48.0;
@@ -68,16 +66,6 @@ pub fn unplaced<'a>(page: &'a Page, monitors: &[Monitor]) -> Vec<&'a Item> {
     };
     let items = page.items.iter();
     items.filter(|item| !is_placed(item)).collect()
-}
-
-fn weight(group: &Group) -> usize {
-    let one = |field: &Field| match field.kind {
-        Kind::Toggle => 2,
-        Kind::Share { .. } => 5,
-        Kind::Choice { .. } if field.second.is_some() => 5,
-        _ => 3,
-    };
-    1 + group.fields.iter().map(one).sum::<usize>()
 }
 
 impl<'a> Look<'a> {
@@ -223,49 +211,6 @@ impl<'a> Look<'a> {
         row![words, acts, switch].spacing(18).align_y(Center).into()
     }
 
-    fn columns(&self, groups: impl Iterator<Item = &'a Group>, room: f32) -> Element<'a, Message> {
-        let count = (((room + GAP) / (COLUMN + GAP)) as usize).clamp(1, 3);
-        let wide = (room - GAP * (count as f32 - 1.0)) / count as f32;
-        let look = self.with(Frame::Column, wide);
-        let mut columns: Vec<(usize, Vec<Element<'a, Message>>)> = Vec::new();
-        columns.resize_with(count, Default::default);
-        for group in groups {
-            let shortest = (0..count).min_by_key(|at| columns[*at].0).unwrap_or(0);
-            if let Some(shown) = look.group(group) {
-                columns[shortest].0 += weight(group);
-                columns[shortest].1.push(shown);
-            }
-        }
-        let columns = columns.into_iter().map(|(_, groups)| {
-            let groups = Column::with_children(groups).spacing(GAP);
-            groups.width(Fill).into()
-        });
-        Row::with_children(columns).spacing(GAP).into()
-    }
-
-    pub fn spread_out(self, width: f32) -> Element<'a, Message> {
-        let room = (width - 2.0 * AROUND).min(WIDE);
-        let mut parts = column![self.head()].extend(self.notes());
-        let fields = self.page.groups.iter().flat_map(|group| &group.fields);
-        for field in fields {
-            if let Kind::Monitors {
-                monitors,
-                fixed: true,
-                ..
-            } = &field.kind
-            {
-                let desk = container(self.desk(field, monitors, room));
-                parts = parts.push(desk.id(field_id(&field.id)));
-            }
-        }
-        parts = parts.push(self.columns(self.page.groups.iter(), room));
-        let parts = container(parts.spacing(20).width(Fill).max_width(WIDE))
-            .width(Fill)
-            .align_x(Center)
-            .padding(AROUND);
-        scrolled(parts.into(), self.palette)
-    }
-
     pub fn screens(self, item: &'a Item, width: f32) -> Element<'a, Message> {
         let room = (width - 2.0 * AROUND).min(WIDE);
         let desk = self.page.groups.iter().flat_map(|group| &group.fields);
@@ -282,20 +227,14 @@ impl<'a> Look<'a> {
         parts = parts.push(picture.id(field_id(&field.id)));
         let title = self.screen(item, field, room);
         parts = parts.push(container(title).id(details_id()));
-        parts = parts.push(self.columns(item.groups(), room));
-        let rest: Vec<&Group> = self.page.groups.iter().collect();
-        let look = self.with(Frame::Card, room - 36.0).with_resets(&rest);
-        for group in &self.page.groups {
-            let has_own = |field: &Field| !is_apart(self.open, self.page, self.item, field);
-            if group.fields.iter().any(has_own) {
-                parts = parts.push(look.group(group));
-            }
+        let own: Vec<&Group> = item.groups().collect();
+        parts = parts.push(self.columns(&own, room));
+        let has_own = |group: &&Group| self.shown(group).next().is_some();
+        if self.page.groups.iter().any(|group| has_own(&group)) {
+            let rest = self.page.groups.iter().filter(has_own);
+            parts = parts.push(self.sections(rest, room));
         }
-        let parts = container(parts.spacing(20).width(Fill).max_width(WIDE))
-            .width(Fill)
-            .align_x(Center)
-            .padding(AROUND);
-        scrolled(parts.into(), self.palette)
+        Self::framed(parts.spacing(20), WIDE, self.palette)
     }
 }
 

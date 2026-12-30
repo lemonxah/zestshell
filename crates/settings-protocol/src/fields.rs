@@ -1,11 +1,16 @@
 use crate::{
-    Button, Choice, Field, Group, Health, Input, Item, Kind, Monitor, Page, Sets, Step, Tab, Typed,
-    When,
+    Button, Choice, Field, Group, Health, Input, Item, Kind, Live, Monitor, Page, Sets, Step, Tab,
+    Typed, When,
 };
 use serde_json::Value;
 use std::path::PathBuf;
 
 impl Choice {
+    pub fn note(mut self, note: &str) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+
     pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             value: value.into(),
@@ -76,6 +81,16 @@ impl Button {
 }
 
 impl Input {
+    pub fn hint(mut self, hint: &str) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    pub fn tall(mut self) -> Self {
+        self.tall = true;
+        self
+    }
+
     pub fn new(id: &str, label: &str, kind: Typed) -> Self {
         Self {
             id: id.into(),
@@ -233,6 +248,7 @@ impl Field {
             label: label.into(),
             named: false,
             help: None,
+            hint: None,
             value,
             usual,
             when: None,
@@ -249,6 +265,11 @@ impl Field {
 
     pub fn when(mut self, id: &str, values: &[&str]) -> Self {
         self.when = Some(When::new(id, values));
+        self
+    }
+
+    pub fn hint(mut self, hint: &str) -> Self {
+        self.hint = Some(hint.into());
         self
     }
 
@@ -433,6 +454,11 @@ impl Field {
                 fixed: false,
             },
         )
+    }
+
+    pub fn windows(id: &str, label: &str, live: Live) -> Self {
+        let live = Box::new(live);
+        Self::new(id, label, Value::Null, Value::Null, Kind::Windows { live })
     }
 
     pub fn action(id: &str, label: &str, button: &str) -> Self {

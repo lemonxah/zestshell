@@ -8,7 +8,15 @@ use zestwall_engine::picture::{self, Background};
 
 pub const ICON: u32 = 22;
 const SIDE: u32 = 640;
+const BROAD: u32 = 1600;
 const FACE: u32 = 112;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Shape {
+    Small,
+    Round,
+    Broad,
+}
 
 fn circle(picture: &DynamicImage) -> RgbaImage {
     let side = picture.width().min(picture.height()).max(1);
@@ -26,21 +34,22 @@ fn circle(picture: &DynamicImage) -> RgbaImage {
     face
 }
 
-fn read(path: &Path, is_round: bool) -> Option<Handle> {
-    let largest = Size::new(SIDE as f32, SIDE as f32);
+fn read(path: &Path, shape: Shape) -> Option<Handle> {
+    let side = if shape == Shape::Broad { BROAD } else { SIDE };
+    let largest = Size::new(side as f32, side as f32);
     let (Background::Still(picture) | Background::Moving(_, picture)) =
         picture::open(path, largest).ok()?;
-    let small = if is_round {
+    let small = if shape == Shape::Round {
         circle(&picture)
     } else {
-        picture.thumbnail(SIDE, SIDE).into_rgba8()
+        picture.thumbnail(side, side).into_rgba8()
     };
     let (width, height) = small.dimensions();
     Some(Handle::from_rgba(width, height, small.into_raw()))
 }
 
-pub async fn load(path: PathBuf, is_round: bool) -> Option<Handle> {
-    tokio::task::spawn_blocking(move || read(&path, is_round))
+pub async fn load(path: PathBuf, shape: Shape) -> Option<Handle> {
+    tokio::task::spawn_blocking(move || read(&path, shape))
         .await
         .ok()
         .flatten()
@@ -66,11 +75,11 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("a.png");
         image::RgbImage::new(1000, 500).save(&file).unwrap();
-        let Some(Handle::Rgba { width, height, .. }) = read(&file, false) else {
+        let Some(Handle::Rgba { width, height, .. }) = read(&file, Shape::Small) else {
             panic!("no picture");
         };
         assert_eq!((width, height), (640, 320));
-        let Some(Handle::Rgba { width, pixels, .. }) = read(&file, true) else {
+        let Some(Handle::Rgba { width, pixels, .. }) = read(&file, Shape::Round) else {
             panic!("no picture");
         };
         assert_eq!(width, FACE);
@@ -79,8 +88,8 @@ mod tests {
             (0, 255)
         );
         std::fs::write(&file, "text").unwrap();
-        assert!(read(&file, false).is_none());
-        assert!(read(folder.path(), false).is_none());
+        assert!(read(&file, Shape::Small).is_none());
+        assert!(read(folder.path(), Shape::Small).is_none());
     }
 
     #[test]

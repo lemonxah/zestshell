@@ -1,4 +1,5 @@
 use crate::{Changes, Description, PATH};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,6 +11,8 @@ use zbus::message::Header;
 use zbus::names::OwnedUniqueName;
 use zbus::object_server::SignalEmitter;
 
+pub type Answer = Box<dyn FnOnce() -> Result<Value, String> + Send>;
+
 pub trait Provider: Send + 'static {
     fn describe(&mut self) -> Description;
 
@@ -17,6 +20,10 @@ pub trait Provider: Send + 'static {
 
     fn run(&mut self, id: &str) -> Result<(), String> {
         Err(format!("{id} is not known"))
+    }
+
+    fn ask(&mut self, question: Value) -> Result<Answer, String> {
+        Err(format!("{question} is not known"))
     }
 
     fn connect(&mut self, _tell: Tell) {}
@@ -127,6 +134,24 @@ impl Settings {
             .await?
             .map_err(zbus::fdo::Error::Failed)?;
         Ok(Self::changed(&emitter).await?)
+    }
+
+    async fn ask(
+        &self,
+        question: String,
+        #[zbus(header)] header: Header<'_>,
+    ) -> zbus::fdo::Result<String> {
+        let question = serde_json::from_str(&question)
+            .map_err(|error| zbus::fdo::Error::InvalidArgs(error.to_string()))?;
+        let answer = self
+            .with(&header, move |provider| provider.ask(question))
+            .await?
+            .map_err(zbus::fdo::Error::Failed)?;
+        let answer = tokio::task::spawn_blocking(answer).await;
+        self.used.touch();
+        let answer = answer.map_err(|error| zbus::fdo::Error::Failed(error.to_string()))?;
+        let answer = answer.map_err(zbus::fdo::Error::Failed)?;
+        Ok(answer.to_string())
     }
 
     #[zbus(signal)]

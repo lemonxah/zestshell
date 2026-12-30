@@ -8,6 +8,8 @@ use zestshell_ui::{Canvas, Colour, Icon, Rect};
 const DENSITY: f32 = 2.0;
 const STROKE: f32 = 2.0;
 const MOST: usize = 256;
+const RING: &str = "ring";
+const TRACK: u8 = 64;
 
 const TURNS: [&str; 3] = ["-right", "-down", "-left"];
 
@@ -124,18 +126,28 @@ fn turn(pixels: &[u8], side: usize) -> Vec<u8> {
     dots.collect()
 }
 
-fn draw(icon: Icon, turns: u8, side: u32, colour: [u8; 4]) -> Handle {
+fn dots(side: u32, colour: [u8; 4], draw: impl FnOnce(&mut Canvas, Rect, Colour)) -> Vec<u8> {
     let [red, green, blue, alpha] = colour;
     let mut pixels = vec![0; side as usize * side as usize * 4];
     if let Some(mut canvas) = Canvas::new(&mut pixels, side, side, 1.0) {
         let whole = Rect::new(0.0, 0.0, side as f32, side as f32);
-        let colour = Colour::new(red, green, blue, 255);
-        canvas.icon(whole, icon, colour, STROKE);
+        draw(&mut canvas, whole, Colour::new(red, green, blue, 255));
     }
     for pixel in pixels.as_chunks_mut::<4>().0 {
         let ink = u32::from(pixel[3]) * u32::from(alpha) / 255;
         *pixel = [red, green, blue, ink as u8];
     }
+    pixels
+}
+
+fn inked(side: u32, colour: [u8; 4], draw: impl FnOnce(&mut Canvas, Rect, Colour)) -> Handle {
+    Handle::from_rgba(side, side, dots(side, colour, draw))
+}
+
+fn draw(icon: Icon, turns: u8, side: u32, colour: [u8; 4]) -> Handle {
+    let mut pixels = dots(side, colour, |canvas, whole, colour| {
+        canvas.icon(whole, icon, colour, STROKE);
+    });
     for _ in 0..turns {
         pixels = turn(&pixels, side as usize);
     }
@@ -146,19 +158,42 @@ pub fn sign(icon: Icon, side: f32, colour: Color) -> Image<Handle> {
     turned_sign((icon, 0), side, colour)
 }
 
-pub fn turned_sign((icon, turns): (Icon, u8), side: f32, colour: Color) -> Image<Handle> {
+pub fn turned_sign(icon: (Icon, u8), side: f32, colour: Color) -> Image<Handle> {
+    Image::new(drawn(icon, side, colour))
+        .width(side)
+        .height(side)
+}
+
+fn kept(key: Key, draw: impl FnOnce() -> Handle) -> Handle {
     static DRAWN: Mutex<BTreeMap<Key, Handle>> = Mutex::new(BTreeMap::new());
+    let mut known = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if known.len() >= MOST && !known.contains_key(&key) {
+        known.clear();
+    }
+    known.entry(key).or_insert_with(draw).clone()
+}
+
+pub fn drawn((icon, turns): (Icon, u8), side: f32, colour: Color) -> Handle {
     let pixels = (side * DENSITY).ceil() as u32;
     let key = (icon.name(), turns, pixels, colour.into_rgba8());
-    let mut drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
-    if drawn.len() >= MOST && !drawn.contains_key(&key) {
-        drawn.clear();
-    }
-    let handle = drawn
-        .entry(key)
-        .or_insert_with(|| draw(icon, turns, pixels, key.3))
-        .clone();
-    Image::new(handle).width(side).height(side)
+    kept(key, || draw(icon, turns, pixels, key.3))
+}
+
+pub fn ring(part: f32, side: f32, width: f32, colour: Color) -> Image<Handle> {
+    let percent = (part.clamp(0.0, 1.0) * 100.0).round() as u8;
+    let pixels = (side * DENSITY).ceil() as u32;
+    let key = (RING, percent, pixels, colour.into_rgba8());
+    let ring = kept(key, || {
+        inked(pixels, key.3, |canvas, whole, ink| {
+            let track = Colour {
+                alpha: TRACK,
+                ..ink
+            };
+            let part = f32::from(percent) / 100.0;
+            canvas.ring(whole, part, ink, track, width * DENSITY);
+        })
+    });
+    Image::new(ring).width(side).height(side)
 }
 
 #[cfg(test)]

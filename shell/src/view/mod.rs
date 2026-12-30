@@ -1,4 +1,4 @@
-mod bar;
+pub mod bar;
 mod calendar;
 pub mod capture;
 mod control;

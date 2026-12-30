@@ -1,4 +1,5 @@
 pub mod awake;
+mod bars;
 pub mod bluetooth;
 pub mod calendars;
 pub mod camera;
@@ -22,6 +23,7 @@ pub mod settings;
 pub mod sleep;
 pub mod sound;
 pub mod tray;
+mod trial;
 pub mod vpn;
 
 use crate::config::Config;
@@ -200,12 +202,13 @@ async fn serve(tell: Tell, mut orders: UnboundedReceiver<Order>, config: Config)
     tokio::task::spawn_local(pads::run(tell.clone()));
     tokio::task::spawn_local(camera::run(tell.clone()));
     headset::start(tell.clone());
+    let board = trial::Board::default();
     if let Some(session) = bus("session", Connection::session().await).await {
         tokio::task::spawn_local(notes::run(tell.clone(), session.clone(), note_orders));
         tokio::task::spawn_local(tray::run(tell.clone(), session.clone(), trays));
         tokio::task::spawn_local(media::run(tell.clone(), session.clone(), medias));
         tokio::task::spawn_local(awake::run(tell.clone(), session.clone()));
-        tokio::task::spawn_local(settings::run(session));
+        tokio::task::spawn_local(settings::run(session, board.clone()));
     }
     if let Some(session) = bus("session", Connection::session().await).await {
         tokio::task::spawn_local(settings::run_lock(session));
@@ -221,7 +224,7 @@ async fn serve(tell: Tell, mut orders: UnboundedReceiver<Order>, config: Config)
         tokio::task::spawn_local(sleep::run(tell.clone(), system.clone(), sleeps));
         tokio::task::spawn_local(polkit::run(tell.clone(), system, logins));
     }
-    let mut commands = commands::Commands::new(tell.clone());
+    let mut commands = commands::Commands::new(tell.clone(), board);
     commands.start(&config);
     let _ = calendar.send(config.calendars.sources.clone());
     let _ = sleep.send(config.lock.before_sleep);

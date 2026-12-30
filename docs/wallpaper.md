@@ -36,6 +36,15 @@ amount = 1.0
 wind = 1.0
 ```
 
+In the settings app, the page Wallpaper has a preview of the monitors that are connected. Screens has these choices:
+
+| Choice | In the file |
+| --- | --- |
+| Each | Every monitor has an own background in `[monitors]`. Those without one get `background` |
+| Same, Across, Auto | `fit` is `repeat`, `spread` or `auto`. After Each, `[monitors]` is removed. Without `background`, the first one of the monitors is used |
+
+With one monitor there is no such choice.
+
 | Key | Meaning |
 | --- | --- |
 | `background` | For every monitor without an own one in `[monitors]` |

@@ -1,4 +1,5 @@
 use crate::app::Message;
+use crate::dashed::{dashes, fill};
 use crate::desk::{self, Rows};
 use crate::palette::Palette;
 use crate::stage::{Show, Stage};
@@ -16,7 +17,6 @@ use zestshell_settings_protocol::Monitor;
 
 const GAP: f32 = 3.0;
 const FAR: f32 = 4.0;
-const DASH: f32 = 4.0;
 const HINT: f32 = 10.0;
 const LEAST: f32 = 24.0;
 
@@ -168,36 +168,6 @@ fn shown(area: Rectangle) -> Rectangle {
     Rectangle::new(area.position() + Vector::new(GAP, GAP), size)
 }
 
-fn dashes(area: Rectangle) -> Vec<Rectangle> {
-    let mut dashes = Vec::new();
-    let steps = |long: f32| (0..(long / (2.0 * DASH)) as usize).map(|at| at as f32 * 2.0 * DASH);
-    for far in steps(area.width) {
-        for y in [area.y, area.y + area.height - 1.0] {
-            dashes.push(Rectangle::new(
-                Point::new(area.x + far, y),
-                Size::new(DASH, 1.0),
-            ));
-        }
-    }
-    for far in steps(area.height) {
-        for x in [area.x, area.x + area.width - 1.0] {
-            dashes.push(Rectangle::new(
-                Point::new(x, area.y + far),
-                Size::new(1.0, DASH),
-            ));
-        }
-    }
-    dashes
-}
-
-fn fill(renderer: &mut Renderer, bounds: Rectangle, colour: Color) {
-    let quad = renderer::Quad {
-        bounds,
-        ..renderer::Quad::default()
-    };
-    renderer.fill_quad(quad, colour);
-}
-
 impl Widget<Message, Theme, Renderer> for Desk<'_> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -293,7 +263,7 @@ impl Widget<Message, Theme, Renderer> for Desk<'_> {
                 }
             }
             if let Some((_, target)) = target {
-                for dash in dashes(shown(*target) + origin) {
+                for dash in dashes(shown(*target) + origin, 0.0) {
                     fill(renderer, dash, self.palette.text);
                 }
             }

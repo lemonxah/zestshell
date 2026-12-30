@@ -2,6 +2,7 @@ use crate::message::Press;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use zestshell_common::command::{Face, Signs};
 use zestshell_common::time::Day;
 use zestshell_common::{files, fonts, zestwm};
 use zestshell_hue::Scheme;
@@ -92,6 +93,8 @@ pub enum Style {
     #[default]
     Islands,
     Solid,
+    Groups,
+    Parts,
 }
 
 impl Style {
@@ -99,6 +102,8 @@ impl Style {
         match self {
             Self::Islands => "islands",
             Self::Solid => "solid",
+            Self::Groups => "groups",
+            Self::Parts => "parts",
         }
     }
 }
@@ -151,6 +156,7 @@ pub struct Bar {
     pub right: Vec<String>,
     pub monitors: Vec<String>,
     pub hidden: BTreeMap<String, Vec<String>>,
+    pub same: BTreeMap<String, String>,
 }
 
 impl Bar {
@@ -185,8 +191,19 @@ impl Bar {
         self.monitors.is_empty() || self.monitors.iter().any(|name| name == monitor)
     }
 
+    pub fn source<'a>(&'a self, monitor: &'a str) -> Option<&'a str> {
+        let mut source = monitor;
+        for _ in 0..=self.same.len() {
+            match self.same.get(source) {
+                Some(next) => source = next,
+                None => return Some(source),
+            }
+        }
+        None
+    }
+
     pub fn shows(&self, part: &str, monitor: &str) -> bool {
-        let hidden = self.hidden.get(monitor);
+        let hidden = self.hidden.get(self.source(monitor).unwrap_or(monitor));
         !hidden.is_some_and(|hidden| hidden.iter().any(|name| name == part))
     }
 }
@@ -217,6 +234,7 @@ impl Default for Bar {
             right: names(&["privacy", "tray", "system", "quick", "notifications"]),
             monitors: Vec::new(),
             hidden: BTreeMap::new(),
+            same: BTreeMap::new(),
         }
     }
 }
@@ -680,13 +698,6 @@ impl Default for Programs {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(untagged)]
-pub enum Signs {
-    Steps(Vec<String>),
-    States(BTreeMap<String, String>),
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Command {
@@ -706,6 +717,15 @@ pub struct Command {
 }
 
 impl Command {
+    pub fn face(&self) -> Face<'_> {
+        Face {
+            runs: self.run.is_some(),
+            text: self.text.as_deref(),
+            icon: self.icon.as_deref(),
+            icons: self.icons.as_ref(),
+        }
+    }
+
     pub fn on(&self, press: Press) -> Option<&String> {
         match press {
             Press::Click => self.click.as_ref(),
@@ -747,6 +767,11 @@ impl Config {
         for name in self.bar.parts().chain(self.bar.hidden.values().flatten()) {
             if !MODULES.contains(&name.as_str()) && !self.commands.contains_key(name) {
                 return Err(format!("the bar has no part named {name}"));
+            }
+        }
+        for name in self.bar.same.keys() {
+            if self.bar.source(name).is_none() {
+                return Err(format!("the bar of {name} is a copy of itself"));
             }
         }
         if !(24..=96).contains(&self.bar.height) {
@@ -876,6 +901,17 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_is_the_same_as_another() {
+        let text = "[bar.hidden]\nA-1 = [\"system\"]\nB-1 = [\"clock\"]\n[bar.same]\nB-1 = \"A-1\"\nC-1 = \"B-1\"\n";
+        let bar = Config::read(text).unwrap().bar;
+        for monitor in ["A-1", "B-1", "C-1"] {
+            assert_eq!(bar.source(monitor), Some("A-1"));
+            assert!(!bar.shows("system", monitor) && bar.shows("clock", monitor));
+        }
+        assert_eq!(bar.source("D-1"), Some("D-1"));
+    }
+
+    #[test]
     fn the_night_can_go_over_midnight() {
         let night = |from: &str, to: &str| Night {
             enabled: true,
@@ -908,6 +944,8 @@ mod tests {
         for wrong in [
             "[bar]\nright = [\"nothing\"]",
             "[bar.hidden]\nDP-1 = [\"nothing\"]",
+            "[bar.same]\nDP-1 = \"DP-1\"",
+            "[bar.same]\nDP-1 = \"DP-2\"\nDP-2 = \"DP-1\"",
             "[bar]\nheight = 4",
             "[bar]\ncolour = 4",
             "[workspaces]\nper-screen = 90",

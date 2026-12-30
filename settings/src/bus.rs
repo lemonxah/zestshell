@@ -1,15 +1,19 @@
 use crate::translate;
 use futures_util::{Stream, StreamExt, future, stream};
+use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::Duration;
 use tokio::sync::OnceCell;
 use zbus::Connection;
 use zbus::fdo::DBusProxy;
+use zestshell_common::command::Printed;
 use zestshell_common::zestwm;
 pub use zestshell_settings_protocol::client::{apply, describe, run};
-use zestshell_settings_protocol::client::{proxy, text};
+use zestshell_settings_protocol::client::{ask, proxy, text};
 use zestshell_settings_protocol::{Button, Changes, Description, Kind, Page, Registration, find};
 
+const AGAIN: Duration = Duration::from_secs(2);
 const WINDOW_MANAGER: &str = "org.zest.Wm";
 const FIRST: [&str; 4] = ["shell", "system", "wallpaper", "zestwm"];
 
@@ -89,6 +93,8 @@ fn put_within(page: &mut Page, bus: &str) {
         }
     };
     maybe(&mut page.picker);
+    let acts = page.own.iter_mut().filter_map(|own| own.undo.as_mut());
+    acts.for_each(|undo| within(&mut undo.id));
     within_all(&mut page.buttons);
     for item in &mut page.items {
         within(&mut item.id);
@@ -118,6 +124,7 @@ fn put_within(page: &mut Page, bus: &str) {
                 live.for_each(&within);
                 monitors.iter_mut().for_each(|one| maybe(&mut one.opens));
             }
+            Kind::Windows { live } => live.fields.values_mut().for_each(&within),
             _ => {}
         }
     }
@@ -170,6 +177,38 @@ pub async fn run_in_place(
 ) -> Result<(), String> {
     let (owner, action) = owner(place, action);
     run(bus, owner, action).await
+}
+
+async fn ask_in_place(place: &Registration, id: &str, question: &Json) -> Result<Json, String> {
+    let (owner, _) = owner(place, id);
+    ask(session().await?, owner, question).await
+}
+
+pub async fn try_in_place(
+    place: &Registration,
+    id: &str,
+    command: &str,
+    stays: bool,
+) -> Result<Printed, String> {
+    let question = json!({"try": {"run": command, "stays": stays}});
+    let answer = ask_in_place(place, id, &question).await?;
+    serde_json::from_value(answer).map_err(|error| error.to_string())
+}
+
+pub type Spoken = (Registration, String, String);
+
+pub fn follow_part(part: &Spoken) -> impl Stream<Item = (String, Option<Printed>)> + use<> {
+    stream::unfold((part.clone(), false), |(part, waits)| async move {
+        if waits {
+            tokio::time::sleep(AGAIN).await;
+        }
+        let (place, id, name) = &part;
+        let answer = ask_in_place(place, id, &json!({"say": name})).await;
+        let printed = answer
+            .ok()
+            .and_then(|answer| serde_json::from_value(answer).ok());
+        Some(((id.clone(), printed.flatten()), (part, true)))
+    })
 }
 
 pub fn watch_place(place: &Registration) -> impl Stream<Item = ()> + use<> {

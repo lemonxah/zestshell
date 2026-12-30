@@ -51,6 +51,7 @@ The object is `/org/zest/Settings1`, the interface `org.zest.Settings1`.
 | `Describe() → s` | The settings and their values as JSON |
 | `Apply(s)` | Apply changes, as JSON |
 | `Run(s)` | Run the action with this id |
+| `Ask(s) → s` | Answer a question, both as JSON. Optional, see [Questions](#questions) |
 | `Changed()`, a signal | The description is different now |
 
 A method that fails returns a D-Bus error. Its message is shown to the user, so it has to say what is wrong.
@@ -102,6 +103,8 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `value` | The value that is set now |
 | `usual` | The value without a setting |
 | `when` | Optional, `{"id", "values", "hides"}`. The field can be used while the field `id` has one of these values. A field that cannot be used is shown without a function, or not at all with `hides`. Its change is not sent |
+| `hint` | Optional, for a text and for an input. Shown in it while it is empty |
+| `tall` | Optional, for a text and for an input. `true` shows several lines, in a font with fixed width |
 | `at_once` | Optional. `true` applies a change of this field without Apply |
 | `spread` | Optional, for a choice. `true` shows the options side by side instead of in a list |
 | `second` | Optional, for a choice whose options have a `group`. The group is then chosen first, and `second` is the label of the rest, such as "Refresh rate in Hz" |
@@ -117,13 +120,14 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `fact` | Text | Shown and not changed. It has a button that copies it |
 | `font` | Name of a font family | Optional `fixed`, `true` for fonts with a fixed width only. Optional `sized`, `true` when the size follows the name, as in `"Adwaita Sans 11"`. Optional `unset`, the label for `null` |
 | `number` | Number | `min`, `max`, `step`, optional `unit` |
-| `choice` | `value` of one option | `options`, a list of `{"value", "label"}` with an optional `picture`, the path of an icon, `sign`, the name of a sign of the settings app, `group`, and `note`, a line that is shown while the option is chosen. Optional `unset`, the label for `null` |
+| `choice` | `value` of one option | `options`, a list of `{"value", "label"}` with an optional `picture`, the path of an icon, `sign`, the name of a sign of the settings app, `group`, `note`, a line that is shown while the option is chosen, and `drawing`, see [Layouts](#layouts). Optional `unset`, the label for `null` |
 | `several` | List of the `value` of the chosen options | `options`. If all of them have a `sign`, they are shown as tiles |
 | `share` | List of the `value` of the options this field has | `options` and `holders`. A holder is `{"value", "label"}`, where `value` is the `id` of a field of the same type. An option belongs to one holder. Taking it here takes it from the other |
 | `list` | List of the `value` of the chosen options, in the order of the user | `options`. Optional `add`, the label of the button that adds one |
 | `colour` | `"#rrggbb"` | |
 | `file` | Full path | Optional `endings` such as `["png", "jpg"]`. Optional `picture`, the path of a picture that shows the present file. `offers`, `true` to show the pictures of other fields to choose from. `round`, `true` to show the picture as a circle |
 | `monitors` | Rows of monitor names, `[["DP-2", "DP-3"], ["DP-1"]]` | `monitors`, a list of `{"name", "label", "width", "height"}`, see [Monitors](#monitors). `label` is optional |
+| `windows` | None | `live`, see [Windows](#windows). It is a preview of windows and panels and has no value |
 | `action` | None | `button`, the label of the button. It calls `Run` with the `id` |
 | `buttons` | None | `buttons`, a list of [buttons](#buttons). |
 | `form` | None | `inputs`, `buttons`, and optional `sign`, `note`, `about`, `problem` and `on`, see [Forms](#forms) |
@@ -139,7 +143,7 @@ A choice with more than 12 options is shown as a list that can be searched.
 | Key | Meaning |
 | --- | --- |
 | `other` | The label that the button has at another time, such as "Disconnect" for "Connect". The button keeps room for both, so that it does not change its width |
-| `opens` | The `id` of an item or a form that is opened |
+| `opens` | The `id` of an item, a form or a field that is opened. A field can be on another page of the program |
 | `sets` | `{"id", "value"}`. Changes this field. For the monitor that already has the value, `other` is shown behind its name |
 | `sends` | In a form only. Sends the inputs |
 
@@ -157,7 +161,10 @@ A line that opens and has its own inputs. An input is `{"id", "label", "help", "
 | `buttons` | Optional. Shown beside the title |
 | `items` | Optional. Things with their own settings, such as connections or monitors |
 | `picker` | Optional. The `id` of a field of the type `monitors` that chooses the item. Its settings are shown below the monitors, in up to three columns |
-| `columns` | Optional. `true` shows the groups in up to three columns below the monitors that are `fixed` |
+| `columns` | Optional. Used by versions up to 0.1.7, which showed the groups in columns only with `true`. Now every page has its groups in up to three columns, below monitors that are `fixed` and `windows` |
+| `bars` | Optional. The page is a table of the bars of the screens, see [Bars](#bars) |
+| `strip` | Optional. The page is an editor for a bar, see [Strip](#strip) |
+| `own` | Optional. The items of the page are commands that the user made, see [Own parts](#own-parts) |
 
 An item is `{"id", "title", "named", "about", "state", "sign", "on", "adds", "within", "switch", "buttons", "steps", "tabs"}`:
 
@@ -194,12 +201,94 @@ The main monitor is chosen when the page opens.
 | `way` | `each`: the file field that the monitor opens. `repeat`: on every monitor. `spread`: over all of them. `auto`: depends on the shape |
 | `pointer` | List of `ripples`, `gas` and `particles` |
 | `falling`, `amount`, `wind` | Effects of zestwall |
-| `accent`, `second`, `danger`, `text`, `muted`, `raised`, `border` | Colours |
+| `accent`, `second`, `danger`, `text`, `muted`, `raised`, `border`, `background` | Colours |
+| `layout` | A choice whose options have a `drawing` |
+| `panels` | `solid` draws the panes of a layout without the background behind them |
 | `face` | Path of the picture of the user |
 
 `tip` is a line below the monitors. `card` draws a lock screen on the main monitor: `{"clock", "date", "name", "ask", "views", "button"}`. `views` is a list of `{"value", "label", "words", "signs"}` to choose from, where `words` is shown at the bottom left and `signs` at the bottom right.
 
 Of a GIF or video the first picture is shown.
+
+### Layouts
+
+A choice whose options have a `drawing` is shown as cards, in up to three columns. Each card is a picture of the main monitor with its background. `layout` in `live.fields` of a field of the type `monitors` has the `id` of the choice, and the main monitor there shows the chosen one.
+
+`drawing` is an object. Its keys are the values of `views` in `card`, and its values are lists of pieces:
+
+```json
+{"kind": "clock", "x": 0.04, "y": 0.06, "width": 0.3, "height": 0.12, "align": "left", "lines": 1}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `kind` | `pane`, `clock`, `date`, `face`, `name`, `field`, `note`, `users`, `status`, `session`, `tools` or `text`. Another kind is not drawn |
+| `x`, `y`, `width`, `height` | Place, as parts of the width and the height of the monitor |
+| `align` | `left`, `centre` or `right`. `centre` without it |
+| `radius` | Optional. Radius of the corners, as a part of the height of the monitor |
+| `opacity` | Optional, for a pane. 0 to 1 |
+| `lines` | Optional. `2` shows the hours above the minutes |
+| `text` | Optional. The words of a piece of the kind `text` or `note` |
+
+The pieces are drawn in their order. The words of the other kinds come from `card`. The clock, the date and the texts that are not on a pane have the colour `text` or `background`, whichever differs more from the picture behind them.
+
+### Bars
+
+A table with one column for each screen, for the bars of a shell. The fields it names are on the same page.
+
+| Key | Meaning |
+| --- | --- |
+| `on` | The `id` of a field of the type `several` with the screens that have a bar. An empty list means all of them |
+| `main` | The `id` of the choice with the main screen |
+| `edge` | Optional. The `id` of the choice with the edge of the bar |
+| `lists` | The three lists of parts, for the preview |
+| `live` | The background, as for monitors |
+| `screens` | A list of monitors with the keys below |
+
+| Key of a screen | Meaning |
+| --- | --- |
+| `x`, `y` | Its place on the desk |
+| `place` | Optional. Words for the place, such as "left" |
+| `away` | `true` when it is in the file but not connected |
+| `parts` | The `id` of a field of the type `several` with the parts that it shows |
+| `same` | The `id` of a choice with the screen that it copies |
+
+### Strip
+
+A preview of a bar at its real size, and the lists of its parts, which are moved with the pointer or the keyboard.
+
+| Key | Meaning |
+| --- | --- |
+| `edge`, `style` | The `id` of a choice. The edges are `top`, `bottom`, `left` and `right`, the styles `islands`, `solid`, `groups` and `parts` |
+| `high`, `wide`, `text`, `opacity` | The `id` of a number: height, width at the left and right edge, size of the text, opacity |
+| `lists` | The `id` of three fields of the type `list` with the same options |
+| `samples` | Optional. An object with the value of a part and what the preview shows for it |
+| `makes` | Optional. A button behind the parts that are not in use |
+
+A sample is `{"signs", "text", "short", "pictures", "dots", "alone", "first"}`. `signs` are icons, `text` and `short` the words in a wide and in a narrow bar, `pictures` the `id` of a list whose pictures are shown, and `dots` a number of workspaces. In the style `islands`, `alone` gives the part its own surface and `first` starts a new one.
+
+### Own parts
+
+The items are commands that are shown in a bar. An item with the `id` `X` has a field for each of these: `X.place`, `X.run`, `X.when`, `X.every`, `X.name`, `X.battery`, `X.copy`, `X.remove`, `X.icon`, `X.icons`, `X.text`, `X.tip`, `X.longest`, `X.click`, `X.right-click`, `X.middle-click`, `X.wheel-up` and `X.wheel-down`. The page is not valid without one of them. `own` is `{"undo"}`, where `undo` is an optional button for the last part that was added, copied or removed.
+
+The page asks the program for the output of the commands, see [Questions](#questions). The item with `adds` has the forms for a new part.
+
+### Windows
+
+A window with focus, one without focus, a bar and a panel, drawn with the settings of zestwm. `live` has `values`, `fields` and `tip` as for monitors. The names are:
+
+| Name | Value |
+| --- | --- |
+| `picture` | Path of the background |
+| `windows.rounding`, `windows.border` | Numbers in pixels |
+| `windows.active`, `windows.inactive` | Colours of the border |
+| `windows.opacity`, `windows.inactive-opacity` | 0 to 100 |
+| `gradient.enabled`, `gradient.middle`, `gradient.end`, `gradient.angle` | Border of the window with focus |
+| `shadow.enabled`, `shadow.range`, `shadow.falloff`, `shadow.opacity`, `shadow.colour` | Shadow of every window |
+| `glow.enabled`, `glow.range`, `glow.falloff`, `glow.opacity`, `glow.colour` | Glow of the window with focus |
+| `blur.windows`, `blur.panels`, `blur.size`, `blur.passes`, `blur.vibrancy`, `blur.noise` | Blur |
+
+The window with focus is drawn with 72 % of its opacity, so that the blur behind it is seen. The picture is drawn again only when a value changes.
 
 ## Changes
 
@@ -210,6 +299,17 @@ An object with the `id` and the new value of each setting that was changed. `nul
 ```
 
 The program checks every value itself. If one is wrong, it should change nothing and return an error.
+
+## Questions
+
+The settings app calls `Ask` on a page with `own`. A program without such a page does not need it.
+
+| Question | Answer |
+| --- | --- |
+| `{"say": "NAME"}` | What the command of the part printed last, or `null` |
+| `{"try": {"run": "COMMAND", "stays": false}}` | Runs the command once and answers with what it printed. With `stays`, the first line is enough. It is stopped after 10 seconds |
+
+An answer is `{"raw", "code", "failed"}`: the text, the exit code and whether it failed.
 
 ## Check a program
 

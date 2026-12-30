@@ -36,20 +36,19 @@ impl<'a> Look<'a> {
         };
         let copy = Message::Copy(field.id.clone(), value.to_owned());
         let copy = with_room(label, other, (!value.is_empty()).then_some(copy), palette);
-        let name = small(field.label.as_str(), &palette).size(14).width(LABEL);
+        let copy = stop(of_field(&field.id, "copy"), copy);
+        let name = small(field.label.as_str(), &palette);
+        if self.frame == Frame::Column {
+            let line = row![container(shown).width(Fill), copy];
+            let line = line.spacing(GAP).align_y(Center);
+            return column![name, line, help].spacing(2).into();
+        }
         let line = row![
-            name,
+            name.size(14).width(LABEL),
             column![shown, help].width(Fill),
-            stop(of_field(&field.id, "copy"), copy)
+            copy
         ];
-        container(line.spacing(GAP).align_y(Center))
-            .padding(self.beside())
-            .into()
-    }
-
-    fn beside(&self) -> Padding {
-        let is_card = self.frame == Frame::Card;
-        Padding::ZERO.left(if is_card { crate::page::GUTTER } else { 0.0 })
+        line.spacing(GAP).align_y(Center).into()
     }
 
     pub fn form(&self, field: &'a Field) -> Element<'a, Message> {
@@ -209,7 +208,8 @@ impl<'a> Look<'a> {
         }
         let is_secret = input.kind == Typed::Secret;
         let write = move |words| Message::Type(input.id.clone(), words);
-        let line = text_input("", word)
+        let hint = input.hint.as_deref().unwrap_or_default();
+        let line = text_input(hint, word)
             .id(id.clone())
             .on_input_maybe(is_free.then_some(write))
             .on_submit(Message::Send(field.id.clone()))

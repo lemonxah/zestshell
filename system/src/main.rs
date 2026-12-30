@@ -8,6 +8,7 @@ mod daemon;
 mod defaults;
 mod desktop;
 mod displays;
+mod effects;
 mod monitors;
 mod network;
 mod power;
@@ -96,7 +97,7 @@ impl System {
             pages.extend(done(network));
             pages.extend(done(bluetooth));
             pages.extend(done(power));
-            pages.extend(own);
+            pages.extend(effects::with_preview(own, &wallpapers));
             pages.extend(windows.into_iter().flatten().filter_map(done));
             pages.extend(rest.into_iter().filter_map(done));
             pages

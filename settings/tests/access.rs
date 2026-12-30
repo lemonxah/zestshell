@@ -4,18 +4,17 @@ use accesskit::{
     Action, ActionData, ActionRequest, Live, NodeId, Role, TreeId, TreeInfo, TreeUpdate,
 };
 use accesskit_consumer::{NodeRef, Tree, TreeChangeHandler};
-use iced::advanced::widget::{Id, Operation, operation};
+use iced::advanced::widget::Id;
 use iced::keyboard::key::{Code, Named, Physical};
 use iced::keyboard::{self, Key, Location, Modifiers};
 use iced::mouse::Interaction;
 use iced::{Event, Point, Rectangle, Size, mouse};
 use iced_test::core::clipboard;
 use iced_test::runtime::user_interface::State;
-use iced_test::selector::{Candidate, Selector};
 use serde_json::{Value as Json, json};
 use std::process::Command;
 use std::time::Duration;
-use window::Window;
+use window::{Window, spot, spots};
 use zestshell_settings::app::{App, Message, field_id};
 use zestshell_settings::bus::Listed;
 use zestshell_settings::outline::{FIND, Part, find, stops};
@@ -178,32 +177,6 @@ fn part(app: &App, id: &str) -> Part {
 
 fn is_there(app: &App, id: &str) -> bool {
     find(&app.outline(), &|part| part.id == id).is_some()
-}
-
-fn spots(window: &mut Window) -> Vec<(Id, Rectangle, Option<Rectangle>)> {
-    let mut operation = Selector::find_all(|candidate: Candidate<'_>| match candidate {
-        Candidate::Container {
-            id: Some(id),
-            bounds,
-            visible_bounds,
-        } => Some((id.clone(), bounds, visible_bounds)),
-        _ => None,
-    });
-    window.interface(|interface, renderer| {
-        interface.operate(renderer, &mut operation::black_box(&mut operation));
-    });
-    match Operation::finish(&operation) {
-        operation::Outcome::Some(found) => found,
-        _ => Vec::new(),
-    }
-}
-
-fn spot(window: &mut Window, id: &str) -> Rectangle {
-    let wanted = Id::from(id.to_owned());
-    let spots = spots(window);
-    let spot = spots.iter().find(|(id, ..)| *id == wanted);
-    let spot = spot.and_then(|(.., seen)| *seen);
-    spot.unwrap_or_else(|| panic!("{id} is not on the screen"))
 }
 
 fn is_a_line(app: &App, id: &Id) -> bool {
@@ -409,8 +382,8 @@ fn tab_walks_over_the_controls_and_passes_the_list_of_pages_in_one_step() {
                 }
                 walked.push(ring(&window).to_owned());
             }
-            assert_eq!(walked[..3], [FIND, "page 0 0", "field name/reset"]);
-            assert_eq!(walked.last().unwrap(), "field desk/monitor DP-2");
+            assert_eq!(walked[..3], [FIND, "page 0 0", "field desk/reset"]);
+            assert_eq!(walked.last().unwrap(), "field apps/item 1 remove");
             let usable = controls(&window.app).into_iter();
             let usable = usable.filter(|(id, is_off)| {
                 let is_other = id.starts_with("place ") || *id == "page 0 1";
@@ -418,7 +391,7 @@ fn tab_walks_over_the_controls_and_passes_the_list_of_pages_in_one_step() {
             });
             assert_eq!(walked, usable.map(|(id, _)| id).collect::<Vec<_>>());
             back(&mut window);
-            assert_eq!(ring(&window), "field desk/monitor DP-2");
+            assert_eq!(ring(&window), "field apps/item 1 remove");
             go(&mut window, "page 0 0");
             key(&mut window, Named::ArrowDown);
             assert_eq!(ring(&window), "page 0 1");
@@ -544,7 +517,7 @@ fn the_ring_stays_near_when_its_control_goes_away() {
         assert_eq!(ring(&window), "field switch/control");
         go(&mut window, "discard");
         key(&mut window, Named::Enter);
-        assert_eq!(ring(&window), "field desk/monitor DP-2");
+        assert_eq!(ring(&window), "field apps/item 1 remove");
         go(&mut window, "field switch/control");
         key(&mut window, Named::Space);
         go(&mut window, "apply");
@@ -552,7 +525,7 @@ fn the_ring_stays_near_when_its_control_goes_away() {
         assert_eq!(ring(&window), "apply");
         assert!(part(&window.app, "apply").is_off);
         drop(window.app.update(Message::Applied(0, Ok(()))));
-        assert_eq!(ring(&window), "field desk/monitor DP-2");
+        assert_eq!(ring(&window), "field apps/item 1 remove");
         assert_eq!(part(&window.app, "status").name, "Saved");
     });
 }
@@ -650,7 +623,7 @@ fn page_down_and_page_up_scroll_the_page_or_a_long_error() {
         "page_down_and_page_up_scroll_the_page_or_a_long_error",
         || {
             let mut window = open(Size::new(1040.0, 420.0));
-            let wanted = Id::from("field several/option a");
+            let wanted = Id::from("field apps/item 1 remove");
             let is_seen = |window: &mut Window| {
                 let spots = spots(window);
                 spots

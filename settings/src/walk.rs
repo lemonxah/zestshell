@@ -1,9 +1,10 @@
 use crate::app::{App, Message, failure_id, page_id};
 use crate::desk::Towards;
-use crate::outline::{FIND, Part, find, number, of_field, of_item, stops};
+use crate::outline::{FIND, Moves, Part, find, number, of_field, of_item, stops};
 use crate::reader::{self, Ask, Reader, id_of};
 use crate::spots::{Spot, show};
-use accesskit::{Action, ActionData, ActionRequest};
+use crate::strip;
+use accesskit::{Action, ActionData, ActionRequest, Role};
 use iced::advanced::widget::Id;
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use iced::widget::operation::{AbsoluteOffset, focus, scroll_by};
@@ -25,6 +26,7 @@ pub enum Act {
     Nudge(isize),
     Scroll(f32),
     Shift(Towards),
+    Delete,
     Awake(bool),
     Placed(Vec<Spot>),
     Ask(Ask),
@@ -216,7 +218,12 @@ impl App {
         if let (Some(towards), Some(_)) = (towards, &part.moves) {
             return Some(Act::Shift(towards));
         }
+        let is_carried = matches!(part.moves, Some(Moves::Part(_)));
+        if part.role == Role::MultilineTextInput {
+            return None;
+        }
         match key {
+            Named::Delete if is_carried && !is_repeat => Some(Act::Delete),
             Named::ArrowUp | Named::ArrowDown => Some(Act::Walk(by)),
             _ if part.is_text() => None,
             Named::ArrowLeft | Named::ArrowRight if part.range.is_some() => {
@@ -237,8 +244,19 @@ impl App {
             Act::Press => find(&self.outline(), &on).and_then(|part| part.press.clone()),
             Act::Shift(towards) => {
                 let parts = self.outline();
-                let field = find(&parts, &on).and_then(|part| part.moves.clone());
-                field.map(|field| Message::Shift(field, *towards))
+                let moves = find(&parts, &on).and_then(|part| part.moves.clone());
+                moves.map(|moves| match moves {
+                    Moves::Desk(field) => Message::Shift(field, *towards),
+                    Moves::Part(part) => Message::Strip(strip::Act::Step(part, *towards)),
+                })
+            }
+            Act::Delete => {
+                let parts = self.outline();
+                let moves = find(&parts, &on).and_then(|part| part.moves.clone());
+                moves.and_then(|moves| match moves {
+                    Moves::Desk(_) => None,
+                    Moves::Part(part) => Some(Message::Strip(strip::Act::Out(part))),
+                })
             }
             Act::Nudge(by) => find(&self.outline(), &on).and_then(|part| nudged(part, *by)),
             Act::Ask(Ask::Do(request)) => wanted(&self.outline(), request),
@@ -285,6 +303,7 @@ impl App {
             return task;
         }
         self.settle();
+        self.set_bench();
         self.tell();
         match self.ring() {
             Some(on) if before.as_deref() != Some(on) => Task::batch([
@@ -339,7 +358,7 @@ impl App {
             Act::Placed(spots) => self.walk.spots = spots,
             Act::Ask(Ask::Start) => self.turn_reader(true),
             Act::Ask(Ask::Stop) => self.turn_reader(false),
-            Act::Nudge(_) | Act::Shift(_) | Act::Ask(Ask::Do(_)) => {}
+            Act::Nudge(_) | Act::Shift(_) | Act::Delete | Act::Ask(Ask::Do(_)) => {}
         }
         Task::none()
     }

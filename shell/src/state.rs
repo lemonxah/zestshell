@@ -868,9 +868,15 @@ impl State {
         }
     }
 
+    fn close_empty_notes(&mut self) {
+        if self.is_open(Panel::Notes) && self.notes.history.is_empty() {
+            self.close();
+        }
+    }
+
     pub fn pointer_left(&mut self) -> bool {
-        let is_one = self.is_open(Panel::Notes) || self.is_open(Panel::Control);
-        let closes = is_one && self.password.is_none();
+        let mut panels = [Panel::Notes, Panel::Control, Panel::System].into_iter();
+        let closes = panels.any(|panel| self.is_open(panel)) && self.password.is_none();
         if closes {
             self.close();
         }
@@ -1249,11 +1255,13 @@ impl State {
                     self.tell_closed(id);
                 }
                 self.keep_notes();
+                self.close_empty_notes();
             }
             Message::CloseNote(id, _) => {
                 if self.notes.remove(id) {
                     self.tell_closed(id);
                     self.keep_notes();
+                    self.close_empty_notes();
                 }
             }
             Message::ActNote(id, key) => self.act_note(id, key),
@@ -1817,12 +1825,13 @@ mod tests {
     }
 
     #[test]
-    fn notifications_and_quick_settings_close_behind_the_pointer() {
+    fn some_panels_close_behind_the_pointer() {
         let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
         let mut state = State::bare(Config::default(), Look::default(), orders);
         for (panel, closes) in [
             (Panel::Notes, true),
             (Panel::Control, true),
+            (Panel::System, true),
             (Panel::Calendar, false),
             (Panel::Menu, false),
             (Panel::Power, false),
@@ -1836,6 +1845,34 @@ mod tests {
         state.open(Panel::Control, Some("A".into()), None);
         state.password = Some(("Cafe".into(), "sec".into()));
         assert!(!state.pointer_left() && state.password.is_some());
+    }
+
+    #[test]
+    fn the_list_closes_when_its_last_notification_is_removed() {
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let note = |id| Note {
+            id,
+            ..Note::default()
+        };
+        let close = |id| Message::CloseNote(id, note_service::Reason::Dismissed);
+        state.open(Panel::Notes, Some("A".into()), None);
+        assert!(state.is_open(Panel::Notes));
+        state.add_note(note(1));
+        state.add_note(note(2));
+        state.handle(close(1), Some("A"), None);
+        assert!(state.is_open(Panel::Notes));
+        state.handle(close(2), Some("A"), None);
+        assert!(!state.is_open(Panel::Notes));
+        state.add_note(note(3));
+        state.add_note(note(4));
+        state.open(Panel::Notes, Some("A".into()), None);
+        state.handle(Message::ClearNotes, Some("A"), None);
+        assert!(!state.is_open(Panel::Notes));
+        state.add_note(note(5));
+        state.open(Panel::System, Some("A".into()), None);
+        state.handle(close(5), Some("A"), None);
+        assert!(state.is_open(Panel::System));
     }
 
     #[test]

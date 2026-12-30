@@ -7,8 +7,9 @@ mod registration;
 pub mod service;
 
 pub use description::{
-    Button, Card, Changes, Choice, Description, Field, Group, Health, Input, Item, Kind, Live,
-    Monitor, PROTOCOL, Page, Sets, Step, Tab, Typed, View, When, is_a_colour,
+    Align, BarScreen, Bars, Button, Card, Changes, Choice, Description, Field, Group, Health,
+    Input, Item, Kind, Live, Monitor, Own, PROTOCOL, Page, Piece, Sample, Sets, Shape, Step, Strip,
+    Tab, Typed, View, When, is_a_colour,
 };
 pub use registration::{FOLDER, Registration, find, folders};
 

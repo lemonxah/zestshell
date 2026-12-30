@@ -31,6 +31,107 @@ pub struct Page {
     pub columns: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<Button>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bars: Option<Bars>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<Strip>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<Own>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Own {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<Button>,
+}
+
+impl Own {
+    pub const ROLES: [&str; 18] = [
+        "place",
+        "run",
+        "when",
+        "every",
+        "name",
+        "battery",
+        "copy",
+        "remove",
+        "icon",
+        "icons",
+        "text",
+        "tip",
+        "longest",
+        "click",
+        "right-click",
+        "middle-click",
+        "wheel-up",
+        "wheel-down",
+    ];
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct Bars {
+    pub on: String,
+    pub main: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<String>,
+    #[serde(default)]
+    pub lists: Vec<String>,
+    #[serde(default)]
+    pub live: Live,
+    pub screens: Vec<BarScreen>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct BarScreen {
+    #[serde(flatten)]
+    pub monitor: Monitor,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    pub parts: String,
+    pub same: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct Strip {
+    pub edge: String,
+    pub style: String,
+    pub high: String,
+    pub wide: String,
+    pub text: String,
+    pub opacity: String,
+    pub lists: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub samples: BTreeMap<String, Sample>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub makes: Option<Button>,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sample {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub dots: usize,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alone: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -108,6 +209,8 @@ pub struct Field {
     pub named: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
     #[serde(default)]
     pub value: Value,
     #[serde(default)]
@@ -190,6 +293,10 @@ pub enum Kind {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         fixed: bool,
     },
+    Windows {
+        #[serde(default)]
+        live: Box<Live>,
+    },
     Action {
         button: String,
         #[serde(default)]
@@ -218,12 +325,16 @@ pub enum Kind {
     Unknown,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Input {
     pub id: String,
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tall: bool,
     #[serde(default)]
     pub value: String,
     #[serde(default)]
@@ -234,7 +345,7 @@ pub struct Input {
     pub kind: Typed,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Typed {
     #[default]
@@ -249,7 +360,7 @@ pub enum Typed {
     },
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Choice {
     pub value: String,
     pub label: String,
@@ -261,6 +372,71 @@ pub struct Choice {
     pub group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub drawing: BTreeMap<String, Vec<Piece>>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Shape {
+    Pane,
+    Clock,
+    Date,
+    Face,
+    Name,
+    Field,
+    Note,
+    Users,
+    Status,
+    Session,
+    Tools,
+    Text,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    Left,
+    Right,
+    #[default]
+    #[serde(other)]
+    Centre,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(default)]
+pub struct Piece {
+    pub kind: Shape,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub align: Align,
+    pub radius: f32,
+    pub lines: u8,
+    pub opacity: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+impl Default for Piece {
+    fn default() -> Self {
+        Self {
+            kind: Shape::default(),
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+            align: Align::default(),
+            radius: 0.0,
+            lines: 1,
+            opacity: 1.0,
+            text: None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -414,7 +590,11 @@ impl Field {
             Kind::Form {
                 inputs, buttons, ..
             } => buttons.iter().any(|button| button.sends) && is_filled(inputs, value),
-            Kind::Action { .. } | Kind::Buttons { .. } | Kind::Fact | Kind::Unknown => false,
+            Kind::Action { .. }
+            | Kind::Buttons { .. }
+            | Kind::Fact
+            | Kind::Windows { .. }
+            | Kind::Unknown => false,
         }
     }
 
@@ -430,7 +610,9 @@ impl Field {
     fn mistake(&self) -> Option<String> {
         let id = &self.id;
         match &self.kind {
-            Kind::Action { .. } | Kind::Buttons { .. } | Kind::Unknown => return None,
+            Kind::Action { .. } | Kind::Buttons { .. } | Kind::Windows { .. } | Kind::Unknown => {
+                return None;
+            }
             Kind::Form { inputs, .. } => {
                 let mut known = BTreeSet::new();
                 let twice = inputs.iter().find(|input| !known.insert(&input.id));
@@ -501,7 +683,7 @@ impl Page {
         self.all_groups().flat_map(|group| &group.fields)
     }
 
-    fn mistakes(&self) -> Vec<String> {
+    fn mistakes(&self, all: &BTreeSet<&String>) -> Vec<String> {
         let mut known = BTreeSet::new();
         let twice = self.items.iter().filter(|item| !known.insert(&item.id));
         let twice = twice.map(|item| format!("{} is there twice", item.id));
@@ -510,7 +692,8 @@ impl Page {
             _ => &[],
         });
         let buttons = buttons.chain(self.items.iter().flat_map(|item| &item.buttons));
-        let buttons: Vec<&Button> = buttons.chain(&self.buttons).collect();
+        let makes = self.strip.iter().filter_map(|strip| strip.makes.as_ref());
+        let buttons: Vec<&Button> = buttons.chain(&self.buttons).chain(makes).collect();
         let is_wrong = |sets: &&Sets| {
             let field = self.fields().find(|field| field.id == sets.id);
             field.is_none_or(|field| !field.accepts(&sets.value.as_str().into()))
@@ -541,15 +724,25 @@ impl Page {
         });
         let monitors = monitors.filter_map(|monitor| monitor.opens.as_ref());
         let is_there = |id: &str| self.item(id).is_some() || self.fields().any(|one| one.id == id);
-        let missing = buttons.chain(monitors).filter(|id| !is_there(id));
+        let buttons = buttons.filter(|id| self.item(id).is_none() && !all.contains(id));
+        let missing = buttons.chain(monitors.filter(|id| !is_there(id)));
         let missing = missing.map(|id| format!("{id} is not on the page"));
         let live = self.fields().filter_map(|field| match &field.kind {
             Kind::Monitors { live, .. } => live.as_ref(),
+            Kind::Windows { live } => Some(live),
             _ => None,
         });
         let live = live.flat_map(|live| live.fields.values());
         let live = live.filter(|id| !is_there(id));
         let live = live.map(|id| format!("{id} is not on the page"));
+        let bars = self.bars.iter().flat_map(|bars| bars.mistakes(self));
+        let strip = self.strip.iter().flat_map(|strip| strip.mistakes(self));
+        let own = self.items.iter().filter(|item| !item.adds);
+        let own = own.filter(|_| self.own.is_some()).flat_map(|item| {
+            let ids = Own::ROLES.iter().map(|role| format!("{}.{role}", item.id));
+            ids.filter(|id| !item.holds(id))
+        });
+        let own = own.map(|id| format!("{id} is not on the page"));
         let inside = self.items.iter().filter_map(|item| item.within.as_ref());
         let outside = inside.filter(|id| self.item(id).is_none_or(|item| item.within.is_some()));
         let outside = outside.map(|id| format!("{id} is not an item of the page"));
@@ -563,7 +756,82 @@ impl Page {
         let switched = switched.map(|item| format!("the switch of {} is not known", item.id));
         let all = twice.chain(missing).chain(outside).chain(switched);
         let all = all.chain(set).chain(picker);
-        all.chain(holders).chain(live).collect()
+        let all = all.chain(holders).chain(live);
+        all.chain(bars).chain(strip).chain(own).collect()
+    }
+}
+
+impl Strip {
+    pub fn fields(&self) -> impl Iterator<Item = &String> {
+        let own = [
+            &self.edge,
+            &self.style,
+            &self.high,
+            &self.wide,
+            &self.text,
+            &self.opacity,
+        ];
+        own.into_iter().chain(&self.lists)
+    }
+
+    fn mistakes(&self, page: &Page) -> Vec<String> {
+        let is = |id: &str, fits: fn(&Kind) -> bool| {
+            let mut fields = page.fields();
+            fields.any(|field| field.id == id && fits(&field.kind))
+        };
+        let is_choice = |kind: &Kind| matches!(kind, Kind::Choice { .. });
+        let is_number = |kind: &Kind| matches!(kind, Kind::Number { .. });
+        let is_list = |kind: &Kind| matches!(kind, Kind::List { .. });
+        let choices = [&self.edge, &self.style].into_iter();
+        let choices = choices.filter(|id| !is(id, is_choice));
+        let choices = choices.map(|id| format!("{id} is not a choice"));
+        let numbers = [&self.high, &self.wide, &self.text, &self.opacity].into_iter();
+        let numbers = numbers.filter(|id| !is(id, is_number));
+        let numbers = numbers.map(|id| format!("{id} is not a number"));
+        let pictures = self.samples.values();
+        let pictures = pictures.filter_map(|sample| sample.pictures.as_ref());
+        let lists = self.lists.iter().chain(pictures);
+        let lists = lists.filter(|id| !is(id, is_list));
+        let lists = lists.map(|id| format!("{id} is not a list"));
+        let count = (self.lists.len() != 3).then(|| "a bar has three lists".to_owned());
+        choices.chain(numbers).chain(lists).chain(count).collect()
+    }
+}
+
+impl Bars {
+    fn mistakes(&self, page: &Page) -> Vec<String> {
+        let kind = |id: &str| {
+            let mut fields = page.fields();
+            fields.find(|field| field.id == id).map(|field| &field.kind)
+        };
+        let has = |options: &[Choice], screen: &BarScreen| {
+            let mut options = options.iter();
+            options.any(|option| option.value == screen.monitor.name)
+        };
+        let of_screens = |id: &str| match kind(id) {
+            Some(Kind::Several { options } | Kind::Choice { options, .. }) => {
+                self.screens.iter().all(|screen| has(options, screen))
+            }
+            _ => false,
+        };
+        let mut mistakes = Vec::new();
+        for id in [&self.on, &self.main] {
+            if !of_screens(id) {
+                mistakes.push(format!("{id} does not choose the screens of the bars"));
+            }
+        }
+        for screen in &self.screens {
+            if !matches!(kind(&screen.parts), Some(Kind::Several { .. })) {
+                mistakes.push(format!("{} does not choose parts", screen.parts));
+            }
+            if !matches!(
+                kind(&screen.same),
+                Some(Kind::Choice { unset: Some(_), .. })
+            ) {
+                mistakes.push(format!("{} does not choose a screen", screen.same));
+            }
+        }
+        mistakes
     }
 }
 
@@ -621,13 +889,14 @@ impl Description {
     }
 
     pub fn mistakes(&self) -> Vec<String> {
+        let all: BTreeSet<&String> = self.fields().map(|(_, field)| &field.id).collect();
         let mut known = BTreeSet::new();
         let fields = self.fields().flat_map(|(_, field)| {
             let twice = (!known.insert(&field.id)).then(|| format!("{} is there twice", field.id));
             twice.into_iter().chain(field.mistake())
         });
         fields
-            .chain(self.pages.iter().flat_map(Page::mistakes))
+            .chain(self.pages.iter().flat_map(|page| page.mistakes(&all)))
             .collect()
     }
 }
@@ -754,6 +1023,154 @@ mod tests {
         for (within, opens) in [("none", "two"), ("one", "none")] {
             let error = Description::read(text(within, opens).as_bytes()).unwrap_err();
             assert!(error.contains("none is not"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_bars_of_the_screens_are_checked() {
+        let screens = json!([{"value": "A-1", "label": "A-1"}, {"value": "B-1", "label": "B-1"}]);
+        let parts = json!([{"value": "clock", "label": "Clock"}]);
+        let text = |on: &str, parts_of: &str, same: &str| {
+            let fields = json!([
+                {"id": "on", "label": "Bar", "type": "several", "value": [], "options": screens},
+                {"id": "main", "label": "Main", "type": "choice", "value": null, "unset": "The largest", "options": screens},
+                {"id": "parts", "label": "Parts", "type": "several", "value": ["clock"], "options": parts},
+                {"id": "same", "label": "Same", "type": "choice", "value": null, "unset": "Its own", "options": screens},
+            ]);
+            let one = |name: &str| json!({"name": name, "width": 2, "height": 1, "x": 2, "parts": parts_of, "same": same});
+            let bars = json!({"on": on, "main": "main", "lists": ["left"], "screens": [one("A-1"), one("B-1")]});
+            let buttons = json!([{"id": "order", "label": "Order", "opens": "left"}]);
+            let other = json!([{"id": "left", "label": "Left", "type": "list", "value": [], "options": parts}]);
+            json!({"protocol": 1, "pages": [
+                {"title": "A", "groups": [{"fields": fields}], "bars": bars, "buttons": buttons},
+                {"title": "B", "groups": [{"fields": other}]},
+            ]})
+            .to_string()
+        };
+        let known = Description::read(text("on", "parts", "same").as_bytes()).unwrap();
+        let bars = known.pages[0].bars.as_ref().unwrap();
+        assert_eq!(
+            (bars.screens[1].monitor.name.as_str(), bars.screens[1].x),
+            ("B-1", 2.0)
+        );
+        let again = serde_json::to_vec(&known).unwrap();
+        assert_eq!(Description::read(&again).unwrap(), known);
+        for (on, parts, same) in [
+            ("parts", "parts", "same"),
+            ("on", "main", "same"),
+            ("on", "parts", "none"),
+        ] {
+            let error = Description::read(text(on, parts, same).as_bytes()).unwrap_err();
+            assert!(error.contains("does not choose"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_drawing_of_a_layout_is_read() {
+        let pieces = json!([
+            {"kind": "pane", "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4, "radius": 0.01, "opacity": 0.5},
+            {"kind": "clock", "align": "left", "lines": 2},
+            {"kind": "hologram", "align": "diagonal", "depth": 3},
+        ]);
+        let option = json!({"value": "a", "label": "A", "drawing": {"lock": pieces}});
+        let field =
+            json!({"id": "a", "label": "A", "type": "choice", "value": "a", "options": [option]});
+        let known = read(&json!([field])).unwrap();
+        let Kind::Choice { options, .. } = &known.field("a").unwrap().kind else {
+            panic!("no choice");
+        };
+        let pieces = &options[0].drawing["lock"];
+        let looks = pieces
+            .iter()
+            .map(|piece| (piece.kind, piece.align, piece.lines, piece.opacity));
+        assert_eq!(
+            looks.collect::<Vec<_>>(),
+            [
+                (Shape::Pane, Align::Centre, 1, 0.5),
+                (Shape::Clock, Align::Left, 2, 1.0),
+                (Shape::Unknown, Align::Centre, 1, 1.0),
+            ]
+        );
+        let again = serde_json::to_vec(&known).unwrap();
+        assert_eq!(Description::read(&again).unwrap(), known);
+    }
+
+    #[test]
+    fn the_fields_of_a_bar_are_checked() {
+        let options = json!([{"value": "a", "label": "A"}]);
+        let page = |role: &str, id: &str, lists: &Value| {
+            let choice = |id: &str| json!({"id": id, "label": "A", "type": "choice", "value": "a", "options": options});
+            let number = |id: &str| json!({"id": id, "label": "A", "type": "number", "value": 1, "min": 0, "max": 2, "step": 1});
+            let list = |id: &str| json!({"id": id, "label": "A", "type": "list", "value": [], "options": options});
+            let fields = json!([
+                choice("edge"),
+                choice("style"),
+                number("high"),
+                number("wide"),
+                number("text"),
+                number("opacity"),
+                list("left"),
+                list("centre"),
+                list("right"),
+            ]);
+            let mut strip = json!({"edge": "edge", "style": "style", "high": "high", "wide": "wide",
+                "text": "text", "opacity": "opacity", "lists": lists,
+                "samples": {"a": {"text": "12:00", "pictures": "left"}}});
+            if !role.is_empty() {
+                strip[role] = json!(id);
+            }
+            let page = json!({"title": "A", "groups": [{"fields": fields}], "strip": strip});
+            Description::read(
+                json!({"protocol": 1, "pages": [page]})
+                    .to_string()
+                    .as_bytes(),
+            )
+        };
+        let lists = json!(["left", "centre", "right"]);
+        let known = page("", "", &lists).unwrap();
+        let again = serde_json::to_vec(&known).unwrap();
+        assert_eq!(Description::read(&again).unwrap(), known);
+        for (role, id, lists, wrong) in [
+            ("edge", "high", &lists, "high is not a choice"),
+            ("wide", "none", &lists, "none is not a number"),
+            (
+                "",
+                "",
+                &json!(["left", "edge", "right"]),
+                "edge is not a list",
+            ),
+            ("", "", &json!(["left"]), "a bar has three lists"),
+        ] {
+            let error = page(role, id, lists).unwrap_err();
+            assert!(error.contains(wrong), "{error}");
+        }
+    }
+
+    #[test]
+    fn an_own_part_has_every_field() {
+        let page = |left_out: &str| {
+            let roles = Own::ROLES.into_iter().filter(|role| *role != left_out);
+            let fields: Vec<Value> = roles
+                .map(|role| json!({"id": format!("one.{role}"), "label": role, "type": "text", "value": ""}))
+                .collect();
+            let items = json!([
+                {"id": "one", "title": "One", "tabs": [{"title": "", "groups": [{"fields": fields}]}]},
+                {"id": "new", "title": "New", "adds": true},
+            ]);
+            let page = json!({"title": "A", "items": items, "own": {}});
+            Description::read(
+                json!({"protocol": 1, "pages": [page]})
+                    .to_string()
+                    .as_bytes(),
+            )
+        };
+        assert!(page("").is_ok());
+        for role in Own::ROLES {
+            let error = page(role).unwrap_err();
+            assert!(
+                error.contains(&format!("one.{role} is not on the page")),
+                "{error}"
+            );
         }
     }
 

@@ -73,6 +73,13 @@ pub fn motion(config: &Config, usual: &Config) -> Group {
     Group::new("Motion", vec![animations.help(help)])
 }
 
+pub const STYLES: [(&str, &str); 4] = [
+    ("solid", "One surface"),
+    ("groups", "Three groups"),
+    ("islands", "Islands"),
+    ("parts", "Each part"),
+];
+
 pub fn place(config: &Config, usual: &Config) -> Group {
     let (bar, usual) = (&config.bar, &usual.bar);
     Group::new(
@@ -80,7 +87,7 @@ pub fn place(config: &Config, usual: &Config) -> Group {
         vec![
             choice(
                 "bar.place",
-                "Edge of the screen",
+                "Edge",
                 bar.place.name(),
                 usual.place.name(),
                 &[
@@ -89,14 +96,16 @@ pub fn place(config: &Config, usual: &Config) -> Group {
                     ("left", "Left"),
                     ("right", "Right"),
                 ],
-            ),
+            )
+            .spread(),
             choice(
                 "bar.style",
                 "Style",
                 bar.style.name(),
                 usual.style.name(),
-                &[("islands", "Islands"), ("solid", "One surface")],
-            ),
+                &STYLES,
+            )
+            .spread(),
         ],
     )
 }

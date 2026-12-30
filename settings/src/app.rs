@@ -1,12 +1,16 @@
+use crate::bars::{self, Table};
 use crate::bus::{self, Listed};
 use crate::desk::{self, Rows, Towards};
 use crate::fonts::{self, Fonts};
 use crate::outline::{of_page, of_place};
+use crate::own::{self, Bench, Own};
+use crate::page::has_undo;
 use crate::palette::{self, Palette};
 use crate::reveal::{keep_in_view, reveal};
 use crate::search::{self, Entry, Hit, Search};
 use crate::spots::show;
-use crate::thumbnail;
+use crate::strip;
+use crate::thumbnail::{self, Shape};
 use crate::view;
 use crate::walk::{self, Act, Walk};
 use iced::advanced::widget::Id;
@@ -21,8 +25,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use zestshell_common::tr;
 use zestshell_settings_protocol::{
-    Button, Card, Changes, Choice, Description, Field, Input, Item, Kind, Live, Monitor, Page,
-    Registration, Tab, Typed, View, folders,
+    Bars, Button, Card, Changes, Choice, Description, Field, Input, Item, Kind, Live, Monitor,
+    Page, Registration, Tab, Typed, View, folders,
 };
 use zestwall_engine::{Falling, Fit, Settings};
 
@@ -44,7 +48,7 @@ const MOST_TABS: usize = 6;
 pub const OFFERS: usize = 4;
 const EACH: &str = "each";
 
-pub type Small = (PathBuf, bool);
+pub type Small = (PathBuf, Shape);
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -108,6 +112,12 @@ pub enum Message {
     Fade(usize),
     Waited,
     Act(Act),
+    Bars(bars::Act),
+    Strip(strip::Act),
+    Own(own::Act),
+    Point(String),
+    Unpoint(String),
+    Undo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,6 +262,11 @@ pub struct Section {
     items: BTreeMap<String, String>,
     tabs: BTreeMap<String, String>,
     pub form: Option<Form>,
+    pub said: Option<String>,
+    pub bench: Bench,
+    follows: bool,
+    before: Option<Changes>,
+    touched: Option<String>,
     index: Vec<Entry>,
     turn: u64,
 }
@@ -283,6 +298,7 @@ pub struct App {
     pub search: Search,
     pub shows_menu: bool,
     pub is_ready: bool,
+    pub pointed: Option<String>,
     pub(crate) side: f32,
     pub(crate) walk: Walk,
     lit: Option<Lit>,
@@ -299,6 +315,13 @@ pub struct App {
 fn same(one: &Json, other: &Json) -> bool {
     let number = |value: &Json| value.as_f64();
     one == other || (number(one).is_some() && number(one) == number(other))
+}
+
+fn shape_of(field: &Field) -> Shape {
+    match field.kind {
+        Kind::File { round: true, .. } => Shape::Round,
+        _ => Shape::Small,
+    }
 }
 
 impl Open {
@@ -340,7 +363,11 @@ impl Open {
                 let unset = unset.as_deref().map(Pick::unset);
                 found(unset.into_iter().chain(whole), words)
             }
-            Kind::Choice { options, unset } => picks(options, unset.as_deref(), words),
+            Kind::Choice { options, unset } => {
+                let offered = options.iter().filter(|option| self.is_offered(id, option));
+                let unset = unset.as_deref().map(Pick::unset);
+                found(unset.into_iter().chain(offered.map(Pick::option)), words)
+            }
             Kind::List { options, .. } => {
                 let mut taken = self.items(field);
                 if let Some(slot) = slot.filter(|slot| *slot < taken.len()) {
@@ -353,6 +380,26 @@ impl Open {
             }
             _ => Vec::new(),
         }
+    }
+
+    fn copy_of(&self, id: &str) -> Option<(&Bars, &str)> {
+        let mut bars = self
+            .description
+            .pages
+            .iter()
+            .filter_map(|page| page.bars.as_ref());
+        bars.find_map(|bars| {
+            let screen = bars.screens.iter().find(|screen| screen.same == id)?;
+            Some((bars, screen.monitor.name.as_str()))
+        })
+    }
+
+    fn is_offered(&self, id: &str, option: &Choice) -> bool {
+        let Some((bars, name)) = self.copy_of(id) else {
+            return true;
+        };
+        let table = Table::of(self, bars);
+        table.copied(&option.value).is_none() || table.copied(name) == Some(&option.value)
     }
 
     fn option<'a>(&'a self, field: &'a Field) -> Option<&'a Choice> {
@@ -535,15 +582,12 @@ impl Open {
         show
     }
 
-    fn take(&mut self) {
-        let Some(list) = self.list.take() else {
-            return;
-        };
+    fn taken(&self) -> Option<Message> {
+        let list = self.list.as_ref()?;
         let picks = self.picks(&list.field, list.slot, &list.words);
-        if let Some(pick) = picks.get(list.marked) {
-            let value = pick.value.map(str::to_owned);
-            self.pick(&list.field, list.slot, value);
-        }
+        let pick = picks.get(list.marked)?;
+        let value = pick.value.map(str::to_owned);
+        Some(Message::Pick(list.field.clone(), value))
     }
 
     pub fn picked<'a>(&'a self, field: &'a Field, slot: Option<usize>) -> Option<&'a str> {
@@ -646,6 +690,7 @@ impl Open {
     pub fn is_wrong(&self, field: &Field) -> bool {
         let is_wrong = |changed: &Json| match field.kind {
             Kind::Font { sized: true, .. } => !fonts::is_a_size(self.size(field)),
+            Kind::Text => !field.accepts(changed) || own::is_wrong(self, field),
             _ => !field.accepts(changed),
         };
         let changed = self.changes.get(&field.id);
@@ -664,16 +709,19 @@ impl Open {
     }
 
     pub fn thumbnail(&self, field: &Field) -> Option<&Handle> {
-        let is_round = matches!(field.kind, Kind::File { round: true, .. });
-        self.drawn(self.picture(field)?, is_round)
+        self.drawn(self.picture(field)?, shape_of(field))
     }
 
     pub fn small(&self, path: &Path) -> Option<&Handle> {
-        self.drawn(path.to_owned(), false)
+        self.drawn(path.to_owned(), Shape::Small)
     }
 
-    fn drawn(&self, path: PathBuf, is_round: bool) -> Option<&Handle> {
-        self.thumbnails.get(&(path, is_round))?.0.as_ref()
+    pub fn broad(&self, path: &Path) -> Option<&Handle> {
+        self.drawn(path.to_owned(), Shape::Broad)
+    }
+
+    fn drawn(&self, path: PathBuf, shape: Shape) -> Option<&Handle> {
+        self.thumbnails.get(&(path, shape))?.0.as_ref()
     }
 
     pub fn role<'a>(&'a self, live: &'a Live, role: &str) -> Option<&'a Json> {
@@ -685,7 +733,7 @@ impl Open {
             .filter(|value| !value.is_null())
     }
 
-    fn role_picture(&self, live: &Live, role: &str) -> Option<PathBuf> {
+    pub fn role_picture(&self, live: &Live, role: &str) -> Option<PathBuf> {
         let field = live.fields.get(role);
         match field.and_then(|id| self.description.field(id)) {
             Some(field) => self.picture(field),
@@ -694,7 +742,7 @@ impl Open {
     }
 
     pub fn face(&self, live: &Live) -> Option<&Handle> {
-        self.drawn(self.role_picture(live, "face")?, true)
+        self.drawn(self.role_picture(live, "face")?, Shape::Round)
     }
 
     pub fn backdrop(&self, live: &Live, monitor: &Monitor) -> Option<(PathBuf, Fit)> {
@@ -777,11 +825,27 @@ impl Open {
 
     fn all_pictures(&self) -> BTreeSet<Small> {
         let mut all = BTreeSet::new();
+        for bars in self
+            .description
+            .pages
+            .iter()
+            .filter_map(|page| page.bars.as_ref())
+        {
+            let screens = bars.screens.iter().filter(|screen| !screen.away);
+            let backs = screens.filter_map(|one| self.backdrop(&bars.live, &one.monitor));
+            all.extend(backs.map(|(path, _)| (path, Shape::Small)));
+            let is_live = |page: &Page| page.strip.is_some();
+            if self.description.pages.iter().any(is_live)
+                && let Some(main) = Table::of(self, bars).chief()
+                && let Some((path, _)) = self.backdrop(&bars.live, &main.monitor)
+            {
+                all.insert((path, Shape::Broad));
+            }
+        }
         for (_, field) in self.description.fields() {
-            let is_round = matches!(field.kind, Kind::File { round: true, .. });
-            all.extend(self.picture(field).map(|path| (path, is_round)));
+            all.extend(self.picture(field).map(|path| (path, shape_of(field))));
             let offers = self.offers(field).into_iter();
-            all.extend(offers.map(|path| (path.to_owned(), false)));
+            all.extend(offers.map(|path| (path.to_owned(), Shape::Small)));
             if let Kind::Monitors {
                 monitors,
                 live: Some(live),
@@ -789,8 +853,19 @@ impl Open {
             } = &field.kind
             {
                 let backs = monitors.iter();
-                all.extend(backs.filter_map(|one| Some((self.backdrop(live, one)?.0, false))));
-                all.extend(self.role_picture(live, "face").map(|path| (path, true)));
+                all.extend(
+                    backs.filter_map(|one| Some((self.backdrop(live, one)?.0, Shape::Small))),
+                );
+                all.extend(
+                    self.role_picture(live, "face")
+                        .map(|path| (path, Shape::Round)),
+                );
+            }
+            if let Kind::Windows { live } = &field.kind {
+                all.extend(
+                    self.role_picture(live, "picture")
+                        .map(|path| (path, Shape::Small)),
+                );
             }
         }
         all
@@ -842,7 +917,7 @@ impl Open {
         }
     }
 
-    fn set(&mut self, id: &str, value: Json) {
+    pub(crate) fn set(&mut self, id: &str, value: Json) {
         let Some(field) = self.description.field(id) else {
             return;
         };
@@ -970,6 +1045,61 @@ fn inputs(field: &Field) -> &[Input] {
 }
 
 impl Section {
+    fn act(&mut self, act: &bars::Act, bars: &Bars) {
+        let done = self.open_mut().and_then(|open| bars::act(open, bars, act));
+        self.say(done);
+    }
+
+    fn arrange(&mut self, act: &strip::Act) {
+        let strip = self.shown_page().and_then(|page| page.strip.clone());
+        if let Some(strip) = strip {
+            let done = self.open_mut();
+            let done = done.and_then(|open| strip::act(open, &strip, act));
+            self.say(done);
+        }
+    }
+
+    fn say(&mut self, done: Option<(Changes, String)>) {
+        if let Some((before, words)) = done {
+            self.before = Some(before);
+            self.said = Some(words);
+            self.touched = None;
+            self.notice = None;
+        }
+    }
+
+    fn keep(&mut self, before: Changes, field: Option<String>) {
+        let has_undo = self.shown_page().is_some_and(has_undo);
+        let is_new = self.open().is_some_and(|open| open.changes != before);
+        if !has_undo || !is_new {
+            return;
+        }
+        if field.is_none() || self.touched != field || self.before.is_none() {
+            self.before = Some(before);
+        }
+        self.touched = field;
+        self.said = None;
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.before.is_some()
+    }
+
+    fn undo(&mut self) {
+        let before = self.before.take();
+        if let (Some(before), Some(open)) = (before, self.open_mut()) {
+            open.changes = before;
+            self.said = Some(tr!("Undone.").to_owned());
+            self.notice = None;
+        }
+    }
+
+    fn forget(&mut self) {
+        self.before = None;
+        self.touched = None;
+        self.said = None;
+    }
+
     fn new() -> Self {
         Self {
             state: State::Loading,
@@ -979,6 +1109,11 @@ impl Section {
             items: BTreeMap::new(),
             tabs: BTreeMap::new(),
             form: None,
+            said: None,
+            bench: Bench::default(),
+            follows: false,
+            before: None,
+            touched: None,
             index: Vec::new(),
             turn: 0,
         }
@@ -1073,6 +1208,7 @@ impl Section {
 
     fn go(&mut self, id: &str) -> Task<Message> {
         self.form = None;
+        self.forget();
         let page = self.shown_page();
         let page = page.filter(|page| page.item(id).is_some());
         if let Some(title) = page.map(|page| page.title.clone()) {
@@ -1144,7 +1280,8 @@ impl Section {
             let chosen = self.items.get(&page.title);
             let is_there = chosen.is_some_and(|id| page.item(id).is_some());
             let was = old.zip(chosen).and_then(|(old, id)| old.item(id));
-            if is_there && !was.is_some_and(|was| was.adds) {
+            let follows = self.follows && page.own.is_some();
+            if is_there && !(follows || was.is_some_and(|was| was.adds)) {
                 continue;
             }
             let is_new =
@@ -1159,6 +1296,33 @@ impl Section {
             };
             self.items.insert(page.title.clone(), next);
             self.form = None;
+            self.follows = false;
+        }
+    }
+
+    fn aim(&mut self, field: &str) {
+        if self.shown_page().is_some_and(|page| page.own.is_some()) {
+            let form = self.form.get_or_insert_with(Form::default);
+            form.field = field.to_owned();
+        }
+    }
+
+    fn aim_at(&mut self, input: &str) {
+        let field = self.item().and_then(|item| own::form_with(item, input));
+        if let Some(field) = field.map(|field| field.id.clone()) {
+            self.aim(&field);
+        }
+    }
+
+    fn own_part(&self) -> Option<&Item> {
+        self.shown_page()?.own.as_ref()?;
+        self.item()
+    }
+
+    pub(crate) fn set_bench(&mut self) {
+        let part = self.own_part().map(|item| item.id.as_str());
+        if part.unwrap_or_default() != self.bench.part {
+            self.bench = Bench::of(part.unwrap_or_default());
         }
     }
 }
@@ -1504,11 +1668,10 @@ impl App {
                 continue;
             }
             known.1 = true;
-            let (path, is_round) = small.clone();
-            tasks.push(Task::perform(
-                thumbnail::load(path, is_round),
-                move |handle| Message::Thumbnail(at, small.clone(), handle),
-            ));
+            let (path, shape) = small.clone();
+            tasks.push(Task::perform(thumbnail::load(path, shape), move |handle| {
+                Message::Thumbnail(at, small.clone(), handle)
+            }));
         }
         Task::batch(tasks)
     }
@@ -1580,6 +1743,7 @@ impl App {
                     return Task::none();
                 }
                 section.page = page;
+                section.forget();
                 section.form = None;
                 section.mark_item();
                 let choose = if is_other {
@@ -1746,6 +1910,7 @@ impl App {
                         if let Some(open) = section.open_mut() {
                             open.changes.clear();
                         }
+                        section.forget();
                         section.notice = Some(Notice::Saved);
                         let fade = Task::perform(pause(SAVED), move |()| Message::Fade(at));
                         return Task::batch([self.load(at), fade]);
@@ -1822,6 +1987,12 @@ impl App {
                 return self.send(at, form);
             }
             Message::Picked(..) => {}
+            Message::Point(part) => self.pointed = Some(part),
+            Message::Unpoint(part) => {
+                if self.pointed.as_ref() == Some(&part) {
+                    self.pointed = None;
+                }
+            }
             message => return self.edit(message),
         }
         Task::none()
@@ -1869,6 +2040,7 @@ impl App {
                 self.fold();
             }
             Message::Type(input, words) => {
+                section.aim_at(&input);
                 if let Some(form) = section.form.as_mut().filter(|form| !form.is_sent) {
                     form.words.insert(input, words);
                 }
@@ -1879,6 +2051,7 @@ impl App {
                 }
             }
             Message::Send(field) => {
+                section.aim(&field);
                 let known = section
                     .open()
                     .and_then(|open| open.description.field(&field));
@@ -1901,6 +2074,11 @@ impl App {
                     return self.send(at, form);
                 }
             }
+            Message::Set(id, value) if id == own::TEST => {
+                let percent = value.as_f64().unwrap_or_default().clamp(0.0, 100.0);
+                return self.own(own::Act::Test(percent as u8));
+            }
+            Message::Own(act) => return self.own(act),
             Message::Set(id, value) if section.is_at_once(&id) => {
                 let State::Open(open) = &mut section.state else {
                     return Task::none();
@@ -1914,7 +2092,19 @@ impl App {
                 );
             }
             Message::Dismiss => section.notice = None,
+            Message::Bars(act) => {
+                let bars = section.shown_page().and_then(|page| page.bars.clone());
+                if let Some(bars) = bars {
+                    section.act(&act, &bars);
+                }
+            }
+            Message::Strip(act) => section.arrange(&act),
+            Message::Undo => section.undo(),
             Message::Run(action) => {
+                if let Some(item) = section.own_part() {
+                    section.follows = action == format!("{}.{}", item.id, own::COPY);
+                    section.forget();
+                }
                 let place = place.clone();
                 return Task::perform(
                     async move { bus::run_in_place(bus::session().await?, &place, &action).await },
@@ -1957,10 +2147,28 @@ impl App {
                     }
                     _ => {}
                 }
+                let before = open.changes.clone();
+                let is_over = matches!(message, Message::Discard);
+                let touched = match &message {
+                    Message::Set(id, _) => Some(id.clone()),
+                    _ => None,
+                };
                 match message {
-                    Message::Take => open.take(),
+                    Message::Take => {
+                        if let Some(pick) = open.taken() {
+                            return self.edit(pick);
+                        }
+                        open.list = None;
+                    }
                     Message::Pick(id, value) => {
                         let slot = open.list.take().and_then(|list| list.slot);
+                        let copied = open.copy_of(&id);
+                        if let Some((bars, name)) =
+                            copied.map(|(bars, name)| (bars.clone(), name.to_owned()))
+                        {
+                            section.act(&bars::Act::Same(name, value), &bars);
+                            return Task::none();
+                        }
                         open.pick(&id, slot, value);
                     }
                     Message::Drop(id, slot) => open.arrange(&id, |items| {
@@ -2020,6 +2228,12 @@ impl App {
                     _ => {}
                 }
                 open.drop_unusable();
+                if is_over {
+                    section.bench.forget();
+                    section.forget();
+                } else {
+                    section.keep(before, touched);
+                }
                 section.notice = None;
                 return Task::batch([self.load_icons(at), self.thumbnails(at)]);
             }
@@ -2027,9 +2241,110 @@ impl App {
         Task::none()
     }
 
+    pub(crate) fn set_bench(&mut self) {
+        if let Some(section) = self.sections.get_mut(&self.chosen) {
+            section.set_bench();
+        }
+    }
+
+    fn own(&mut self, act: own::Act) -> Task<Message> {
+        self.set_bench();
+        let at = self.chosen;
+        let (Some(section), Some(place)) = (self.sections.get_mut(&at), self.places.get(at)) else {
+            return Task::none();
+        };
+        let Some(item) = section.own_part().cloned() else {
+            return Task::none();
+        };
+        let is_saving = section.saving;
+        let State::Open(open) = &mut section.state else {
+            return Task::none();
+        };
+        let bench = &mut section.bench;
+        let known = Own {
+            open: &*open,
+            item: &item,
+            bench: &*bench,
+        };
+        match act {
+            own::Act::Said(id, printed) => {
+                if id == item.id {
+                    let saved = known.saved(own::RUN);
+                    let saved = saved.to_owned();
+                    bench.say(printed, &saved);
+                }
+            }
+            own::Act::Try(command) if !command.is_empty() && !bench.is_running => {
+                let (place, id, stays) = (place.clone(), item.id.clone(), known.stays());
+                bench.is_running = true;
+                let tried = command.clone();
+                let part = item.id.clone();
+                return Task::perform(
+                    async move { bus::try_in_place(&place, &id, &command, stays).await },
+                    move |done| Message::Own(own::Act::Tried(part.clone(), tried.clone(), done)),
+                );
+            }
+            own::Act::Try(_) => {}
+            own::Act::Tried(id, command, done) => {
+                if id != item.id {
+                    return Task::none();
+                }
+                let saved = known.saved(own::RUN);
+                let keeps = !saved.is_empty() && saved != command;
+                bench.is_running = false;
+                match done {
+                    Ok(printed) => {
+                        section.said = Some(match (printed.failed, keeps) {
+                            (true, true) => {
+                                tr!("That command failed. The bar still uses the old one.")
+                                    .to_owned()
+                            }
+                            (true, false) => tr!("That command failed.").to_owned(),
+                            (false, _) => tr!("The command works.").to_owned(),
+                        });
+                        bench.trial = Some(own::Trial { command, printed });
+                    }
+                    Err(error) => section.notice = Some(Notice::Failed(error)),
+                }
+            }
+            own::Act::Press(role) => section.said = Some(known.told(role)),
+            own::Act::Paste(action) => {
+                let is_edit = action.is_edit();
+                bench.paste.perform(action);
+                let words = bench.paste.text();
+                let input = own::pasted(&item);
+                if let Some((_, input)) = input.filter(|_| is_edit) {
+                    return self.edit(Message::Type(input.to_owned(), words));
+                }
+            }
+            act if !is_saving => {
+                let touched = match &act {
+                    own::Act::Write(role, _) => Some(format!("{}.{role}", item.id)),
+                    own::Act::State(at, _) => Some(format!("{} state {at}", item.id)),
+                    _ => None,
+                };
+                if let Some(before) = own::act(open, &item, bench, &act) {
+                    open.drop_unusable();
+                    section.keep(before, touched);
+                    section.notice = None;
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
     pub fn subscription(&self) -> Subscription<Message> {
         let place = self.places.get(self.chosen).map(|place| {
             Subscription::run_with(place.clone(), bus::watch_place).map(|()| Message::Changed)
+        });
+        let part = self.places.get(self.chosen).and_then(|place| {
+            let item = self.section()?.own_part().filter(|item| !item.adds)?;
+            Some((place.clone(), item.id.clone(), item.title.clone()))
+        });
+        let part = part.map(|part| {
+            let said = Subscription::run_with(part, bus::follow_part);
+            said.map(|(id, printed)| Message::Own(own::Act::Said(id, printed)))
         });
         let colours = palette::file().map(|file| {
             Subscription::run_with(file, |file| palette::watch(file)).map(Message::Painted)
@@ -2039,6 +2354,7 @@ impl App {
         Subscription::batch(
             place
                 .into_iter()
+                .chain(part)
                 .chain(colours)
                 .chain([font, walk::watch()]),
         )

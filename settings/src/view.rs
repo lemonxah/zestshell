@@ -274,7 +274,7 @@ fn results(app: &App) -> Element<'_, Message> {
         .size(14)
         .color(palette.muted);
     let count = count.width(COUNT).align_x(Alignment::End);
-    let head = heading(Icon::Search, tr!("Results"), under, &palette);
+    let head = heading(tr!("Results"), Some(under), &palette);
     let list = responsive(move |size| {
         if hits.is_empty() {
             let words = small(tr!("No setting has these words"), &palette);

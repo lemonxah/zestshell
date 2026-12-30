@@ -1,7 +1,7 @@
 use super::power::{Charge, Kind};
+use super::trial::Board;
 use super::{Event, Tell};
-use crate::config::{Command, Config, Signs};
-use serde::Deserialize;
+use crate::config::{Command, Config};
 use std::collections::BTreeMap;
 use std::process::Stdio;
 use std::rc::Rc;
@@ -9,158 +9,23 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
+pub use zestshell_common::command::{Output, plain, read};
 
 const AGAIN: Duration = Duration::from_secs(15);
 const PATIENCE: Duration = Duration::from_secs(30);
-const LONGEST: usize = 400;
 const ID: &str = "command:";
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Output {
-    pub text: String,
-    pub tip: String,
-    pub classes: Vec<String>,
-    pub alt: String,
-    pub part: Option<f32>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Classes {
-    One(String),
-    Many(Vec<String>),
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Written {
-    text: Option<serde_json::Value>,
-    tooltip: Option<String>,
-    class: Option<Classes>,
-    alt: Option<String>,
-    percentage: Option<f32>,
-}
-
-pub fn plain(text: &str) -> String {
-    let mut plain = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find('<') {
-        let tag = &rest[start + 1..];
-        let is_tag = tag.starts_with(|letter: char| letter.is_ascii_alphabetic() || letter == '/');
-        match tag.find('>').filter(|_| is_tag) {
-            Some(end) => {
-                plain.push_str(&rest[..start]);
-                if tag[..end]
-                    .trim_end_matches(['/', ' '])
-                    .eq_ignore_ascii_case("br")
-                {
-                    plain.push('\n');
-                }
-                rest = &tag[end + 1..];
-            }
-            None => {
-                plain.push_str(&rest[..=start]);
-                rest = tag;
-            }
-        }
-    }
-    plain.push_str(rest);
-    if !plain.contains('&') {
-        return plain;
-    }
-    plain
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-}
-
-pub fn read(line: &str) -> Output {
-    let line = line.trim();
-    if line.starts_with('{')
-        && let Ok(written) = serde_json::from_str::<Written>(line)
-    {
-        let text = match written.text {
-            Some(serde_json::Value::String(text)) => text,
-            Some(serde_json::Value::Null) | None => String::new(),
-            Some(other) => other.to_string(),
-        };
-        return Output {
-            text: plain(&text).trim().chars().take(LONGEST).collect(),
-            tip: plain(&written.tooltip.unwrap_or_default()),
-            classes: match written.class {
-                Some(Classes::One(class)) => class.split_whitespace().map(str::to_owned).collect(),
-                Some(Classes::Many(classes)) => classes,
-                None => Vec::new(),
-            },
-            alt: written.alt.unwrap_or_default(),
-            part: written
-                .percentage
-                .map(|part| (part / 100.0).clamp(0.0, 1.0)),
-        };
-    }
-    Output {
-        text: line.chars().take(LONGEST).collect(),
-        ..Output::default()
-    }
-}
-
-fn filled(pattern: &str, output: &Output) -> String {
-    let mut filled = String::with_capacity(pattern.len() + output.text.len());
-    let mut rest = pattern;
-    while let Some(start) = rest.find('{') {
-        let (before, inside) = rest.split_at(start);
-        filled.push_str(before);
-        let end = inside.find('}').map_or(inside.len(), |end| end + 1);
-        let (mark, after) = inside.split_at(end);
-        match mark {
-            "{}" | "{text}" => filled.push_str(&output.text),
-            "{alt}" => filled.push_str(&output.alt),
-            "{percentage}" => {
-                if let Some(part) = output.part {
-                    filled.push_str(&format!("{:.0}", part * 100.0));
-                }
-            }
-            other => filled.push_str(other),
-        }
-        rest = after;
-    }
-    filled.push_str(rest);
-    filled
-}
 
 impl Command {
     pub fn is_empty(&self, output: &Output) -> bool {
-        self.run.is_some() && output.text.is_empty() && output.alt.is_empty()
+        self.face().is_empty(output)
     }
 
     pub fn words(&self, name: &str, output: &Output) -> String {
-        if self.is_empty(output) {
-            return String::new();
-        }
-        match &self.text {
-            Some(pattern) => filled(pattern, output),
-            None if self.run.is_none() && self.icon.is_none() => name.to_owned(),
-            None => output.text.clone(),
-        }
+        self.face().words(name, output)
     }
 
-    pub fn sign(&self, output: &Output) -> Option<&String> {
-        let own = match &self.icons {
-            Some(Signs::Steps(steps)) => output.part.and_then(|part| {
-                let at = (part * steps.len() as f32) as usize;
-                steps.get(at.min(steps.len().saturating_sub(1)))
-            }),
-            Some(Signs::States(states)) => std::iter::once(&output.alt)
-                .chain(&output.classes)
-                .find_map(|state| states.get(state))
-                .or_else(|| states.get("default")),
-            None => None,
-        };
-        own.or(self.icon.as_ref())
+    pub fn sign(&self, output: &Output) -> Option<&str> {
+        self.face().sign(output)
     }
 
     pub fn tip(&self, output: &Output) -> String {
@@ -215,30 +80,48 @@ fn shell(command: &str) -> tokio::process::Command {
     process
 }
 
-async fn follow(tell: Tell, name: String, command: String) {
+async fn follow(tell: Tell, board: Board, name: String, command: String) {
     loop {
+        let mut is_silent = true;
         if let Ok(mut child) = shell(&command).spawn()
             && let Some(output) = child.stdout.take()
         {
             let mut lines = BufReader::with_capacity(1024, output).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 tell.tell(Event::Command(name.clone(), read(&line)));
+                board.write(&name, &line);
+                is_silent = false;
             }
-            let _ = child.wait().await;
+            if let Ok(ended) = child.wait().await
+                && is_silent
+            {
+                board.end(&name, ended);
+            }
         }
         tell.tell(Event::Command(name.clone(), Output::default()));
         tokio::time::sleep(AGAIN).await;
     }
 }
 
-async fn repeat(tell: Tell, name: String, command: String, every: u64, again: Rc<Notify>) {
+async fn repeat(
+    (tell, board): (Tell, Board),
+    name: String,
+    command: String,
+    every: u64,
+    again: Rc<Notify>,
+) {
     loop {
         let output = tokio::time::timeout(PATIENCE, shell(&command).output()).await;
-        let output = output
-            .ok()
-            .and_then(Result::ok)
-            .map(|output| read(&String::from_utf8_lossy(&output.stdout)))
-            .unwrap_or_default();
+        let output = output.ok().and_then(Result::ok).map(|output| {
+            let printed = String::from_utf8_lossy(&output.stdout);
+            if output.status.success() || !printed.trim().is_empty() {
+                board.write(&name, printed.trim());
+            } else {
+                board.end(&name, output.status);
+            }
+            read(&printed)
+        });
+        let output = output.unwrap_or_default();
         tell.tell(Event::Command(name.clone(), output));
         if every == 0 {
             again.notified().await;
@@ -256,13 +139,15 @@ struct Running {
 
 pub struct Commands {
     tell: Tell,
+    board: Board,
     running: BTreeMap<String, Running>,
 }
 
 impl Commands {
-    pub fn new(tell: Tell) -> Self {
+    pub fn new(tell: Tell, board: Board) -> Self {
         Self {
             tell,
+            board,
             running: BTreeMap::new(),
         }
     }
@@ -273,6 +158,7 @@ impl Commands {
             let stays = is_same && config.uses_command(name);
             if !stays {
                 running.task.abort();
+                self.board.wipe(name);
             }
             stays
         });
@@ -302,11 +188,13 @@ impl Commands {
         };
         let again = Rc::new(Notify::new());
         let (tell, own) = (self.tell.clone(), name.to_owned());
+        let board = self.board.clone();
         let task = match command.every {
             Some(every) => {
-                tokio::task::spawn_local(repeat(tell, own, run, every, Rc::clone(&again)))
+                let again = Rc::clone(&again);
+                tokio::task::spawn_local(repeat((tell, board), own, run, every, again))
             }
-            None => tokio::task::spawn_local(follow(tell, own, run)),
+            None => tokio::task::spawn_local(follow(tell, board, own, run)),
         };
         let running = Running {
             command,
@@ -320,21 +208,6 @@ impl Commands {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_output_of_waybar_modules_is_read() {
-        let line = r#"{"text": "<span size='11pt'>85%</span>", "class": ["charging"], "tooltip": "a &amp; b<br/>c", "alt": "usb", "percentage": 85}"#;
-        let output = read(line);
-        assert_eq!(output.text, "85%");
-        assert_eq!(output.tip, "a & b\nc");
-        assert_eq!(output.classes, ["charging"]);
-        assert_eq!(output.part, Some(0.85));
-        assert_eq!(
-            read("{\"text\": 5, \"class\": \"a b\"}").classes,
-            ["a", "b"]
-        );
-        assert_eq!(read("  plain text\n").text, "plain text");
-    }
 
     #[test]
     fn a_command_with_a_battery_is_listed_while_it_tells_one() {
@@ -465,7 +338,7 @@ mod tests {
             }
         };
         tokio::task::LocalSet::new().block_on(&runtime, async {
-            let mut commands = Commands::new(Tell(sender));
+            let mut commands = Commands::new(Tell(sender), Board::default());
             commands.start(&config);
             assert_eq!(next("once").await, "1");
             commands.again("once");
@@ -478,12 +351,5 @@ mod tests {
             commands.again("nothing");
             assert_eq!(commands.running.len(), 2);
         });
-    }
-
-    #[test]
-    fn markup_is_removed_and_other_signs_stay() {
-        assert_eq!(plain("<b>1 < 2</b> &lt;a&gt;"), "1 < 2 <a>");
-        assert_eq!(plain("a < b > c"), "a < b > c");
-        assert_eq!(plain("open <b"), "open <b");
     }
 }

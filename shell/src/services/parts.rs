@@ -1,23 +1,36 @@
-use crate::config::{Command, Config, MODULES, Signs};
+use super::bars;
+use crate::config::{Command, Config, MODULES};
 use serde_json::{Value, json};
-use toml_edit::{Array, DocumentMut, InlineTable, Item, Table};
+use toml_edit::{Array, DocumentMut, InlineTable, Item as Toml, Table, TableLike};
+use zestshell_common::command::{Fault, Signs, waybar};
 use zestshell_common::tables;
-use zestshell_settings_protocol::{Choice, Field, Group, Kind, Page};
+use zestshell_settings_protocol::{
+    Button, Choice, Field, Group, Input, Item, Kind, Page, Tab, Typed,
+};
 
 pub const NEW: &str = "new-part";
+pub const MODULE: &str = "new-waybar";
+pub const UNDO: &str = "own.undo";
+const ADDS: &str = "new";
 const OWN: &str = "commands.";
 const PLACE: &str = "place";
+const NOWHERE: &str = "none";
+const NAME: &str = "name";
+const COPY: &str = "copy";
 const REMOVE: &str = "remove";
+const WHEN: &str = "when";
 const EVERY: &str = "every";
 const ICONS: &str = "icons";
+const STAYS: &str = "stays";
+const TIMED: &str = "timed";
+const ONCE: &str = "once";
 const USUAL_PAUSE: i64 = 30;
 const LONGEST_NAME: usize = 40;
-const PAUSES: [u64; 13] = [0, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
-const LISTS: [(&str, &str); 3] = [("left", "Left"), ("centre", "Middle"), ("right", "Right")];
+const PAUSES: [u64; 12] = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
+const LISTS: [&str; 3] = ["left", "centre", "right"];
 
 fn pause(seconds: u64) -> String {
     match seconds {
-        0 => "Once".into(),
         1 => "Every second".into(),
         60 => "Every minute".into(),
         3600 => "Every hour".into(),
@@ -27,169 +40,221 @@ fn pause(seconds: u64) -> String {
     }
 }
 
-fn signs(signs: Option<&Signs>) -> String {
+fn written(signs: Signs) -> Toml {
     match signs {
-        Some(Signs::Steps(steps)) => steps.join(", "),
-        Some(Signs::States(states)) => {
-            let states = states.iter().map(|(state, sign)| format!("{state}={sign}"));
-            states.collect::<Vec<_>>().join(", ")
-        }
-        None => String::new(),
+        Signs::Steps(steps) => toml_edit::value(steps.into_iter().collect::<Array>()),
+        Signs::States(states) => toml_edit::value(states.into_iter().collect::<InlineTable>()),
     }
-}
-
-fn signs_from(words: &str) -> Result<Option<Item>, String> {
-    let words: Vec<&str> = words
-        .split(',')
-        .map(str::trim)
-        .filter(|word| !word.is_empty())
-        .collect();
-    if words.is_empty() {
-        return Ok(None);
-    }
-    if !words.iter().any(|word| word.contains('=')) {
-        return Ok(Some(toml_edit::value(words.into_iter().collect::<Array>())));
-    }
-    let mut states = InlineTable::new();
-    for word in words {
-        let (state, sign) = word
-            .split_once('=')
-            .ok_or_else(|| format!("{word} has no state, such as on={word}"))?;
-        states.insert(state.trim(), sign.trim().into());
-    }
-    Ok(Some(toml_edit::value(states)))
 }
 
 fn list_of(config: &Config, name: &str) -> Option<&'static str> {
     let bar = &config.bar;
     let lists = LISTS.into_iter().zip([&bar.left, &bar.centre, &bar.right]);
     let mut holding = lists.filter(|(_, parts)| parts.iter().any(|part| part == name));
-    holding.next().map(|((list, _), _)| list)
+    holding.next().map(|(list, _)| list)
 }
 
-fn fields(config: &Config, name: &str, command: &Command) -> Vec<Field> {
-    let id = |key: &str| format!("{OWN}{name}.{key}");
-    let text = |key: &str, label: &str, value: Option<&String>, help: &str| {
+fn sides(config: &Config) -> [&'static str; 3] {
+    if config.bar.place.is_upright() {
+        ["Top", "Middle", "Bottom"]
+    } else {
+        ["Left", "Middle", "Right"]
+    }
+}
+
+fn state(config: &Config, name: &str) -> &'static str {
+    let is_upright = config.bar.place.is_upright();
+    match (list_of(config, name), is_upright) {
+        (None, _) => "Not in the bar",
+        (Some("left"), false) => "Left of the bar",
+        (Some("left"), true) => "Top of the bar",
+        (Some("centre"), _) => "Middle of the bar",
+        (_, false) => "Right of the bar",
+        (_, true) => "Bottom of the bar",
+    }
+}
+
+fn item(config: &Config, name: &str, command: &Command) -> Item {
+    let own = format!("{OWN}{name}");
+    let id = |key: &str| format!("{own}.{key}");
+    let text = |key: &str, label: &str, value: Option<&String>| {
         let value = value.map(String::as_str).unwrap_or_default();
-        let field = Field::text(&id(key), label, value, "");
-        if help.is_empty() {
-            field
-        } else {
-            field.help(help)
-        }
+        Field::text(&id(key), label, value, "")
     };
-    let choice = |key: &str, label: &str, value: Value, options: Vec<Choice>, unset: &str| {
-        let unset = Some(unset.to_owned());
-        let kind = Kind::Choice { options, unset };
-        Field::new(&id(key), label, value, Value::Null, kind)
+    let spread = |key: &str, label: &str, value: &str, usual: Value, options: Vec<Choice>| {
+        let kind = Kind::Choice {
+            options,
+            unset: None,
+        };
+        Field::new(&id(key), label, value.into(), usual, kind).spread()
     };
+    let last = "It goes last on that side. Change the order on the page Bar.";
+    let places = LISTS.into_iter().zip(sides(config));
+    let places = places.map(|(list, label)| Choice::new(list, label).note(last));
+    let nowhere = Choice::new(NOWHERE, "Not in the bar");
+    let nowhere = nowhere.note("The dashed outline is only a preview.");
+    let places = std::iter::once(nowhere).chain(places).collect();
+    let place = list_of(config, name).unwrap_or(NOWHERE);
+    let when = match command.every {
+        None => STAYS,
+        Some(0) => ONCE,
+        Some(_) => TIMED,
+    };
+    let whens = vec![
+        Choice::new(STAYS, "Keeps running")
+            .note("It stays open, and each new line replaces the last."),
+        Choice::new(TIMED, "Timed").note("It also runs after a click on the part."),
+        Choice::new(ONCE, "Once").note("When the shell starts, and after a click on the part."),
+    ];
+    let every = command.every.filter(|every| *every > 0);
+    let usual = USUAL_PAUSE.unsigned_abs();
     let mut pauses = PAUSES.to_vec();
-    pauses.extend(command.every.filter(|every| !PAUSES.contains(every)));
+    pauses.extend(every.filter(|every| !PAUSES.contains(every)));
     pauses.sort_unstable();
     let pauses = pauses
         .into_iter()
         .map(|seconds| Choice::new(seconds.to_string(), pause(seconds)));
-    let every = command.every.map(|every| every.to_string());
-    vec![
-        choice(
-            PLACE,
-            "Place",
-            json!(list_of(config, name)),
-            Choice::list(&LISTS),
-            "Not in the bar",
-        )
-        .help("At the end of this side. The order is changed on the page Bar."),
-        text(
-            "run",
-            "Command",
-            command.run.as_ref(),
-            "What it prints is shown. Without a command, the part is a button.",
-        ),
-        choice(
-            EVERY,
-            "Run the command",
-            json!(every),
-            pauses.collect(),
-            "It keeps running and prints a line for each change",
-        )
-        .help("With a time or Once, it also runs after a click on the part."),
-        text(
-            "text",
-            "Text",
-            command.text.as_ref(),
-            "{} is what the command prints, as in CPU {}. Empty shows only what it prints.",
-        ),
-        text(
-            "icon",
-            "Icon",
-            command.icon.as_ref(),
-            "A built-in icon such as cpu, an icon of the icon theme, or text.",
-        ),
-        Field::text(
-            &id(ICONS),
-            "Icons for its states",
-            &signs(command.icons.as_ref()),
+    let every = every.unwrap_or(usual).to_string();
+    let every = Field::choice(
+        &id(EVERY),
+        "Time",
+        &every,
+        &usual.to_string(),
+        pauses.collect(),
+    );
+    let icons = command.icons.as_ref().map(Signs::text);
+    let act = |key: &str, label: &str, button: &str| {
+        let kind = Kind::Action {
+            button: button.into(),
+            disabled: false,
+        };
+        Field::new(&id(key), label, Value::Null, Value::Null, kind)
+    };
+    let shown = "What the command sends";
+    let groups = vec![
+        Group::new(
             "",
-        )
-        .help("Separated by commas. moon, sun goes by the percentage. on=sun, off=moon goes by alt and class."),
-        text(
-            "longest",
-            "Longest text",
-            command.longest.as_ref(),
-            "The part keeps the width of this text. Empty hides the part while the command prints nothing.",
+            vec![spread(PLACE, "Place", place, json!(NOWHERE), places)],
         ),
-        text("tip", "Text under the pointer", command.tip.as_ref(), ""),
-        text("click", "Click", command.click.as_ref(), "A command."),
-        text("right-click", "Right click", command.right_click.as_ref(), ""),
-        text("middle-click", "Middle click", command.middle_click.as_ref(), ""),
-        text("wheel-up", "Wheel up", command.wheel_up.as_ref(), ""),
-        text("wheel-down", "Wheel down", command.wheel_down.as_ref(), ""),
-        text(
-            "battery",
-            "Name in the list of batteries",
-            command.battery.as_ref(),
-            "For a command that prints the percentage of a battery.",
+        Group::new(
+            "What it runs",
+            vec![
+                text("run", "Command", command.run.as_ref()).hint("None, just a button"),
+                spread(WHEN, "When", when, json!(STAYS), whens),
+                every.when(&id(WHEN), &[TIMED]),
+            ],
         ),
-        Field::new(
-            &id(REMOVE),
-            "Remove this part",
-            Value::Null,
-            Value::Null,
-            Kind::Action {
-                button: "Remove".into(),
-                disabled: false,
-            },
+        Group::new(
+            "This part",
+            vec![
+                Field::text(&id(NAME), "Name", name, name),
+                text("battery", "Show as a battery", command.battery.as_ref())
+                    .help("Adds its percentage to the list of batteries."),
+                act(COPY, "Duplicate this part", "Duplicate"),
+                act(REMOVE, "Remove this part", "Remove"),
+            ],
         ),
-    ]
+        Group::new(
+            "How it looks",
+            vec![
+                text("icon", "Icon", command.icon.as_ref()).hint("No icon"),
+                Field::text(
+                    &id(ICONS),
+                    "Icons for its states",
+                    &icons.unwrap_or_default(),
+                    "",
+                ),
+                text("text", "Text", command.text.as_ref())
+                    .hint("{}")
+                    .help("{} is what it prints, as in CPU {}. {percentage} and {alt} work too."),
+                text("tip", "Text under the pointer", command.tip.as_ref()).hint(shown),
+                text(
+                    "longest",
+                    "When there is nothing to show",
+                    command.longest.as_ref(),
+                )
+                .hint("Such as 100%"),
+            ],
+        ),
+        Group::new(
+            "What the mouse does",
+            vec![
+                text("click", "Click", command.click.as_ref()).hint("A command"),
+                text("right-click", "Right click", command.right_click.as_ref()).hint("A command"),
+                text(
+                    "middle-click",
+                    "Middle click",
+                    command.middle_click.as_ref(),
+                )
+                .hint("A command"),
+                text("wheel-up", "Wheel up", command.wheel_up.as_ref()).hint("A command"),
+                text("wheel-down", "Wheel down", command.wheel_down.as_ref()).hint("A command"),
+            ],
+        ),
+    ];
+    Item::new(&own, name, vec![Tab::new("", groups)])
+        .named()
+        .sign(&bars::sign(name, config))
+        .state(state(config, name))
+}
+
+fn adds() -> Item {
+    let name = Input::new(NAME, "Name", Typed::Text)
+        .least(1)
+        .hint("Such as weather");
+    let run = Input::new("run", "Command", Typed::Text)
+        .hint("Empty makes a plain button")
+        .help("What it prints is shown in the bar.");
+    let module = Input::new(
+        "module",
+        "A custom module from your waybar config",
+        Typed::Text,
+    );
+    let scratch = Field::form(
+        NEW,
+        "Start from scratch",
+        "plus",
+        vec![name, run],
+        vec![Button::new(NEW, "Add part").sends()],
+    );
+    let paste = Field::form(
+        MODULE,
+        "Paste a waybar module",
+        "clipboard",
+        vec![module.least(1).tall()],
+        vec![Button::new(MODULE, "Add").sends()],
+    );
+    let groups = vec![Group::new("", vec![scratch, paste])];
+    let item = Item::new(ADDS, "New part", vec![Tab::new("", groups)]).sign("plus");
+    Item { adds: true, ..item }
 }
 
 pub fn page(config: &Config) -> Page {
-    let name = Field::text(NEW, "Name", "", "").help("Such as weather. Its settings appear below.");
-    let commands = config.commands.iter();
-    let own = commands.map(|(name, command)| {
-        let title = Group::new(name, fields(config, name, command));
-        title.named()
-    });
-    let new = Group::new("New part", vec![name]);
-    Page::new("Your own parts", std::iter::once(new).chain(own).collect())
-        .note("Commands and buttons that can be put in the bar, as the custom modules of waybar.")
+    let own = config.commands.iter();
+    let own = own.map(|(name, command)| item(config, name, command));
+    Page {
+        items: own.chain([adds()]).collect(),
+        own: Some(Default::default()),
+        ..Page::new("Your own parts", Vec::new())
+    }
+    .note("Commands and buttons of yours that can sit in the bar.")
 }
 
-fn commands(document: &mut DocumentMut) -> Result<&mut dyn toml_edit::TableLike, String> {
+fn commands(document: &mut DocumentMut) -> Result<&mut dyn TableLike, String> {
     let new = || {
         let mut table = Table::new();
         table.set_implicit(true);
-        Item::Table(table)
+        Toml::Table(table)
     };
     let commands = document.entry("commands").or_insert_with(new);
     let commands = commands.as_table_like_mut();
     commands.ok_or_else(|| "commands is not a table".into())
 }
 
-pub fn add(document: &mut DocumentMut, name: &str) -> Result<(), String> {
+fn free<'a>(commands: &dyn TableLike, name: &'a str) -> Result<&'a str, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Ok(());
+        return Err("a part needs a name".into());
     }
     if name.chars().count() > LONGEST_NAME || name.chars().any(char::is_control) {
         return Err(format!("a name has at most {LONGEST_NAME} letters"));
@@ -197,53 +262,128 @@ pub fn add(document: &mut DocumentMut, name: &str) -> Result<(), String> {
     if MODULES.contains(&name) {
         return Err(format!("{name} is a part of zestshell. Use another name"));
     }
-    let commands = commands(document)?;
     if commands.contains_key(name) {
         return Err(format!("there is already a part named {name}"));
     }
+    Ok(name)
+}
+
+fn unused(commands: &dyn TableLike, name: &str) -> String {
+    let is_used = |name: &str| commands.contains_key(name) || MODULES.contains(&name);
+    if !is_used(name) {
+        return name.to_owned();
+    }
+    let mut names = (2..).map(|count| format!("{name} {count}"));
+    names.find(|name| !is_used(name)).unwrap_or_default()
+}
+
+fn word<'a>(value: &'a Value, key: &str) -> &'a str {
+    let word = value.get(key).and_then(Value::as_str);
+    word.unwrap_or_default().trim()
+}
+
+pub fn add(document: &mut DocumentMut, id: &str, value: &Value) -> Result<String, String> {
+    let commands = commands(document)?;
+    let (name, keys) = if id == MODULE {
+        let module = waybar(word(value, "module")).map_err(|fault| match fault {
+            Fault::Unfinished => "the module is not complete",
+            Fault::Empty => "this is not a custom module of waybar",
+        })?;
+        let name = Some(module.name.trim()).filter(|name| !name.is_empty());
+        (unused(commands, name.unwrap_or("part")), module.keys)
+    } else {
+        let name = free(commands, word(value, NAME))?.to_owned();
+        let run = word(value, "run").to_owned();
+        let keys = if run.is_empty() {
+            [("icon", "power".to_owned())].into()
+        } else {
+            [("run", run), (EVERY, USUAL_PAUSE.to_string())].into()
+        };
+        (name, keys)
+    };
     let mut table = Table::new();
-    table.insert(EVERY, toml_edit::value(USUAL_PAUSE));
-    commands.insert(name, Item::Table(table));
-    Ok(())
+    for (key, words) in keys {
+        if let Some(item) = toml(key, &words)? {
+            table.insert(key, item);
+        }
+    }
+    commands.insert(&name, Toml::Table(table));
+    Ok(name)
 }
 
 pub fn split(id: &str) -> Option<(&str, &str)> {
     id.strip_prefix(OWN)?.rsplit_once('.')
 }
 
-pub fn put(document: &mut DocumentMut, id: &str, value: &Value) -> Result<(), String> {
-    let (name, key) = split(id).ok_or_else(|| format!("{id} is not known"))?;
-    let words = value.as_str().unwrap_or_default();
-    if key == PLACE {
-        return place(document, name, Some(words).filter(|list| !list.is_empty()));
-    }
-    let item = match key {
+fn toml(key: &str, words: &str) -> Result<Option<Toml>, String> {
+    Ok(match key {
         _ if words.is_empty() => None,
         EVERY => {
             let seconds: i64 = words.parse().map_err(|_| format!("{words} is no time"))?;
             Some(toml_edit::value(seconds))
         }
-        ICONS => signs_from(words)?,
+        ICONS => Signs::read(words)?.map(written),
         _ => Some(toml_edit::value(words)),
-    };
-    let command = commands(document)?
+    })
+}
+
+fn of<'a>(document: &'a mut DocumentMut, name: &str) -> Result<&'a mut dyn TableLike, String> {
+    commands(document)?
         .get_mut(name)
-        .and_then(Item::as_table_like_mut)
-        .ok_or_else(|| format!("there is no part of your own named {name}"))?;
-    match item {
-        Some(item) => {
-            command.insert(key, item);
+        .and_then(Toml::as_table_like_mut)
+        .ok_or_else(|| format!("there is no part of your own named {name}"))
+}
+
+pub fn is_name(id: &str) -> bool {
+    split(id).is_some_and(|(_, key)| key == NAME)
+}
+
+pub fn put(document: &mut DocumentMut, id: &str, value: &Value) -> Result<(), String> {
+    let (name, key) = split(id).ok_or_else(|| format!("{id} is not known"))?;
+    let words = value.as_str().unwrap_or_default();
+    match key {
+        PLACE => {
+            let wanted = Some(words).filter(|list| LISTS.contains(list));
+            place(document, name, wanted)
         }
-        None => {
-            command.remove(key);
+        NAME if words.trim() == name || value.is_null() => Ok(()),
+        NAME => rename(document, name, words),
+        WHEN => {
+            let command = of(document, name)?;
+            let every = command.get(EVERY).and_then(Toml::as_integer);
+            match words {
+                TIMED if every.is_some_and(|every| every > 0) => {}
+                TIMED => {
+                    command.insert(EVERY, toml_edit::value(USUAL_PAUSE));
+                }
+                ONCE => {
+                    command.insert(EVERY, toml_edit::value(0));
+                }
+                _ => {
+                    command.remove(EVERY);
+                }
+            }
+            Ok(())
+        }
+        _ => {
+            let words = match key {
+                EVERY if value.is_null() => USUAL_PAUSE.to_string(),
+                _ => words.to_owned(),
+            };
+            let item = toml(key, &words)?;
+            let command = of(document, name)?;
+            match item {
+                Some(item) => command.insert(key, item),
+                None => command.remove(key),
+            };
+            Ok(())
         }
     }
-    Ok(())
 }
 
 fn place(document: &mut DocumentMut, name: &str, wanted: Option<&str>) -> Result<(), String> {
     let bar = Config::read(&document.to_string())?.bar;
-    for ((list, _), mut parts) in LISTS.into_iter().zip([bar.left, bar.centre, bar.right]) {
+    for (list, mut parts) in LISTS.into_iter().zip([bar.left, bar.centre, bar.right]) {
         let is_wanted = wanted == Some(list);
         if is_wanted == parts.iter().any(|part| part == name) {
             continue;
@@ -263,27 +403,56 @@ fn place(document: &mut DocumentMut, name: &str, wanted: Option<&str>) -> Result
     Ok(())
 }
 
-pub fn remove(document: &mut DocumentMut, id: &str) -> Result<(), String> {
-    let name = split(id).filter(|(_, key)| *key == REMOVE);
-    let (name, _) = name.ok_or_else(|| format!("{id} is not known"))?;
-    if commands(document)?.remove(name).is_none() {
-        return Err(format!("there is no part of your own named {name}"));
-    }
-    let is_other = |part: &toml_edit::Value| part.as_str() != Some(name);
-    let Some(bar) = document.get_mut("bar").and_then(Item::as_table_like_mut) else {
-        return Ok(());
+fn in_lists(document: &mut DocumentMut, mut change: impl FnMut(&mut Array)) {
+    let Some(bar) = document.get_mut("bar").and_then(Toml::as_table_like_mut) else {
+        return;
     };
-    for (list, _) in LISTS {
-        if let Some(parts) = bar.get_mut(list).and_then(Item::as_array_mut) {
-            parts.retain(is_other);
+    for list in LISTS {
+        if let Some(parts) = bar.get_mut(list).and_then(Toml::as_array_mut) {
+            change(parts);
         }
     }
-    if let Some(hidden) = bar.get_mut("hidden").and_then(Item::as_table_like_mut) {
+    if let Some(hidden) = bar.get_mut("hidden").and_then(Toml::as_table_like_mut) {
         for (_, parts) in hidden.iter_mut() {
             if let Some(parts) = parts.as_array_mut() {
-                parts.retain(is_other);
+                change(parts);
             }
         }
     }
+}
+
+fn rename(document: &mut DocumentMut, old: &str, new: &str) -> Result<(), String> {
+    let commands = commands(document)?;
+    let new = free(commands, new)?;
+    let command = commands.remove(old);
+    let command = command.ok_or_else(|| format!("there is no part of your own named {old}"))?;
+    commands.insert(new, command);
+    in_lists(document, |parts| {
+        for part in parts.iter_mut().filter(|part| part.as_str() == Some(old)) {
+            *part = new.into();
+        }
+    });
     Ok(())
+}
+
+pub fn act(document: &mut DocumentMut, id: &str) -> Result<&'static str, String> {
+    let (name, key) = split(id).ok_or_else(|| format!("{id} is not known"))?;
+    let commands = commands(document)?;
+    let missing = || format!("there is no part of your own named {name}");
+    match key {
+        COPY => {
+            let command = commands.get(name).cloned().ok_or_else(missing)?;
+            let copy = unused(commands, &format!("{name} copy"));
+            commands.insert(&copy, command);
+            Ok("The copy is added.")
+        }
+        REMOVE => {
+            commands.remove(name).ok_or_else(missing)?;
+            in_lists(document, |parts| {
+                parts.retain(|part| part.as_str() != Some(name));
+            });
+            Ok("The part is removed.")
+        }
+        _ => Err(format!("{id} is not known")),
+    }
 }

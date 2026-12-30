@@ -34,7 +34,7 @@ pub struct Stage {
     is_asleep: bool,
 }
 
-fn area(area: Rectangle) -> Area {
+pub fn area(area: Rectangle) -> Area {
     Area::new(area.x, area.y, area.width, area.height)
 }
 
@@ -47,7 +47,16 @@ fn units(area: Rectangle) -> Area {
     )
 }
 
-fn pixels(handle: &Handle) -> Option<RgbaImage> {
+pub fn cut(fit: Fit, whole: zestwall_engine::Size, own: Area, desk: Area) -> Area {
+    if fit.spreads(whole, desk.size(), own.size()) {
+        let inside = Area::new(own.x - desk.x, own.y - desk.y, own.width, own.height);
+        covered(inside, desk.size(), whole)
+    } else {
+        covered(Area::of(own.size()), own.size(), whole)
+    }
+}
+
+pub fn pixels(handle: &Handle) -> Option<RgbaImage> {
     let Handle::Rgba {
         width,
         height,
@@ -60,7 +69,7 @@ fn pixels(handle: &Handle) -> Option<RgbaImage> {
     RgbaImage::from_raw(*width, *height, pixels.to_vec())
 }
 
-fn round(picture: &mut RgbaImage, radius: f32) {
+pub fn round(picture: &mut RgbaImage, radius: f32) {
     let (width, height) = picture.dimensions();
     let corner = radius.ceil() as u32;
     let far = |at: u32, count: u32| {
@@ -93,12 +102,7 @@ impl Stage {
         };
         let whole = zestwall_engine::Size::new(*width as f32, *height as f32);
         let own = area(place);
-        let part = if fit.spreads(whole, desk.size(), own.size()) {
-            let inside = Area::new(own.x - desk.x, own.y - desk.y, own.width, own.height);
-            covered(inside, desk.size(), whole)
-        } else {
-            covered(Area::of(own.size()), own.size(), whole)
-        };
+        let part = cut(*fit, whole, own, desk);
         let part = [part.x, part.y, part.width, part.height].map(|side| side.round() as i32);
         let size = (
             place.width.round().max(1.0) as u32,
