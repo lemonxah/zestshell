@@ -433,19 +433,7 @@ fn paint<M>(
         canvas.fill(rect, node.radius, fill);
     }
     match &node.what {
-        What::Text(text) => {
-            let size = fonts.measure(text, inner.width, canvas.scale());
-            let room = (inner.width - size.width).max(0.0);
-            let x = match text.align {
-                crate::Align::Start => inner.x,
-                crate::Align::Middle => inner.x + (room / 2.0).round(),
-                crate::Align::End => inner.x + room,
-            };
-            let y = inner.y + ((inner.height - size.height) / 2.0).max(0.0);
-            let is_cut = size.width >= inner.width;
-            let x = if is_cut { inner.x } else { x };
-            fonts.draw(canvas, text, tone.ink, (x, y), inner.width);
-        }
+        What::Text(text) => fonts.draw(canvas, text, tone.ink, inner),
         What::Icon(icon, _, width) => canvas.icon(inner, *icon, tone.ink, *width),
         What::Picture(picture, covers) => canvas.picture(inner, node.radius, picture, *covers),
         What::Slider { fill, back, .. } => {

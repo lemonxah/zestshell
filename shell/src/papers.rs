@@ -1,9 +1,14 @@
-use std::collections::HashMap;
+use crate::walls::Walls;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::Write;
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zestshell_common::files;
-use zestshell_common::tr;
+use zestshell_common::{lang, tr};
 use zestshell_ui::Picture;
 
 pub const COLUMNS: usize = 4;
@@ -119,6 +124,91 @@ pub struct Group {
 
 const NEWEST: usize = 30;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Wish {
+    pub title: String,
+    pub monitor: Option<String>,
+    pub every: Option<PathBuf>,
+    pub own: BTreeMap<String, PathBuf>,
+    pub endings: Vec<String>,
+}
+
+pub struct Asker {
+    wish: Wish,
+    stream: UnixStream,
+}
+
+impl Wish {
+    fn fits(&self, paper: &Paper) -> bool {
+        let is_one_line = paper.path.to_str().is_some_and(|path| !path.contains('\n'));
+        is_one_line && (self.endings.is_empty() || self.endings.contains(&ending(&paper.path)))
+    }
+}
+
+impl Asker {
+    pub fn new(wish: Wish, stream: UnixStream) -> Self {
+        Self { wish, stream }
+    }
+
+    pub fn title(&self) -> &str {
+        lang::known(&self.wish.title).unwrap_or(&self.wish.title)
+    }
+
+    fn shown(&self, monitor: Option<&str>) -> Option<PathBuf> {
+        let own = monitor.and_then(|monitor| self.wish.own.get(monitor));
+        own.or(self.wish.every.as_ref()).cloned()
+    }
+
+    fn tell(&mut self, monitor: Option<&str>, path: &Path) -> bool {
+        match monitor {
+            Some(monitor) => {
+                self.wish.own.insert(monitor.to_owned(), path.to_owned());
+            }
+            None => {
+                self.wish.own.clear();
+                self.wish.every = Some(path.to_owned());
+            }
+        }
+        let line = format!("{}\t{}\n", monitor.unwrap_or_default(), path.display());
+        self.stream.write_all(line.as_bytes()).is_ok()
+    }
+}
+
+impl Drop for Asker {
+    fn drop(&mut self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+}
+
+fn groups(papers: &[Paper]) -> Vec<Group> {
+    let mut names: Vec<&str> = papers.iter().map(|paper| paper.group.as_str()).collect();
+    names.sort_unstable_by_key(|name| name.to_lowercase());
+    names.dedup();
+    let mut groups = vec![
+        Group {
+            folder: String::new(),
+            title: tr!("Newest").into(),
+            count: papers.len().min(NEWEST),
+        },
+        Group {
+            folder: String::new(),
+            title: tr!("All").into(),
+            count: papers.len(),
+        },
+    ];
+    groups.extend(names.into_iter().map(|name| Group {
+        folder: name.to_owned(),
+        title: if name.is_empty() {
+            tr!("Other").into()
+        } else {
+            name.to_owned()
+        },
+        count: papers.iter().filter(|paper| paper.group == name).count(),
+    }));
+    groups
+}
+
 pub struct Papers {
     pub papers: Vec<Paper>,
     pub groups: Vec<Group>,
@@ -130,39 +220,16 @@ pub struct Papers {
     pub monitor: Option<String>,
     pub asked: Option<String>,
     pub waits: usize,
+    pub asker: Option<Asker>,
     found: Vec<usize>,
     pictures: HashMap<PathBuf, Option<Picture>>,
 }
 
 impl Papers {
     pub fn new(papers: Vec<Paper>, current: Option<PathBuf>) -> Self {
-        let mut names: Vec<&str> = papers.iter().map(|paper| paper.group.as_str()).collect();
-        names.sort_unstable_by_key(|name| name.to_lowercase());
-        names.dedup();
-        let mut groups = vec![
-            Group {
-                folder: String::new(),
-                title: tr!("Newest").into(),
-                count: papers.len().min(NEWEST),
-            },
-            Group {
-                folder: String::new(),
-                title: tr!("All").into(),
-                count: papers.len(),
-            },
-        ];
-        groups.extend(names.into_iter().map(|name| Group {
-            folder: name.to_owned(),
-            title: if name.is_empty() {
-                tr!("Other").into()
-            } else {
-                name.to_owned()
-            },
-            count: papers.iter().filter(|paper| paper.group == name).count(),
-        }));
         let mut papers = Self {
+            groups: groups(&papers),
             papers,
-            groups,
             group: 1,
             query: String::new(),
             chosen: 0,
@@ -171,6 +238,7 @@ impl Papers {
             monitor: None,
             asked: None,
             waits: 0,
+            asker: None,
             found: Vec::new(),
             pictures: HashMap::new(),
         };
@@ -219,6 +287,34 @@ impl Papers {
         self.asked = Some(monitor.clone());
         self.show_on(Some(monitor), current);
         self.search();
+    }
+
+    pub fn serve(&mut self, asker: Asker) {
+        self.papers.retain(|paper| asker.wish.fits(paper));
+        self.groups = groups(&self.papers);
+        self.asked.clone_from(&asker.wish.monitor);
+        self.monitor.clone_from(&asker.wish.monitor);
+        self.asker = Some(asker);
+        self.current = self.shown_on(self.monitor.as_deref());
+        self.search();
+    }
+
+    pub fn shown_on(&self, monitor: Option<&str>) -> Option<PathBuf> {
+        match &self.asker {
+            Some(asker) => asker.shown(monitor),
+            None => Walls::load().shown(monitor),
+        }
+    }
+
+    pub fn tell(&mut self, path: &Path) -> Option<bool> {
+        let monitor = self.monitor.as_deref();
+        self.asker.as_mut().map(|asker| asker.tell(monitor, path))
+    }
+
+    pub fn choose_other(&mut self, number: usize) {
+        let others = self.found.len().saturating_sub(1).max(1);
+        let next = self.chosen + 1 + number % others;
+        self.choose(next % self.found.len().max(1));
     }
 
     pub fn monitors<'a>(&'a self, connected: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
@@ -364,6 +460,55 @@ mod tests {
         papers.show_on(None, Some("/w/g/3.png".into()));
         assert_eq!((papers.chosen, papers.first), (30, first));
         assert_eq!(papers.monitors(["A"].into_iter()), ["A", "B"]);
+    }
+
+    #[test]
+    fn a_picker_of_a_program_tells_it_what_is_chosen() {
+        let list = (0..40).map(|at| paper(&at.to_string(), "g", at)).collect();
+        let mut papers = Papers::new(list, Some("/w/g/3.png".into()));
+        papers.papers[5].path = "/w/g/5.mp4".into();
+        papers.papers[6].path = "/w/g/6\n.png".into();
+        let (stream, mut heard) = UnixStream::pair().unwrap();
+        let _watched = stream.try_clone().unwrap();
+        let wish = Wish {
+            title: "Lock".into(),
+            monitor: Some("B".into()),
+            every: Some("/w/g/1.png".into()),
+            own: BTreeMap::from([("B".into(), "/w/g/30.png".into())]),
+            endings: vec!["png".into()],
+        };
+        papers.serve(Asker::new(wish, stream));
+        assert_eq!((papers.len(), papers.groups[1].count), (38, 38));
+        let chosen = |papers: &Papers| papers.at(papers.chosen).unwrap().path.clone();
+        assert_eq!(chosen(&papers), Path::new("/w/g/30.png"));
+        assert_eq!(papers.monitors(["A"].into_iter()), ["A", "B"]);
+        assert_eq!(papers.shown_on(Some("A")), Some("/w/g/1.png".into()));
+        assert_eq!(papers.tell(Path::new("/w/g/7.png")), Some(true));
+        assert_eq!(papers.shown_on(Some("B")), Some("/w/g/7.png".into()));
+        papers.show_on(None, None);
+        assert_eq!(papers.tell(Path::new("/w/g/8.png")), Some(true));
+        assert_eq!(papers.shown_on(Some("B")), Some("/w/g/8.png".into()));
+        drop(papers);
+        let mut told = String::new();
+        std::io::Read::read_to_string(&mut heard, &mut told).unwrap();
+        assert_eq!(told, "B\t/w/g/7.png\n\t/w/g/8.png\n");
+    }
+
+    #[test]
+    fn another_picture_is_never_the_chosen_one() {
+        let list = (0..5).map(|at| paper(&at.to_string(), "g", at)).collect();
+        let mut papers = Papers::new(list, None);
+        for number in 0..20 {
+            let before = papers.chosen;
+            papers.choose_other(number);
+            assert_ne!(papers.chosen, before);
+        }
+        for count in [0, 1] {
+            let list = (0..count).map(|at| paper("a", "g", at)).collect();
+            let mut papers = Papers::new(list, None);
+            papers.choose_other(3);
+            assert_eq!(papers.chosen, 0);
+        }
     }
 
     #[test]

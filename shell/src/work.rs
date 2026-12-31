@@ -333,6 +333,14 @@ pub fn set_wallpaper(file: &Path, monitor: Option<&str>) -> Result<(), String> {
     renew(&config, mode(), false)
 }
 
+pub fn chance() -> usize {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            since.subsec_nanos() as usize ^ since.as_secs() as usize
+        })
+}
+
 pub fn random_wallpaper() -> Result<(), String> {
     let config = Config::load(&config::file())?;
     let current = Walls::load().background();
@@ -341,12 +349,7 @@ pub fn random_wallpaper() -> Result<(), String> {
     if list.is_empty() {
         return Err("there is no other wallpaper in the folders".into());
     }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            since.subsec_nanos() as usize ^ since.as_secs() as usize
-        });
-    let paper: &Paper = &list[now % list.len()];
+    let paper: &Paper = &list[chance() % list.len()];
     set_wallpaper(&paper.path, None)?;
     println!("{}", paper.path.display());
     Ok(())

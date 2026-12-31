@@ -2,7 +2,7 @@ use super::launcher::{entry_line, position};
 use super::words::{choice, tab};
 use super::{SMALL, View, button, chip, quiet, sheet};
 use crate::message::Message;
-use crate::papers::{COLUMNS, Paper, Papers, ROWS};
+use crate::papers::{Asker, COLUMNS, Paper, Papers, ROWS};
 use crate::state::State;
 use zestshell_common::tr;
 use zestshell_ui::{
@@ -113,7 +113,9 @@ pub fn papers(state: &State) -> View {
         }
     }
     let groups = column(lines.into_iter().map(|line| row(line).gap(6.0))).gap(6.0);
-    let mut monitors = vec![quiet(tr!("Show on"), look)];
+    let asker = papers.asker.as_ref().map(Asker::title);
+    let title = asker.filter(|title| !title.is_empty());
+    let mut monitors = vec![quiet(title.unwrap_or(tr!("Show on")), look)];
     let is_on = papers.monitor.is_none();
     let all = chip(tr!("All monitors"), is_on, look).on(Message::PaperMonitor(None));
     monitors.push(choice(all, is_on));

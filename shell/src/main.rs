@@ -52,6 +52,13 @@ Commands for the shell that is running:
                                           Open or close the launcher
   wallpapers                              Open or close the wallpaper picker
   wallpapers --monitor <name>             Open it for the wallpaper of one monitor
+  wallpapers --print [options]            Open it to choose pictures for another program. The
+                                          wallpaper stays. Prints a line for each choice: the
+                                          monitor, which is empty for all, a tab and the file.
+                                          Ends when the picker closes:
+                                          --monitor <name> --used [<name>=]<file>
+                                          --endings <png,jpg> --title <text>. --check opens
+                                          nothing and ends with 0 if it can be opened
   shortcuts                               Open or close the list of keyboard shortcuts
   control | calendar | notifications | system | mixer | power
                                           Open or close this popup
@@ -130,6 +137,15 @@ fn choose(words: &[String]) -> Result<(), String> {
     say(&format!("{answer}\n"))
 }
 
+fn choose_wallpaper(words: &[String]) -> Result<(), String> {
+    match remote::wish(words)? {
+        Some(wish) => {
+            remote::choose_wallpaper(wish, |line| std::io::stdout().write_all(line.as_bytes()))
+        }
+        None => remote::tell(&["wallpapers", "--print", "--check"]).map(drop),
+    }
+}
+
 fn confirm(words: &[String]) -> Result<(), String> {
     let request = remote::Request::Confirm(remote::confirmation(words)?);
     match remote::send(&request) {
@@ -179,6 +195,7 @@ fn run() -> Result<(), String> {
         ["dmenu", ..] => choose(&words[1..]),
         ["record", rest @ ..] => capture::record::run(rest),
         ["confirm", ..] => confirm(&words[1..]),
+        ["wallpapers", "--print", ..] => choose_wallpaper(&words[2..]),
         ["caps-lock"] => caps_lock(),
         [order, names @ ..] if control::Order::named(order).is_some() => {
             let order = control::Order::named(order).ok_or_else(String::new)?;

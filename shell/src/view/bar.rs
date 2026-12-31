@@ -343,7 +343,9 @@ impl<'a> Strip<'a> {
             } else if shows_app {
                 image(of_window(state, &slot.class, SMALL_ICON), SMALL_ICON, look)
             } else {
-                text(words, state.config.bar.text_size, ink).weight(700)
+                text(words, state.config.bar.text_size, ink)
+                    .weight(700)
+                    .align(Align::Middle)
             };
             let mut layers = Vec::new();
             if slot.is_active {

@@ -1,7 +1,7 @@
 use crate::canvas::Canvas;
 use crate::colour::Colour;
 use crate::emoji;
-use crate::node::{Align, Size};
+use crate::node::{Align, Rect, Size};
 use cosmic_text::fontdb::{Database, Source};
 use cosmic_text::{
     Attrs, Buffer, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag, FontFeatures, FontSystem,
@@ -13,6 +13,8 @@ use std::process::{Command, Stdio};
 
 const LINE: f32 = 1.3;
 const NARROW: f32 = 1.5;
+const LETTER: f32 = 100.0;
+const USUAL_CAPITAL: f32 = 0.7;
 const ENDLESS: f32 = 1e6;
 const MOST_IMAGES: usize = 1200;
 const CUTS: usize = 6;
@@ -43,6 +45,7 @@ struct Key {
 struct Shaped {
     buffer: Buffer,
     size: Size,
+    is_placed: bool,
     used: bool,
 }
 
@@ -52,6 +55,7 @@ pub struct Fonts {
     family: String,
     emoji: Option<String>,
     shaped: HashMap<Key, Shaped>,
+    capitals: HashMap<u16, f32>,
     tried: HashSet<char>,
     files: HashSet<PathBuf>,
 }
@@ -121,6 +125,7 @@ impl Fonts {
             family: name,
             emoji: None,
             shaped: HashMap::new(),
+            capitals: HashMap::new(),
             tried: HashSet::new(),
             files,
         }
@@ -177,6 +182,7 @@ impl Fonts {
         Shaped {
             buffer,
             size,
+            is_placed: key.width.is_some(),
             used: true,
         }
     }
@@ -299,28 +305,62 @@ impl Fonts {
         size
     }
 
-    pub(crate) fn draw(
-        &mut self,
-        canvas: &mut Canvas<'_>,
-        text: &Text,
-        ink: Colour,
-        (x, y): (f32, f32),
-        width: f32,
-    ) {
+    fn capital(&mut self, weight: u16) -> f32 {
+        if let Some(capital) = self.capitals.get(&weight) {
+            return *capital;
+        }
+        let buffer = self.shape_once(&Key {
+            text: "H".into(),
+            size: LETTER.to_bits(),
+            weight,
+            width: None,
+            lines: 1,
+            align: Align::Start,
+        });
+        let glyph = buffer.layout_runs().next();
+        let glyph = glyph.and_then(|run| Some(run.glyphs.first()?.physical((0.0, 0.0), 1.0)));
+        let image = glyph.and_then(|glyph| {
+            let image = self.images.get_image(&mut self.system, glyph.cache_key);
+            image.as_ref().map(|image| image.placement.top as f32)
+        });
+        let capital = image.map(|top| top / LETTER);
+        let capital = capital.filter(|part| (0.3..1.2).contains(part));
+        let capital = capital.unwrap_or(USUAL_CAPITAL);
+        self.capitals.insert(weight, capital);
+        capital
+    }
+
+    pub(crate) fn draw(&mut self, canvas: &mut Canvas<'_>, text: &Text, ink: Colour, area: Rect) {
         let scale = canvas.scale();
+        let width = area.width;
         let is_narrow = width < text.size * NARROW;
         if is_narrow && self.measure(text, ENDLESS, scale).width > width.ceil() {
             return;
         }
+        let capital = self.capital(text.weight) * text.size * scale;
         let shaped = self.find(text, width, scale);
-        let (left, top) = ((x * scale).round(), (y * scale).round());
+        let across = (width * scale - shaped.size.width).max(0.0);
+        let before = match text.align {
+            Align::Middle if !shaped.is_placed => across / 2.0,
+            Align::End if !shaped.is_placed => across,
+            _ => 0.0,
+        };
+        let left = (area.x * scale + before).round();
+        let above = (area.height * scale - shaped.size.height) / 2.0;
+        let above = if text.lines > 1 {
+            above.max(0.0)
+        } else {
+            above
+        };
+        let top = area.y * scale + above;
         let glyphs: Vec<_> = shaped
             .buffer
             .layout_runs()
             .flat_map(|run| {
+                let base = (top + run.line_top + (run.line_height + capital) / 2.0).round();
                 run.glyphs
                     .iter()
-                    .map(move |glyph| glyph.physical((left, top + run.line_y), 1.0))
+                    .map(move |glyph| glyph.physical((left, base), 1.0))
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -385,8 +425,8 @@ impl Fonts {
             align: Align::Start,
             room: Vec::new(),
         };
-        let y = y + (height - (size * LINE).round()) / 2.0;
-        self.draw(canvas, &text, ink, (x, y), ENDLESS);
+        let area = Rect::new(x, y, ENDLESS, height);
+        self.draw(canvas, &text, ink, area);
     }
 
     pub fn sweep(&mut self) {

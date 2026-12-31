@@ -758,7 +758,16 @@ impl Shell {
                     let watched = stream.try_clone();
                     let id = self.state.confirm(about, stream);
                     if let Ok(watched) = watched {
-                        self.watch_asker(watched, id);
+                        self.watch_asker(watched, move |state| state.forget_confirm(id));
+                    }
+                    self.after_message();
+                    continue;
+                }
+                Ok(Request::Wallpaper(wish)) => {
+                    let watched = stream.try_clone();
+                    let id = self.state.choose_paper(wish, stream);
+                    if let (Ok(watched), Some(id)) = (watched, id) {
+                        self.watch_asker(watched, move |state| state.forget_paper(id));
                     }
                     self.after_message();
                     continue;
@@ -774,10 +783,10 @@ impl Shell {
         }
     }
 
-    fn watch_asker(&mut self, asker: UnixStream, id: u32) {
+    fn watch_asker(&mut self, asker: UnixStream, forget: impl Fn(&mut State) + 'static) {
         let source = Generic::new(asker, Interest::READ, Trigger::Level);
         let watched = self.handle.insert_source(source, move |_, _, shell| {
-            shell.state.forget_confirm(id);
+            forget(&mut shell.state);
             shell.is_stale = true;
             Ok(PostAction::Remove)
         });
@@ -798,6 +807,7 @@ impl Shell {
             }
             ["wallpapers"] => Message::Toggle(Panel::Papers),
             ["wallpapers", "--monitor", name] => Message::PapersFor((*name).to_owned()),
+            ["wallpapers", "--print", "--check"] => return Ok(String::new()),
             ["shortcuts"] => Message::Toggle(Panel::Shortcuts),
             ["control"] => Message::Toggle(Panel::Control),
             ["calendar"] => Message::Toggle(Panel::Calendar),

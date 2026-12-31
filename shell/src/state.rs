@@ -10,7 +10,7 @@ use crate::look::Look;
 use crate::message::{Message, Panel, Press, Section, Session};
 use crate::mixer::{Fold, Mixer};
 use crate::notes::Notes;
-use crate::papers::{self, Papers};
+use crate::papers::{self, Asker, Papers, Wish};
 use crate::secret::Secret;
 use crate::services::bluetooth::Bluetooth;
 use crate::services::commands::{self, Output};
@@ -335,7 +335,7 @@ impl State {
         self.use_icons();
         self.icons.borrow_mut().reload();
         if let Some(papers) = &mut self.papers {
-            papers.current = Walls::load().shown(papers.monitor.as_deref());
+            papers.current = papers.shown_on(papers.monitor.as_deref());
         }
     }
 
@@ -915,6 +915,30 @@ impl State {
         }
     }
 
+    pub fn choose_paper(&mut self, wish: Wish, asker: UnixStream) -> Option<u32> {
+        let mut asker = asker;
+        self.open(Panel::Papers, None, None);
+        let (Some(papers), Some(popup)) = (&mut self.papers, &self.popup) else {
+            let _ = asker.write_all(b"ethe wallpaper picker cannot be opened now");
+            return None;
+        };
+        let _ = asker.write_all(b"y");
+        papers.serve(Asker::new(wish, asker));
+        papers.load_pictures();
+        Some(popup.id)
+    }
+
+    pub fn forget_paper(&mut self, id: u32) {
+        let is_open = self.popup.as_ref().is_some_and(|popup| popup.id == id);
+        let is_asked = self
+            .papers
+            .as_ref()
+            .is_some_and(|papers| papers.asker.is_some());
+        if is_open && is_asked {
+            self.close();
+        }
+    }
+
     fn listen(&self) {
         self.order(Order::Sound(self.mixer.listens()));
     }
@@ -1415,11 +1439,18 @@ impl State {
             }
             Message::PaperMonitor(monitor) => {
                 if let Some(papers) = &mut self.papers {
-                    let current = Walls::load().shown(monitor.as_deref());
+                    let current = papers.shown_on(monitor.as_deref());
                     papers.show_on(monitor, current);
                 }
             }
-            Message::RandomPaper => work::start(&["wallpaper", "random"]),
+            Message::RandomPaper => match &mut self.papers {
+                Some(papers) if papers.asker.is_some() => {
+                    papers.choose_other(work::chance());
+                    papers.load_pictures();
+                    self.accept_paper();
+                }
+                _ => work::start(&["wallpaper", "random"]),
+            },
             Message::Session(session) => self.end(session),
             Message::Decide(is_yes) => self.decide(is_yes),
             Message::Account(at) => {
@@ -1674,6 +1705,12 @@ impl State {
             return;
         };
         papers.current = Some(path.clone());
+        if let Some(is_told) = papers.tell(&path) {
+            if !is_told {
+                self.close();
+            }
+            return;
+        }
         let path = path.to_string_lossy();
         match &papers.monitor {
             Some(monitor) => {
@@ -2247,6 +2284,64 @@ mod tests {
         state.desktop.monitors[1] = monitor("DP-3", "hdredid");
         state.use_lights(vec![light("DP-3", Way::Lamp)]);
         assert_eq!(ways(&state), [Way::Drawn, Way::Lamp]);
+    }
+
+    #[test]
+    fn a_program_gets_the_wallpaper_that_is_chosen_for_it() {
+        use std::io::Read;
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["one.png", "two.png"] {
+            std::fs::write(folder.path().join(name), "").unwrap();
+        }
+        let (orders, _heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut config = Config::default();
+        config.wallpapers.folders = vec![folder.path().display().to_string()];
+        let mut state = State::bare(config, Look::default(), orders);
+        let ask = |state: &mut State| {
+            let (asker, answer) = UnixStream::pair().unwrap();
+            let wish = Wish {
+                monitor: Some("DP-1".into()),
+                ..Wish::default()
+            };
+            (state.choose_paper(wish, asker), answer)
+        };
+        let read = |mut answer: UnixStream| {
+            let mut text = String::new();
+            answer.read_to_string(&mut text).unwrap();
+            text
+        };
+        let (none, refused) = ask(&mut state);
+        assert!(none.is_none() && read(refused).starts_with('e'));
+
+        state.desktop.monitors = vec![desktop::Monitor {
+            name: "DP-1".into(),
+            focused: true,
+            ..desktop::Monitor::default()
+        }];
+        let (first, replaced) = ask(&mut state);
+        let (second, answer) = ask(&mut state);
+        assert_eq!(read(replaced), "y");
+        state.forget_paper(first.unwrap());
+        assert!(state.is_open(Panel::Papers));
+        let place = state.papers.as_ref().unwrap();
+        let place = (0..2).find(|at| place.at(*at).unwrap().name() == "two");
+        state.handle(Message::Paper(place.unwrap()), None, None);
+        state.handle(Message::PaperMonitor(None), None, None);
+        state.handle(Message::RandomPaper, None, None);
+        assert!(state.is_open(Panel::Papers));
+        state.close();
+        let folder = folder.path().display();
+        let told = format!("yDP-1\t{folder}/two.png\n\t{folder}/one.png\n");
+        assert_eq!(read(answer), told);
+
+        let (third, answer) = ask(&mut state);
+        drop(answer);
+        state.handle(Message::Paper(0), None, None);
+        assert!(!state.is_open(Panel::Papers));
+        assert_ne!(second, third);
+        let (last, _answer) = ask(&mut state);
+        state.forget_paper(last.unwrap());
+        assert!(!state.is_open(Panel::Papers));
     }
 
     #[test]

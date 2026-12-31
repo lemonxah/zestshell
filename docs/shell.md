@@ -470,6 +470,16 @@ templates = ["~/.config/zesthue/matugen.toml"]
 after = ["hyprctl reload"]
 ```
 
+`zestshell wallpapers --print` opens the picker for another program. The wallpaper stays as it is. Each choice is printed as a line with the name of the monitor, a tab and the file. The name is empty for all monitors. The picker stays open after a choice, and the command ends when it closes. zestlogin uses it for the background of the login and lock screen.
+
+| Option | Meaning |
+| --- | --- |
+| `--monitor <name>` | The monitor that is chosen when the picker opens |
+| `--used <file>`, `--used <name>=<file>` | The present file, for all monitors or for one. It is marked in the picker |
+| `--endings <png,jpg>` | Show only files with these endings |
+| `--title <text>` | Shown before the monitors |
+| `--check` | Open nothing. Ends with 0 if the picker can be opened |
+
 `zestshell wallpaper set <file>`, `zestshell wallpaper random` and the picker give the file to `zestwall`. With `--monitor`, the file is for one monitor. `zestshell theme dark|light|toggle` makes the same colours for the other mode, and `zestshell theme refresh` makes them again.
 
 The colours are made again when a wallpaper or one of these settings changes, also when the change comes from the settings app or from `zestwall`.

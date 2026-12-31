@@ -1,6 +1,6 @@
 use zestshell_ui::{
-    Board, Button, Canvas, Colour, Fonts, Length, Node, Size, Told, column, row, scroll, slider,
-    space, text, thirds,
+    Align, Board, Button, Canvas, Colour, Fonts, Length, Node, Size, Told, column, row, scroll,
+    slider, space, text, thirds,
 };
 
 const INK: Colour = Colour::new(255, 255, 255, 255);
@@ -173,4 +173,34 @@ fn long_text_is_cut_to_its_lines() {
     let three = height(3);
     assert_eq!(three.height, one.height * 3.0);
     assert!(height(30).height > three.height);
+}
+
+#[test]
+fn letters_are_in_the_middle_at_every_scale() {
+    let mut fonts = Fonts::new("sans-serif");
+    let (wide, high) = (61.0, 30.0);
+    for scale in [0.75_f32, 0.85, 1.0, 1.15, 1.25, 1.5, 2.0] {
+        for (size, weight) in [(11.0, 400), (13.0, 600), (14.0, 700)] {
+            let words = text("H", size, INK).weight(weight).align(Align::Middle);
+            let mut board: Board<u8> = Board::default();
+            board.show(row([words.wide()]).height(Length::Px(high)));
+            let across = (wide * scale).round() as usize;
+            let down = (high * scale).round() as usize;
+            let mut data = vec![0; across * down * 4];
+            let mut canvas = Canvas::new(&mut data, across as u32, down as u32, scale).unwrap();
+            board.draw(&mut canvas, Size::new(wide, high), &mut fonts, INK);
+            let (mut ink, mut x, mut y) = (0.0, 0.0, 0.0);
+            for (at, pixel) in data.chunks(4).enumerate() {
+                let own = f32::from(pixel[3]);
+                ink += own;
+                x += own * ((at % across) as f32 + 0.5);
+                y += own * ((at / across) as f32 + 0.5);
+            }
+            let away = (x / ink - wide * scale / 2.0, y / ink - high * scale / 2.0);
+            assert!(
+                away.0.abs() < 1.1 && away.1.abs() < 0.8,
+                "{scale} {size}: {away:?}"
+            );
+        }
+    }
 }

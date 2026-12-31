@@ -1,5 +1,6 @@
 use crate::dialog::Confirmation;
 use crate::launcher::Question;
+use crate::papers::Wish;
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -15,6 +16,7 @@ pub enum Request {
     Words(Vec<String>),
     Ask(Question),
     Confirm(Confirmation),
+    Wallpaper(Wish),
 }
 
 pub fn path() -> PathBuf {
@@ -61,6 +63,64 @@ pub fn quit() -> bool {
         stream.read(&mut [0])
     };
     UnixStream::connect(path()).and_then(ask).is_ok()
+}
+
+pub fn choose_wallpaper(
+    wish: Wish,
+    mut hear: impl FnMut(&str) -> io::Result<()>,
+) -> Result<(), String> {
+    let text = |error: io::Error| error.to_string();
+    let request = serde_json::to_string(&Request::Wallpaper(wish)).map_err(|e| e.to_string())?;
+    let mut stream = UnixStream::connect(path())
+        .map_err(|_| "zestshell is not running on this display".to_owned())?;
+    stream
+        .write_all(format!("{request}\n").as_bytes())
+        .map_err(text)?;
+    let mut kind = [0];
+    stream.read_exact(&mut kind).map_err(text)?;
+    if kind != *b"y" {
+        let mut problem = String::new();
+        stream.read_to_string(&mut problem).map_err(text)?;
+        return Err(problem);
+    }
+    for line in BufReader::new(stream).lines() {
+        hear(&(line.map_err(text)? + "\n")).map_err(text)?;
+    }
+    Ok(())
+}
+
+pub fn wish(words: &[String]) -> Result<Option<Wish>, String> {
+    let mut wish = Wish::default();
+    let mut only_checks = false;
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        let mut value = || {
+            words
+                .next()
+                .cloned()
+                .ok_or_else(|| format!("{word} needs a value"))
+        };
+        match word.as_str() {
+            "--check" => only_checks = true,
+            "--title" => wish.title = value()?,
+            "--monitor" => wish.monitor = Some(value()?),
+            "--endings" => {
+                let endings = value()?.to_lowercase();
+                wish.endings = endings.split(',').map(str::to_owned).collect();
+            }
+            "--used" => {
+                let used = value()?;
+                match used.split_once('=').filter(|_| !used.starts_with('/')) {
+                    Some((monitor, file)) => {
+                        wish.own.insert(monitor.to_owned(), file.into());
+                    }
+                    None => wish.every = Some(used.into()),
+                }
+            }
+            _ => return Err(format!("{word} is not known")),
+        }
+    }
+    Ok((!only_checks).then_some(wish))
 }
 
 pub fn confirmation(words: &[String]) -> Result<Confirmation, String> {
@@ -196,6 +256,35 @@ mod tests {
         ] {
             assert!(read(wrong).is_err(), "{wrong:?}");
         }
+    }
+
+    #[test]
+    fn a_wish_for_a_picture_is_read() {
+        let read = |words: &[&str]| {
+            let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+            wish(&words)
+        };
+        let words = [
+            "--monitor",
+            "DP-1",
+            "--used",
+            "/a=b.png",
+            "--used",
+            "DP-1=/c=d.png",
+            "--endings",
+            "png,MP4",
+            "--title",
+            "Lock",
+        ];
+        let known = read(&words).unwrap().unwrap();
+        assert_eq!(known.monitor.as_deref(), Some("DP-1"));
+        assert_eq!(known.every, Some("/a=b.png".into()));
+        assert_eq!(known.own["DP-1"], PathBuf::from("/c=d.png"));
+        assert_eq!(known.endings, ["png", "mp4"]);
+        assert_eq!(known.title, "Lock");
+        assert_eq!(read(&["--check"]).unwrap(), None);
+        assert_eq!(read(&[]).unwrap(), Some(Wish::default()));
+        assert!(read(&["--used"]).is_err() && read(&["a.png"]).is_err());
     }
 
     #[test]
