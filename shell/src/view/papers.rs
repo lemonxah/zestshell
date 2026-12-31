@@ -117,10 +117,11 @@ pub fn papers(state: &State) -> View {
     let is_on = papers.monitor.is_none();
     let all = chip(tr!("All monitors"), is_on, look).on(Message::PaperMonitor(None));
     monitors.push(choice(all, is_on));
-    for monitor in &state.desktop.monitors {
-        let is_on = papers.monitor.as_ref() == Some(&monitor.name);
-        let message = Message::PaperMonitor(Some(monitor.name.clone()));
-        monitors.push(choice(chip(&monitor.name, is_on, look), is_on).on(message));
+    let connected = state.desktop.monitors.iter();
+    for name in papers.monitors(connected.map(|monitor| monitor.name.as_str())) {
+        let is_on = papers.monitor.as_deref() == Some(name);
+        let message = Message::PaperMonitor(Some(name.to_owned()));
+        monitors.push(choice(chip(name, is_on, look), is_on).on(message));
     }
     monitors.push(space().wide());
     monitors.push(if papers.waits > 0 {

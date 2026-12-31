@@ -145,7 +145,8 @@ pub struct Node<M> {
     pub(crate) place: (Align, Align),
     pub(crate) actions: Actions<M>,
     pub(crate) wanted: bool,
-    pub(crate) glass: bool,
+    pub(crate) pane: Option<bool>,
+    pub(crate) glow: Option<(Colour, f32)>,
     pub(crate) motion: Option<(Motion, String)>,
     pub(crate) is_pivot: bool,
     pub(crate) meaning: Option<Box<Meaning>>,
@@ -165,7 +166,8 @@ fn node<M>(what: What<M>) -> Node<M> {
         place: (Align::Start, Align::Middle),
         actions: Actions::NONE,
         wanted: false,
-        glass: false,
+        pane: None,
+        glow: None,
         motion: None,
         is_pivot: false,
         meaning: None,
@@ -371,8 +373,17 @@ impl<M> Node<M> {
         self
     }
 
-    pub fn glass(mut self) -> Self {
-        self.glass = true;
+    pub fn glass(self) -> Self {
+        self.pane(true)
+    }
+
+    pub fn pane(mut self, is_glass: bool) -> Self {
+        self.pane = Some(is_glass);
+        self
+    }
+
+    pub fn glow(mut self, colour: Colour, size: f32) -> Self {
+        self.glow = (size > 0.0).then_some((colour, size));
         self
     }
 

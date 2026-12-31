@@ -127,7 +127,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `share` | List of the `value` of the options this field has | `options` and `holders`. A holder is `{"value", "label"}`, where `value` is the `id` of a field of the same type. An option belongs to one holder. Taking it here takes it from the other |
 | `list` | List of the `value` of the chosen options, in the order of the user | `options`. Optional `add`, the label of the button that adds one. A change is applied without Apply |
 | `colour` | `"#rrggbb"` | |
-| `file` | Full path | Optional `endings` such as `["png", "jpg"]`. Optional `picture`, the path of a picture that shows the present file. `offers`, `true` to show the pictures of other fields to choose from. `round`, `true` to show the picture as a circle |
+| `file` | Full path | Optional `endings` such as `["png", "jpg"]`. Optional `picture`, the path of a picture that shows the present file. `offers`, `true` to show the pictures of other fields to choose from. `round`, `true` to show the picture as a circle. `chooser`, an `id` that `Run` is called with instead of opening the file browser. The program then lets the user choose, and tells the new value with `Changed` |
 | `monitors` | Rows of monitor names, `[["DP-2", "DP-3"], ["DP-1"]]` | `monitors`, a list of `{"name", "label", "width", "height"}`, see [Monitors](#monitors). `label` is optional |
 | `windows` | None | `live`, see [Windows](#windows). It is a preview of windows and panels and has no value |
 | `action` | None | `button`, the label of the button. It calls `Run` with the `id` |
@@ -165,6 +165,8 @@ A list of words, such as folders or keys, is a group with one form that adds an 
 | --- | --- |
 | `title`, `note`, `groups` | Name, text and settings |
 | `buttons` | Optional. Shown beside the title |
+| `first` | Optional. `true` puts this page before the others of its program, which are sorted |
+| `under` | Optional. The name of an entry. Pages with the same `under` are one entry in the list at the left and its tabs |
 | `last` | Optional. `true` puts the groups of this page behind those of other programs, see below |
 | `problem` | Optional. A mistake that is shown above this page only |
 | `items` | Optional. Things with their own settings, such as connections or monitors |
@@ -188,7 +190,7 @@ An item is `{"id", "title", "named", "about", "state", "sign", "on", "adds", "wi
 
 The pages of `shell` and `system`, and of a program with more than 6 pages, are lines in the list at the left, below the name of the program. Another program has one line, and its pages are tabs.
 
-The pages are sorted by their title in the language of the user. The programs that are not part of the system are sorted by their name.
+The pages are sorted by their title in the language of the user, and those with `first` come before them in the order of the description. The tabs of `under` are in the order in which the programs give them. The programs that are not part of the system are sorted by their name.
 
 With `within`, the pages of several programs are in one section. Pages with the same title are joined to one page: the groups of the program with the section come first, then those of the others, and those with `last` at the end. A page with `items`, `picker`, `bars`, `strip` or `own` is not joined. An `id` has to be used once in a program only. The settings app adds the bus name to the `id` of a program in the section of another one.
 
@@ -219,6 +221,8 @@ The group with the pictures of `fixed` monitors is shown directly below them, be
 | `layout` | A choice whose options have a `drawing` |
 | `panels` | `solid` draws the panes of a layout without the background behind them |
 | `face` | Path of the picture of the user |
+
+With `count` and `order` in `fields`, the `id` of a number and of a list of monitor names, `fixed` monitors show which workspaces they get. The number is shared evenly in the order of the list, and the first ones get the rest. While it is 0, `own` in `values` has the numbers, `{"DP-1": [1, 2]}`.
 
 `tip` is a line below the monitors. `card` draws a lock screen on the main monitor: `{"clock", "date", "name", "ask", "views", "button"}`. `views` is a list of `{"value", "label", "words", "signs"}` to choose from, where `words` is shown at the bottom left and `signs` at the bottom right.
 
@@ -269,7 +273,7 @@ A table with one column for each screen, for the bars of a shell. The fields it 
 
 ### Strip
 
-A preview of a bar at its real size, and the lists of its parts, which are moved with the pointer or the keyboard.
+A preview of a bar at its real size, and the lists of its parts, which are moved with the pointer or the keyboard. The groups before the one with the lists are between the preview and the parts, the others are below the parts.
 
 | Key | Meaning |
 | --- | --- |
@@ -278,6 +282,7 @@ A preview of a bar at its real size, and the lists of its parts, which are moved
 | `lists` | The `id` of three fields of the type `list` with the same options |
 | `samples` | Optional. An object with the value of a part and what the preview shows for it |
 | `makes` | Optional. A button behind the parts that are not in use |
+| `look` | Optional. The `id` of the fields with the look of the bar: the colours `colour`, `second`, `text` and `line`, and the numbers `border`, `corners` and `glow` |
 
 A sample is `{"signs", "text", "short", "pictures", "dots", "alone", "first"}`. `signs` are icons, `text` and `short` the words in a wide and in a narrow bar, `pictures` the `id` of a list whose pictures are shown, and `dots` a number of workspaces. In the style `islands`, `alone` gives the part its own surface and `first` starts a new one.
 
@@ -356,12 +361,13 @@ An answer to these two is `{"raw", "code", "failed"}`: the text, the exit code a
 | `changes` | The changes that are not applied yet. The program draws with them and does not keep them |
 | `titles` | Words for the windows, in the language of the user |
 
-The answer is `{"picture", "values", "problem"}`:
+The answer is `{"picture", "values", "usual", "problem"}`:
 
 | Key | Meaning |
 | --- | --- |
 | `picture` | Full path of the picture. Another picture needs another path, because the settings app keeps the ones it knows |
-| `values` | Optional. The values of the `switches` with these changes, but without a change of the switch itself. A switch without a change shows this value |
+| `values` | Optional. The values of the `switches` with these changes, but without a change of the switch itself. Other fields that depend on the changes can be in it too, such as those that a theme sets. A field without a change of its own shows this value. For a choice with cards, the values of the card of the chosen option are used |
+| `usual` | Optional. The new `usual` of fields that depend on the changes. Reset goes back to it |
 | `problem` | Optional. A mistake, such as one in the file of a theme. It is shown on the card in place of the note |
 
 An error of `Ask` is shown in the same place.

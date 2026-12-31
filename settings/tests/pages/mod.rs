@@ -1,10 +1,8 @@
-pub const PAGES: [&str; 31] = [
+pub const PAGES: [&str; 29] = [
     "About",
     "Appearance",
-    "Apps",
+    "Apps & startup",
     "Bar",
-    "Bar on each screen",
-    "Bar parts",
     "Bluetooth",
     "Displays",
     "Effects",

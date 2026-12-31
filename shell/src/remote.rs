@@ -45,26 +45,11 @@ pub fn receive(stream: &UnixStream) -> io::Result<Request> {
 }
 
 pub fn send(request: &Request) -> Result<String, String> {
-    let mut stream = UnixStream::connect(path())
-        .map_err(|_| "zestshell is not running on this display".to_owned())?;
-    let mut text = serde_json::to_string(request).map_err(|error| error.to_string())?;
-    text.push('\n');
-    let mut answer = String::new();
-    stream
-        .write_all(text.as_bytes())
-        .and_then(|()| stream.read_to_string(&mut answer))
-        .map_err(|error| error.to_string())?;
-    match answer.split_at_checked(1) {
-        Some(("y", rest)) => Ok(rest.to_owned()),
-        Some(("e", rest)) => Err(rest.to_owned()),
-        _ => Err(String::new()),
-    }
+    shell::send(request)
 }
 
 pub fn tell(words: &[&str]) -> Result<String, String> {
-    send(&Request::Words(
-        words.iter().map(|word| (*word).to_owned()).collect(),
-    ))
+    shell::tell(words)
 }
 
 pub fn quit() -> bool {

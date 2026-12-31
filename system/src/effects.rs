@@ -16,7 +16,7 @@ fn role(id: &str, starts: &[&str]) -> Option<String> {
     is_known.then(|| role.to_owned())
 }
 
-fn picture(wallpapers: &toml::Table) -> Option<Value> {
+pub fn picture(wallpapers: &toml::Table) -> Option<Value> {
     let own = wallpapers.get("monitors").and_then(toml::Value::as_table);
     let own = own.into_iter().flat_map(toml::Table::values);
     let every = wallpapers.get("background").into_iter().chain(own);

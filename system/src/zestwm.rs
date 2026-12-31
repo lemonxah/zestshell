@@ -89,8 +89,10 @@ fn asked(mut draw: Draw) -> Result<Draw, String> {
 }
 
 fn answered(mut drawn: Drawn) -> Drawn {
-    let values = std::mem::take(&mut drawn.values).into_iter();
-    drawn.values = values.map(|(id, own)| (format!("{ID}{id}"), own)).collect();
+    for values in [&mut drawn.values, &mut drawn.usual] {
+        let own = std::mem::take(values).into_iter();
+        *values = own.map(|(id, own)| (format!("{ID}{id}"), own)).collect();
+    }
     drawn
 }
 

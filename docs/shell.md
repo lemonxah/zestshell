@@ -72,10 +72,34 @@ monitors = []
   - `groups`: each of the three lists is one surface
   - `parts`: each part has its own surface
 - The parts are shown in the order of the lists. The page Bar of the settings app adds, removes and moves them, with the pointer or with the arrow keys and Delete. The bar changes at once, and Undo takes back the last step
+- The settings app has the bar on one page with the tabs Look, Each screen and Parts
 - A list that is not in the file has its usual parts, without those that are in one of your lists
 - `monitors` names the monitors that have a bar, such as `["DP-3"]`. An empty list means all of them
 - `clock` in `centre` is always in the middle of the monitor. The parts before and after it are placed next to it. Without `clock`, the whole group is in the middle
 - `animations` is `all`, `short` or `off`. It is at the top of the file, before the first table. `short` leaves out the moving bars next to the song, which are drawn 11 times a second while music plays
+
+`[bar.look]` is the look of the surfaces. `preset` is `theme`, `glass`, `flat`, `transparent`, `neon`, `outline`, `gradient` or `round`. `theme` takes the one of the theme of zestwm, and is `glass` without one. The other keys change single things of the preset:
+
+```toml
+[bar.look]
+preset = "neon"
+colour = "#101820"
+second-colour = "#203040"
+text-colour = "#e8eaee"
+border-colour = "#8cc4ff"
+opacity = 0.7
+corners = 14
+border = 2
+glow = 12
+blur = true
+```
+
+- `second-colour` makes a gradient from `colour`
+- `corners` has no effect with the style `solid`
+- `blur` needs a window manager that blurs behind panels, such as zestwm and Hyprland
+- Without `text-colour`, the text has the colour of the theme. On a bar without a background it can be hard to read on some wallpapers
+
+In the settings app the presets are cards below the preview, which shows the chosen one before it is applied. Another preset takes back the changes of single things.
 
 `[bar.hidden]` names the parts that are not shown on a monitor. `[bar.same]` names a monitor whose parts another one copies. Its own list in `[bar.hidden]` is then not used, and is used again when the line is removed. A monitor that copies itself, also through others, is a mistake in the file.
 
@@ -87,7 +111,7 @@ DP-1 = ["system", "media"]
 DP-2 = "DP-1"
 ```
 
-The settings app has both on the page Bar on each screen, in a table with one column for each monitor. A change is used at once, and Undo takes back the last one. A click on the name of a part shows or hides it on all of them. The page also has which monitors have a bar and which one is the main one.
+The settings app has both on the page Bar, in the tab Each screen, in a table with one column for each monitor. A change is used at once, and Undo takes back the last one. A click on the name of a part shows or hides it on all of them. The page also has which monitors have a bar and which one is the main one.
 
 | Part | Shows | Click | Right click | Middle click | Wheel |
 | --- | --- | --- | --- | --- | --- |
@@ -125,7 +149,7 @@ These parts can be added. Most of what they do is also in the quick settings.
 
 In zestwm, `title` also has a button for each window that was put aside on the workspace of this monitor, in all modes. A window that is put aside has a dimmed title and no line below it. The buttons are in the order in which the windows were opened, and get narrower when there is no more room.
 
-`tiling` is shown in zestwm only. A layout for tiles makes a tabbed or stacked workspace tiled again.
+`tiling` is shown in zestwm only. A layout for tiles makes a tabbed or stacked workspace tiled again. The list closes when the pointer leaves it.
 
 In zestwm, `focus` changes `focus-follows-mouse` in `~/.config/zestwm/config.toml`, which is also on the page Windows of the settings app. In Hyprland it changes `input:follow_mouse`, and zestshell remembers it.
 
@@ -146,6 +170,8 @@ Each bar shows the workspaces that belong to its monitor. This follows the works
 ```lua
 hl.workspace_rule({ workspace = "1", monitor = "DP-3", persistent = true })
 ```
+
+In a session of zestwm, `per-screen` and `order` have no effect and are not in the settings app. There the page Workspaces shares them out, see `[displays]` in the README of zestwm.
 
 - `per-screen` gives each monitor this many workspaces, and replaces the persistent workspace rules of Hyprland with its own. A workspace with a higher number is shown as long as it has windows or is open. With 0, the rules of Hyprland are used
 - `order` names the monitors that get the first numbers. With 3 for each monitor and the order above, DP-3 has 1 to 3, DP-2 has 4 to 6 and DP-1 has 7 to 9. Monitors that are not named come after them, in the order of the workspace rules of Hyprland and then from left to right. It has no effect when `per-screen` is 0
@@ -238,6 +264,24 @@ click = "vpn-toggle"
 
 `zestshell control` opens them, and so does the part `quick` of the bar. They close when the pointer leaves them, but stay open while a password is typed. They have the volume of the output, the microphone and each program, the brightness, Wi-Fi, Network, VPN, Bluetooth, batteries, the night light, keep awake, do not disturb, light and dark, the power profile, screenshots, the colour picker, the settings app and the power menu. A tile with an arrow opens a list below its row. A tile is left out when the computer does not have what it controls.
 
+## Mixer
+
+`zestshell mixer` opens the mixer. So do the button next to the programs in the quick settings, the middle click on the part `sound` of the bar and "Open the mixer" on the page Sound of the settings app. It stays open when the pointer leaves it, and Escape closes it.
+
+| Tab | Shows |
+| --- | --- |
+| Playing | The programs that play sound, and the output of each |
+| Recording | The programs that record sound, and the input of each. A program can also record the sound of an output |
+| Outputs | Volume and port of each output, and which one is the usual one |
+| Inputs | Volume and port of each input, and which one is the usual one |
+| Devices | The sound cards and their profile, which sets the outputs and inputs a card has |
+
+- The volume goes up to 150 %, with a mark at 100 %. Above 100 % the sound can be distorted
+- The bar below a volume shows how loud the sound is now. The mixer only listens to the tab that is open, and stops when it is closed. Its own streams are not in the list of recording programs
+- The button at the end of a row opens a volume for each channel. The volume of the row changes all of them and keeps the balance
+- Streams that no program owns, such as the ones of loopbacks and filters, are in a list at the end that is closed at first
+- With an own command for `sound` in [the programs](#programs), the middle click on the bar starts that command
+
 ## Calendar and timers
 
 ```toml
@@ -274,6 +318,8 @@ zestshell launcher clipboard   Clipboard history
 zestshell launcher emoji       Emoji
 zestshell launcher run         Commands
 zestshell wallpapers           Wallpaper picker
+zestshell wallpapers --monitor DP-1
+                               The same for the wallpaper of one monitor
 ```
 
 The same command closes it again. Tab changes between the lists.
@@ -333,6 +379,9 @@ low-seconds = 5
 most = 4
 kept = 100
 monitor = "DP-3"
+place = "top-right"
+width = 380
+stripe = false
 remember = true
 quiet-in-fullscreen = true
 quiet-while-sharing = true
@@ -346,6 +395,11 @@ The list opens with a click on the part `notifications` or with `zestshell notif
 
 `zestshell` is the notification service of the session, so swaync, dunst and mako must not run. `most` is how many are on the screen at the same time and `kept` how many the list remembers. Without `monitor`, they are on the focused monitor. Critical notifications stay until they are closed. With do not disturb, only critical ones are shown and the others are kept in the list.
 
+- `place` is `top-left`, `top`, `top-right`, `bottom-left`, `bottom` or `bottom-right`
+- `width` is between 280 and 640
+- `stripe` draws a coloured strip at the left side
+- `[notifications.look]` has the same keys as `[bar.look]`
+- The page Notifications of the settings app shows how they look, and sends a usual and a critical one as a test
 - `remember` keeps the list after a restart, in `~/.local/state/zestshell/notifications.json`. Only the user can read the file. Their buttons do not work after a restart
 - `quiet-in-fullscreen` and `quiet-while-sharing` turn do not disturb on while an app fills the monitor of the notifications, and while the screen is shared or recorded
 - `[notifications.apps]` has a rule for each program: `show`, `always` (also with do not disturb), `list` (only in the list) or `nothing`. The name is the one that the program sends or that of its desktop file. The settings app offers the programs that have sent something
@@ -422,13 +476,15 @@ The colours are made again when a wallpaper or one of these settings changes, al
 
 - `wallpapers = "all"` takes one colour from the wallpaper of each connected monitor and averages them. The hue is the average, and the strength of the colours is kept, so that different hues do not turn grey. A wallpaper on two monitors counts twice, and a grey wallpaper has little weight. If the colours cancel each other out, the strongest one is used
 - `wallpapers = "main"` takes the colour from the wallpaper of the main monitor
-- `main-monitor` is the name of the main monitor. Without it, the largest one is used. In the settings app it is on the page Bar on each screen
+- `main-monitor` is the name of the main monitor. Without it, the largest one is used. In the settings app it is on the page Bar, in the tab Each screen
 - `scheme` is `vibrant`, `tonal-spot`, `expressive`, `fidelity`, `content`, `neutral`, `monochrome`, `rainbow` or `fruit-salad`
 - `icons` makes a copy of the Papirus folders in the colour of the wallpaper, in `~/.local/share/icons`
 - `templates` are configuration files of matugen. The `input_path` of each template is written to its `output_path` with the new colours. The filters `set_alpha` and `lighten` are supported, other filters are not
 - `after` are commands that run afterwards, each for up to 20 seconds
 
 The mode, the icon theme and the GTK theme are also set for GTK and KDE programs.
+
+In a session of zestwm, the switch Dynamic on the page Appearance decides instead of `from-wallpaper`. While it is off, the colours come from the theme of zestwm, also for programs. Without zestwm, `from-wallpaper` is used.
 
 ## Programs
 
@@ -438,7 +494,7 @@ terminal = "kitty"
 lock = "zestlogin lock"
 log-out = "hyprshutdown"
 settings = "zestshell-settings"
-sound = "pavucontrol"
+sound = "zestshell mixer"
 screenshot = "~/.config/hypr/scripts/screenshot.sh region clipboard"
 recorder = "gpu-screen-recorder-gtk"
 colour-picker = "zwmctl dispatch pick-colour"

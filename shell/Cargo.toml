@@ -27,8 +27,8 @@ zbus = { version = "6.9.0", default-features = false, features = ["proxy", "serv
 zestshell-common = { path = "../crates/common" }
 zestshell-hue = { path = "../crates/hue" }
 zestshell-settings-protocol = { path = "../crates/settings-protocol", features = ["service"] }
+zestshell-sound = { path = "../crates/sound" }
 zestshell-ui = { path = "../crates/ui" }
-pulseaudio = "0.3.2"
 zestwall-engine = { path = "../crates/wallpaper-engine" }
 zeroize = "1.9.2"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tz-fat", "tzdb-zoneinfo", "perf-inline"] }

@@ -10,11 +10,12 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use zestshell_common::zestwm::{self, Colours, Theme};
 use zestshell_common::{files, process};
 use zestshell_hue::fonts::{self, Face};
 use zestshell_hue::{
-    List, Mode, Palette, Rgb, THEME, appearance, average, hex, icons, read_hex, render, source,
-    theme_file,
+    List, Mode, Palette, Rgb, THEME, appearance, average, hex, icons, palette_of, read_hex, render,
+    source, theme_file,
 };
 use zestwall_engine::picture::{self, Background};
 use zestwall_engine::{Area, Size};
@@ -38,6 +39,8 @@ struct Made {
     image: PathBuf,
     icons: bool,
     templates: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    theme: Option<Colours>,
 }
 
 fn kept_file() -> PathBuf {
@@ -139,13 +142,42 @@ fn made(config: &Config, mode: Mode) -> Result<Option<Made>, String> {
         icons: config.colours.icons,
         templates: config.colours.templates.clone(),
         image,
+        theme: None,
     }))
+}
+
+fn made_by(theme: &Theme, config: &Config, mode: Mode) -> Option<Made> {
+    let colours = theme.colours_for(mode == Mode::Light)?;
+    let image = Walls::load().background();
+    Some(Made {
+        source: colours.get("accent")?.clone(),
+        scheme: String::new(),
+        mode: mode.name().into(),
+        icons: config.colours.icons,
+        templates: config.colours.templates.clone(),
+        image: image.unwrap_or_default(),
+        theme: Some(colours.clone()),
+    })
+}
+
+fn wanted(config: &Config, mode: Mode) -> Result<Option<Made>, String> {
+    match zestwm::theme() {
+        Some(theme) if !theme.dynamic => Ok(made_by(&theme, config, mode)),
+        None if !config.colours.from_wallpaper => Ok(None),
+        _ => made(config, mode),
+    }
 }
 
 fn colour(config: &Config, made: &Made, mode: Mode) -> Result<Vec<String>, String> {
     let file = made.image.as_path();
-    let source = read_hex(&made.source).ok_or("the colour is not valid")?;
-    let palette = Palette::new(source, config.colours.scheme).with_standard_colours();
+    let wrong = "the colour is not valid";
+    let palette = match &made.theme {
+        Some(colours) => palette_of(colours).ok_or(wrong)?,
+        None => {
+            let source = read_hex(&made.source).ok_or(wrong)?;
+            Palette::new(source, config.colours.scheme).with_standard_colours()
+        }
+    };
     let theme = render(THEME, &palette, mode, file)?;
     files::replace(&theme_file(), &theme).map_err(|error| error.to_string())?;
     let mut problems = Vec::new();
@@ -227,11 +259,7 @@ fn lock() -> Result<File, String> {
 
 fn renew(config: &Config, mode: Mode, always: bool) -> Result<(), String> {
     let mut kept = kept();
-    let made = if config.colours.from_wallpaper {
-        made(config, mode)?
-    } else {
-        None
-    };
+    let made = wanted(config, mode)?;
     let mut problems = match &made {
         Some(made) if !always && kept.made.as_ref() == Some(made) => return Ok(()),
         Some(made) => colour(config, made, mode)?,

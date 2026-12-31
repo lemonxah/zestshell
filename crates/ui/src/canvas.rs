@@ -215,6 +215,53 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    pub fn glow(&mut self, rect: Rect, radius: f32, colour: Colour, size: f32) {
+        let rect = self.snapped(rect);
+        let size = size * self.scale;
+        let colour = self.faded(colour);
+        if rect.width < 1.0 || rect.height < 1.0 || size < 1.0 || colour.alpha == 0 {
+            return;
+        }
+        let radius = (radius * self.scale).min(rect.width.min(rect.height) / 2.0);
+        let (right, bottom) = (rect.x + rect.width, rect.y + rect.height);
+        let within = |at: f32, most: u32| at.clamp(0.0, most as f32) as u32;
+        let rows = within(rect.y - size, self.height)..within((bottom + size).ceil(), self.height);
+        let ends = [
+            within(rect.x - size, self.width),
+            within(rect.x, self.width),
+            within(right, self.width),
+            within((right + size).ceil(), self.width),
+        ];
+        let part = |channel: u8| f32::from(channel) / 255.0;
+        let own = [colour.red, colour.green, colour.blue, 255].map(part);
+        let strength = part(colour.alpha);
+        for row in rows {
+            let y = row as f32 + 0.5;
+            let is_beside = y > rect.y + radius && y < bottom - radius;
+            let columns = if is_beside {
+                [ends[0]..ends[1], ends[2]..ends[3]]
+            } else {
+                [ends[0]..ends[3], 0..0]
+            };
+            let high = (y - (rect.y + bottom) / 2.0).abs() - rect.height / 2.0 + radius;
+            for column in columns.into_iter().flatten() {
+                let x = column as f32 + 0.5;
+                let wide = (x - (rect.x + right) / 2.0).abs() - rect.width / 2.0 + radius;
+                let corner = wide.max(0.0).hypot(high.max(0.0));
+                let away = corner + wide.max(high).min(0.0) - radius;
+                if away <= 0.0 || away >= size {
+                    continue;
+                }
+                let alpha = strength * (1.0 - away / size).powi(2) * away.min(1.0);
+                let at = (row as usize * self.width as usize + column as usize) * 4;
+                for (byte, own) in self.data[at..at + 4].iter_mut().zip(own) {
+                    let mixed = own * alpha + part(*byte) * (1.0 - alpha);
+                    *byte = (mixed * 255.0).round() as u8;
+                }
+            }
+        }
+    }
+
     fn line(&mut self, path: &Path, colour: Colour, width: f32, transform: Transform) {
         let paint = Paint {
             shader: Shader::SolidColor(self.faded(colour).skia()),

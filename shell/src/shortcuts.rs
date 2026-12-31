@@ -447,6 +447,7 @@ fn of_the_screen(action: &str) -> Option<(&'static str, &'static str)> {
 
 fn of_sound(action: &str) -> Option<(&'static str, &'static str)> {
     let known = match action {
+        "zestshell mixer" => (tr!("Open the mixer"), tr!("sound volume mixer")),
         "zestshell volume up" => (tr!("Turn the volume up"), tr!("sound louder")),
         "zestshell volume down" => (tr!("Turn the volume down"), tr!("sound quieter")),
         "zestshell volume mute" => (tr!("Mute the sound"), tr!("volume silent quiet")),
@@ -504,7 +505,7 @@ fn of_the_session(action: &str) -> Option<(&'static str, &'static str)> {
         "zestshell power" => (tr!("Open the power menu"), tr!("shut down restart suspend")),
         "zestshell keep-awake" => (tr!("Keep the screen on or not"), tr!("awake sleep")),
         "zwmctl shutdown" => (tr!("Log out"), tr!("end leave exit quit")),
-        "zwmctl restart" => (tr!("Restart the window manager"), "zestwm"),
+        "zwmctl restart" => (tr!("Restart the window manager"), "zest zestwm"),
         "exit" => (tr!("End the session"), tr!("log out leave exit quit")),
         "shortcuts" => (
             tr!("Take the shortcuts back from a program, or give them to it"),

@@ -34,7 +34,7 @@ const CALENDARS: Words = Words {
 };
 const ALL: [(Words, &str, &str); 3] = [
     (FOLDERS, "Wallpaper", "undo.wallpapers"),
-    (FILES, "Apps", "undo.launcher"),
+    (FILES, "Apps & startup", "undo.launcher"),
     (CALENDARS, "Time and language", "undo.calendars"),
 ];
 

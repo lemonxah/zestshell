@@ -32,9 +32,8 @@ Recommends:     cliphist
 Recommends:     curl
 Recommends:     /usr/bin/ffmpeg
 Recommends:     papirus-icon-theme
-Recommends:     pavucontrol
+Recommends:     pipewire-pulseaudio
 Recommends:     polkit
-Recommends:     pulseaudio-utils
 Recommends:     upower
 Recommends:     wl-clipboard
 Recommends:     xdg-desktop-portal

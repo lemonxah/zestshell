@@ -4,6 +4,7 @@ mod config;
 mod control;
 mod desktop;
 mod dialog;
+mod dress;
 mod events;
 mod gamma;
 mod icons;
@@ -12,6 +13,7 @@ mod launcher;
 mod links;
 mod look;
 mod message;
+mod mixer;
 mod notes;
 mod papers;
 mod remote;
@@ -49,8 +51,9 @@ Commands for the shell that is running:
   launcher [apps|windows|files|clipboard|emoji|run]
                                           Open or close the launcher
   wallpapers                              Open or close the wallpaper picker
+  wallpapers --monitor <name>             Open it for the wallpaper of one monitor
   shortcuts                               Open or close the list of keyboard shortcuts
-  control | calendar | notifications | system | power
+  control | calendar | notifications | system | mixer | power
                                           Open or close this popup
   lock                                    Lock the screen
   close                                   Close the open popup

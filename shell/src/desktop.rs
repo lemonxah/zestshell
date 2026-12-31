@@ -130,6 +130,7 @@ pub struct Changed {
     pub layout: bool,
     pub config: bool,
     pub monitors: bool,
+    pub theme: bool,
 }
 
 impl Monitor {
@@ -307,6 +308,7 @@ impl Desktop {
             | "moveworkspacev2" | "renameworkspace" | "openwindow" | "closewindow"
             | "movewindowv2" | "monitoraddedv2" | "monitorremovedv2" | "activespecialv2"
             | "activewindowv2" => changed.layout = true,
+            "theme" => changed.theme = true,
             "configreloaded" => {
                 changed.layout = true;
                 changed.config = true;

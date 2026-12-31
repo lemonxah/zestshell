@@ -63,7 +63,7 @@ These programs are used when they are there:
 | Program | Without it |
 | --- | --- |
 | `ffmpeg` and `bwrap` | No videos as wallpaper. Without `ffmpeg` no recordings |
-| `pactl` | The volume cannot be changed |
+| `pipewire-pulse` or PulseAudio | The volume cannot be changed and the mixer is empty |
 | NetworkManager, BlueZ | No networks, VPN and Bluetooth in the quick settings and the settings app |
 | `nm-connection-editor` | The settings app adds only VPN connections of WireGuard and from files |
 | `cliphist` and `wl-clipboard` | No clipboard history. Without `wl-clipboard` screenshots are not copied |

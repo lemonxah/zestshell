@@ -54,6 +54,13 @@ impl Walls {
         self.fit.as_deref()
     }
 
+    pub fn shown(&self, monitor: Option<&str>) -> Option<PathBuf> {
+        match monitor {
+            Some(monitor) => self.on(monitor).map(files::expand),
+            None => self.background(),
+        }
+    }
+
     pub fn own(&self, monitor: &str) -> Option<PathBuf> {
         self.monitors.get(monitor).map(|path| files::expand(path))
     }
@@ -137,6 +144,9 @@ mod tests {
             walls("background = \"/x\"\nfit = \"auto\"\n[monitors]\nB = \"/b\"\nZ = \"/z\"\n");
         assert_eq!(walls.all(&screens()), ["/x", "/b", "/x"]);
         assert_eq!(walls.all(&[]), ["/x", "/b", "/z"]);
+        assert_eq!(walls.shown(Some("B")), Some("/b".into()));
+        assert_eq!(walls.shown(Some("A")), Some("/x".into()));
+        assert_eq!(walls.shown(None), Some("/x".into()));
         let files = ["/x", "/b", "/x"].map(PathBuf::from);
         let shares = shares(&files);
         assert_eq!(shares[Path::new("/x")], 2);

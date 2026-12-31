@@ -44,18 +44,20 @@ fn number(text: Option<String>, usual: f64) -> f64 {
         .unwrap_or(usual)
 }
 
-pub fn page() -> Option<Page> {
+fn text(key: &str) -> String {
+    get(key).unwrap_or_default()
+}
+
+pub fn theme() -> Option<Page> {
     let scheme = get("color-scheme")?;
-    let text = |key: &str| get(key).unwrap_or_default();
     let is_light = scheme == "prefer-light";
     let gtk = folders("themes", |folder| {
         folder.join("gtk-3.0").is_dir() || folder.join("gtk-4.0").is_dir()
     });
     let cursors = folders("icons", |folder| folder.join("cursors").is_dir());
     let icons = folders("icons", is_an_icon_theme);
-    let scale = number(get("text-scaling-factor"), 1.0);
-    Some(Page::new(
-        "Appearance",
+    let page = Page::new(
+        "Theme",
         vec![
             Group::new(
                 "Colours",
@@ -67,7 +69,7 @@ pub fn page() -> Option<Page> {
                         "dark",
                         Choice::list(&[("dark", "Dark"), ("light", "Light")]),
                     )
-                    .help("The group Colours of zestshell can take them from the wallpaper."),
+                    .help("For apps. The colours can follow the wallpaper."),
                     Field::choice("look.gtk", "Theme of GTK apps", &text("gtk-theme"), "", gtk),
                     Field::choice("look.icons", "Icons", &text("icon-theme"), "", icons),
                 ],
@@ -86,6 +88,17 @@ pub fn page() -> Option<Page> {
                     .unit("px"),
                 ],
             ),
+        ],
+    );
+    Some(page.under("Appearance"))
+}
+
+pub fn fonts() -> Option<Page> {
+    get("font-name")?;
+    let scale = number(get("text-scaling-factor"), 1.0);
+    let page = Page::new(
+        "Fonts",
+        vec![
             Group::new(
                 "Text of apps",
                 vec![
@@ -117,7 +130,8 @@ pub fn page() -> Option<Page> {
             )
             .note("The group Fonts of zestshell can set one font for all programs."),
         ],
-    ))
+    );
+    Some(page.under("Appearance"))
 }
 
 fn put(key: &str, value: &str) -> Result<(), String> {

@@ -11,11 +11,13 @@ const SIDE: u32 = 640;
 const BROAD: u32 = 1600;
 const FACE: u32 = 112;
 const SLOT: [u32; 2] = [374, 220];
+const WIDE: [u32; 2] = [704, 396];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shape {
     Small,
     Slot,
+    Wide,
     Round,
     Broad,
 }
@@ -43,8 +45,8 @@ fn read(path: &Path, shape: Shape) -> Option<Handle> {
         picture::open(path, largest).ok()?;
     let small = match shape {
         Shape::Round => circle(&picture),
-        Shape::Slot => {
-            let [width, height] = SLOT;
+        Shape::Slot | Shape::Wide => {
+            let [width, height] = if shape == Shape::Slot { SLOT } else { WIDE };
             let slot = picture.resize_to_fill(width, height, FilterType::Triangle);
             slot.into_rgba8()
         }

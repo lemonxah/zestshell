@@ -7,18 +7,28 @@ The pages of the system, of the shell, of the wallpaper and of the window manage
 | Page | Settings | Done by |
 | --- | --- | --- |
 | Displays | Places, resolution, scale, rotation, variable refresh rate, in use | Hyprland |
-| Sound | Outputs, inputs, volume | `pactl` |
+| Sound | The usual output and input, volume, balance, mute, ports of the devices and profiles of the sound cards | `pipewire-pulse` or PulseAudio |
 | Network | Network cards, Wi-Fi, connections for a cable, VPN and their settings | NetworkManager |
 | Bluetooth | On or off, name, visible, search, devices and their settings | BlueZ |
 | Light and power | Profile | power-profiles-daemon |
 | Keyboard and mouse, Windows | Layout, speed, focus, gaps, borders, effects | Hyprland |
-| Displays, Shortcuts, Windows, Window rules, Workspaces, Title bars, Effects, Keyboard and mouse | Everything zestwm offers | zestwm |
-| Apps | Programs that start with the session, environment variables | zestwm |
+| Displays, Shortcuts, Windows, Window rules, Workspaces, Title bars, Keyboard and mouse | Everything zestwm offers | zestwm |
+| Apps & startup | Programs that start with the session, environment variables | zestwm |
 | Screenshots | Colour picker | zestwm |
-| Appearance | Light or dark, themes, icons, pointer, fonts | `gsettings` |
-| Appearance | Themes of windows and title bars | zestwm |
-| Apps | Browser, mail and other default apps | `xdg-mime` |
+| Appearance, tab Theme | Dynamic, themes of windows, the bar and popups | zestwm |
+| Appearance, tab Theme | Light or dark, themes of programs, icons, pointer | `gsettings` |
+| Appearance, tab Effects | Opacity, shadows, glow, blur, particles, animations | zestwm |
+| Appearance, tab Fonts | Fonts | `gsettings` |
+| Apps & startup | Browser, mail and other default apps | `xdg-mime` |
 | Time and language | Time zone, time from the internet | `timedatectl` |
+
+## Sound
+
+The page Sound has the usual output and input, and the volume, the balance and "Muted" of the chosen device. The balance is only there for a device with a left and a right channel. The volume goes up to 150 %. Above 100 % the sound can be distorted.
+
+Each sound card has a group with its profile, which sets the outputs and inputs the card has, and the port of each of its devices, for example speakers or headphones. "Not plugged in" and "Not available" mark the ports and profiles that cannot be used at the moment.
+
+A program that was put on another output by hand stays there when the usual output changes. "Open the mixer" opens the [mixer](shell.md#mixer) of `zestshell`, which also has the volume of each program. The page is updated when the sound is changed somewhere else.
 
 ## Network
 
@@ -83,19 +93,23 @@ Shortcuts, window rules, programs that start with the session, environment varia
 
 If zestwm does not answer, its pages are missing and every page of the section says so. `zwmctl restart` or a new login brings them back.
 
-The pages Appearance and Effects have a preview that zestwm draws with the main background. It shows changes before they are applied.
+The tabs Theme and Effects of the page Appearance, and the page Title bars, have a preview that zestwm draws. It shows changes before they are applied.
 
-The page Appearance has the themes in the folders of zestwm, each as a card with its picture:
+The tab Theme has the themes in the folders of zestwm, each as a card with its picture. "Dynamic" takes the colours from the wallpaper. Without it, a theme has its own:
 
 | Group | |
 | --- | --- |
-| Colours of the wallpaper | The themes of zestwm. Dynamic is the usual one |
+| Built in | The themes of zestwm. Glass is the usual one |
 | Installed | The folders `zestwm/themes` in `/usr/share`, `/usr/local/share` and `~/.local/share` |
 | Your own | `~/.config/zestwm/themes` |
 
 A new or changed theme is shown without a restart. A mistake in the file of a theme is shown on its card. "New stylesheet" writes `my-theme.css` with an example to `~/.config/zestwm/themes` and opens it in the editor for text. How to write one is in the README of zestwm.
 
-The switches below the preview turn shadows, glow, gradient and blur on and off. They show what the chosen theme does. A switch that is changed wins over the theme and stays for the next theme.
+The switches below the preview turn shadows, glow, gradient and blur on and off. They show what the chosen theme does. A switch that is changed wins over the theme and stays for the next theme. In the tab Effects there are also switches for dimmed windows and particles.
+
+The page Title bars has presets as cards below its preview. A preset changes title bars and no other part of the theme. What is set on this page wins over the theme. The other fields show the values of the theme or the preset, and Reset goes back to them.
+
+The page Workspaces shares a number of workspaces evenly between the displays, in the order of a list. The preview shows which display gets which ones before the change is applied. A change of the number or the order replaces the lists of single displays.
 
 The page Displays has the arrangement of the monitors, and below it the settings of the monitor that is chosen there: whether it is in use, its resolution, scale, rotation, colour settings and workspaces. The main screen is chosen when the page opens. A monitor is moved with the pointer or the arrow keys. zestwm places the monitors in rows, so there is no exact position. The arrangement and the main screen are kept at once. The other settings are undone after 20 seconds if they are not kept, and are written to the file when they are kept. zestshell asks for this on every monitor. If zestshell does not run, the page has the buttons Keep and Undo. zestwm offers this page when it runs on the screens itself. In a window there is no page Displays.
 
@@ -121,7 +135,7 @@ A change of the displays is undone after 20 seconds unless it is kept. zestshell
 
 | Page | Settings |
 | --- | --- |
-| Look | Font, size, line height, theme, opacity, blur, size of new windows, cursor |
+| Look | Theme, font, size, line height, opacity, blur, size of new windows, cursor. A preview shows them before they are applied |
 | Animations | Trail and fade of the cursor, scrolling, change of the pane, bell |
 | Status line | Place, parts, own text, format of the clock and the date, form of the folder, counts of git, tabs |
 | Behaviour | Scrollback, sessions, command line in vi mode, selection, clipboard |

@@ -101,7 +101,7 @@ pub fn place(config: &Config, usual: &Config) -> Group {
             .spread(),
             choice(
                 "bar.style",
-                "Style",
+                "Shape",
                 bar.style.name(),
                 usual.style.name(),
                 &STYLES,

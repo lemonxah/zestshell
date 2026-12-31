@@ -27,9 +27,7 @@ const PROGRAMS: [(&str, Icon); 9] = [
     ("bar", Icon::PanelTop),
 ];
 
-const PAGES: [(&str, Icon); 55] = [
-    ("bar on each screen", Icon::Monitor),
-    ("bar parts", Icon::Terminal),
+const PAGES: [(&str, Icon); 53] = [
     ("colour picker", Icon::Pipette),
     ("status line", Icon::PanelBottom),
     ("default apps", Icon::Star),
@@ -210,14 +208,12 @@ mod tests {
             ("Monitors", Icon::Monitor),
             ("Wallpaper", Icon::Image),
             ("Bar", Icon::PanelTop),
-            ("Bar parts", Icon::Terminal),
-            ("Bar on each screen", Icon::Monitor),
             ("Title bars", Icon::PanelTop),
             ("Light and power", Icon::Moon),
             ("Keyboard and time", Icon::Keyboard),
             ("Time and language", Icon::Clock),
             ("Keyboard and mouse", Icon::Keyboard),
-            ("Apps", Icon::Rocket),
+            ("Apps & startup", Icon::Rocket),
             ("Your look", Icon::Palette),
             ("Sidebar", Icon::SlidersHorizontal),
             ("", Icon::SlidersHorizontal),

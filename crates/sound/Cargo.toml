@@ -1,0 +1,20 @@
+[package]
+name = "zestshell-sound"
+description = "Volumes, devices and sound cards of a PulseAudio server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pulseaudio = "0.3.2"
+tokio = { version = "1.55.0", features = ["io-util", "net", "time"] }
+zestshell-common = { path = "../common" }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { version = "1.55.0", features = ["macros", "rt"] }

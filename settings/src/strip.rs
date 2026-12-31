@@ -7,17 +7,22 @@ use crate::desk::Towards;
 use crate::fonts;
 use crate::outline::{of_button, stop};
 use crate::page::{AROUND, Frame, Look, small, symbol_of};
+use crate::palette::{Palette, colour};
+use crate::shadow::below;
 use crate::signs::{sign, turned_sign};
 use crate::spread;
 use crate::style;
 use crate::wall::{Wall, part};
+use iced::gradient::Linear;
 use iced::widget::{
     Column, Row, button, center, column, container, image, row, space, stack, text,
 };
 use iced::{Alignment, Center, Element, Fill, Padding, Shrink};
+use iced::{Background, Color, Shadow, Vector, border};
 use serde_json::Value as Json;
+use std::f32::consts::PI;
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Changes, Choice, Field, Kind, Page, Strip};
+use zestshell_settings_protocol::{Changes, Choice, Field, Group, Kind, Page, Strip};
 use zestshell_ui::Icon;
 
 pub const USUAL: &str = "strip usual";
@@ -53,6 +58,13 @@ pub enum Act {
     Put(String, usize, usize),
     Step(String, Towards),
     Usual,
+}
+
+pub fn split<'a>(page: &'a Page, strip: &Strip) -> (&'a [Group], &'a [Group]) {
+    let first = strip.lists.first();
+    let has_parts = |group: &Group| group.fields.iter().any(|field| Some(&field.id) == first);
+    let at = page.groups.iter().position(has_parts).unwrap_or(0);
+    page.groups.split_at(at)
 }
 
 pub fn of_part(part: &str) -> String {
@@ -314,6 +326,79 @@ impl Line {
 }
 
 #[derive(Clone, Copy)]
+struct Robe {
+    back: Color,
+    end: Color,
+    ink: Color,
+    line: Color,
+    border: f32,
+    corners: f32,
+    glow: f32,
+    is_upright: bool,
+}
+
+impl Robe {
+    fn of(order: Order<'_>, palette: &Palette) -> Self {
+        let opacity = order.number(&order.strip.opacity);
+        let is_upright = order.is_upright();
+        let Some(look) = &order.strip.look else {
+            let back = style::fade(palette.background, opacity);
+            return Self {
+                back,
+                end: back,
+                ink: palette.text,
+                line: style::fade(palette.border, 0.8),
+                border: 1.0,
+                corners: ROUND,
+                glow: 0.0,
+                is_upright,
+            };
+        };
+        let read = |id: &str, usual: Color| colour(order.word(id)).unwrap_or(usual);
+        let back = read(&look.colour, palette.background);
+        Self {
+            back: style::fade(back, opacity),
+            end: style::fade(read(&look.second, back), opacity),
+            ink: read(&look.text, palette.text),
+            line: read(&look.line, palette.border),
+            border: order.number(&look.border),
+            corners: order.number(&look.corners),
+            glow: order.number(&look.glow),
+            is_upright,
+        }
+    }
+
+    fn worn(self, corners: f32, border: f32) -> container::Style {
+        let angle = if self.is_upright { PI } else { PI / 2.0 };
+        let across = Linear::new(angle);
+        let across = across.add_stop(0.0, self.back).add_stop(1.0, self.end);
+        let back = if self.back == self.end {
+            Background::from(self.back)
+        } else {
+            across.into()
+        };
+        container::Style {
+            background: Some(back),
+            text_color: Some(self.ink),
+            border: border::rounded(corners).color(self.line).width(border),
+            ..container::Style::default()
+        }
+    }
+
+    fn lit<'a>(self, corners: f32, shown: Element<'a, Message>) -> Element<'a, Message> {
+        if self.glow < 1.0 {
+            return shown;
+        }
+        let shadow = Shadow {
+            color: style::fade(self.line, 0.6),
+            offset: Vector::ZERO,
+            blur_radius: self.glow,
+        };
+        stack![shown].push_under(below(corners, shadow)).into()
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Sizes {
     letters: f32,
     slot: f32,
@@ -347,6 +432,7 @@ impl Sizes {
 struct Live<'a, 'b> {
     order: Order<'a>,
     sizes: &'b Sizes,
+    ink: Color,
     is_upright: bool,
 }
 
@@ -422,7 +508,7 @@ impl<'a> Look<'a> {
         }
         let icons = icons
             .into_iter()
-            .map(|icon| sign(icon, sizes.sign, palette.text).into());
+            .map(|icon| sign(icon, sizes.sign, live.ink).into());
         let mut shown: Vec<Element<'a, Message>> = icons.collect();
         let words = sample.and_then(|sample| {
             if sizes.has_words {
@@ -438,10 +524,7 @@ impl<'a> Look<'a> {
                 sizes.letters
             };
             let words = text(words).size(size).font(fonts::heading());
-            words
-                .color(palette.text)
-                .wrapping(text::Wrapping::None)
-                .into()
+            words.color(live.ink).wrapping(text::Wrapping::None).into()
         }));
         shown
     }
@@ -460,6 +543,7 @@ impl<'a> Look<'a> {
         let live = Live {
             order,
             sizes: &sizes,
+            ink: self.palette.text,
             is_upright: false,
         };
         let sample = order.strip.samples.get(part);
@@ -494,9 +578,8 @@ impl<'a> Look<'a> {
         zone: usize,
         parts: &[&'a str],
         style: &str,
-        opacity: f32,
+        robe: Robe,
     ) -> Element<'a, Message> {
-        let palette = self.palette;
         let sizes = live.sizes;
         let is_whole = style == "solid";
         let islands = runs(live.order.strip, style, parts).into_iter().map(|run| {
@@ -507,8 +590,8 @@ impl<'a> Look<'a> {
             } else {
                 let run = run
                     .padding(sizes.pad)
-                    .style(move |_| style::island(&palette, opacity, ROUND));
-                run.into()
+                    .style(move |_| robe.worn(robe.corners, robe.border));
+                robe.lit(robe.corners, run.into())
             }
         });
         let islands = along(live.is_upright, islands.collect(), sizes.gap);
@@ -600,18 +683,19 @@ impl<'a> Look<'a> {
         let is_whole = style == "solid";
         let is_upright = order.is_upright();
         let thick = order.number(order.thick());
-        let opacity = order.number(&strip.opacity);
+        let robe = Robe::of(order, &palette);
         let along = if is_upright { HIGH } else { room };
         let sizes = self.sizes(order, zones, style, along - 2.0 * ENDS);
         let live = Live {
             order,
             sizes: &sizes,
+            ink: robe.ink,
             is_upright,
         };
         let shown = zones
             .iter()
             .enumerate()
-            .map(|(zone, parts)| self.live_zone(&live, zone, parts, style, opacity));
+            .map(|(zone, parts)| self.live_zone(&live, zone, parts, style, robe));
         let shown: Element<'a, Message> = if is_upright {
             Column::with_children(shown).into()
         } else {
@@ -630,9 +714,15 @@ impl<'a> Look<'a> {
         } else {
             bar.width(Fill).height(thick)
         };
-        let bar =
-            bar.style(move |_| style::surface(&palette, if is_whole { opacity } else { 0.0 }));
-        let bar = container(bar).id(of_side("all"));
+        let bar = bar.style(move |_| {
+            if is_whole {
+                robe.worn(0.0, robe.border)
+            } else {
+                container::Style::default()
+            }
+        });
+        let bar: Element<'a, Message> = container(bar).id(of_side("all")).into();
+        let bar = if is_whole { robe.lit(0.0, bar) } else { bar };
         let place = container(bar).width(Fill).height(HIGH);
         let place = match edge {
             "bottom" => place.align_bottom(HIGH),
@@ -884,6 +974,7 @@ impl<'a> Look<'a> {
             stop(USUAL, usual)
         ];
         let head = head.spacing(20).align_y(Center);
+        let (above, below) = split(look.page, strip);
         let parts = column![
             head,
             look.cards(order, &zones, room),
@@ -895,7 +986,9 @@ impl<'a> Look<'a> {
             icon: order.option(part).map_or(Icon::Terminal, symbol_of),
         };
         let carry = Carry {
-            content: column![shape, parts.spacing(12)].spacing(22).into(),
+            content: column![shape, look.sections(above.iter(), room), parts.spacing(12)]
+                .spacing(22)
+                .into(),
             zones: zones
                 .clone()
                 .map(|parts| parts.into_iter().map(face).collect()),
@@ -911,7 +1004,7 @@ impl<'a> Look<'a> {
         let whole = column![look.head()]
             .extend(look.notes())
             .push(carry)
-            .push(look.sections(look.page.groups.iter(), room));
+            .push(look.sections(below.iter(), room));
         Self::framed(whole.spacing(22), BROAD, palette)
     }
 }

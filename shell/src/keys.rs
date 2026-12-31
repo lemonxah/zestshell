@@ -160,7 +160,8 @@ pub fn press(
             | Panel::System
             | Panel::Media
             | Panel::Menu
-            | Panel::Tiling),
+            | Panel::Tiling
+            | Panel::Mixer),
             ..,
         ) if key != Keysym::Escape => controls(state, board, *panel, key, held),
         _ => Answer::Own(key),
@@ -272,6 +273,7 @@ mod tests {
             Panel::Media,
             Panel::Menu,
             Panel::Tiling,
+            Panel::Mixer,
         ] {
             let mut desk = Desk::popup(panel);
             let mut seen = Vec::new();
@@ -326,6 +328,58 @@ mod tests {
     }
 
     #[test]
+    fn a_volume_of_the_mixer_goes_up_to_150_in_steps_of_5() {
+        let mut desk = Desk::popup(Panel::Mixer);
+        let app = sound::Thing::new(sound::Kind::Player, 0);
+        let slider = Message::Volume(app);
+        assert!(desk.board.focus_on(&slider));
+        for (volume, key, wanted) in [
+            (0.5, Keysym::Right, 0.55),
+            (0.97, Keysym::Right, 1.02),
+            (1.48, Keysym::Right, 1.5),
+            (0.03, Keysym::Left, 0.0),
+        ] {
+            desk.state.sound.apps[0].volume = volume;
+            desk.show();
+            let Answer::Do(told) = desk.press(key) else {
+                panic!("the slider does not move");
+            };
+            let [Told::Slide(message, part)] = told.as_slice() else {
+                panic!("{told:?}");
+            };
+            assert_eq!(*message, slider);
+            desk.state.slide(message, *part);
+            assert_eq!(desk.state.sound.apps[0].volume, wanted);
+        }
+    }
+
+    #[test]
+    fn a_list_of_the_mixer_is_opened_and_chosen_with_the_keyboard() {
+        let mut desk = Desk::popup(Panel::Mixer);
+        let app = sound::Thing::new(sound::Kind::Player, 0);
+        let fold = Message::MixerFold(crate::mixer::Fold::Choice(app));
+        assert!(desk.board.focus_on(&fold));
+        assert_eq!(desk.press(Keysym::Return), told(fold.clone()));
+        desk.state.handle(fold.clone(), None, None);
+        desk.show();
+        assert_eq!(desk.board.focused(), Some(&fold));
+        let target = |index| {
+            let output = sound::Thing::new(sound::Kind::Output, index);
+            Message::Order(Order::Sound(sound::Order::Move(app, output)))
+        };
+        for index in [0, 1] {
+            assert_eq!(desk.press(Keysym::Down), Answer::Moved);
+            assert_eq!(desk.board.focused(), Some(&target(index)));
+        }
+        assert_eq!(desk.press(Keysym::space), told(target(1)));
+        desk.state.handle(target(1), None, None);
+        desk.show();
+        assert_eq!(desk.board.focused(), Some(&target(1)));
+        let device = desk.state.sound.apps[0].device;
+        assert_eq!(device, Some(sound::Thing::new(sound::Kind::Output, 1)));
+    }
+
+    #[test]
     fn the_focus_stays_on_what_was_pressed() {
         let mut desk = Desk::popup(Panel::Control);
         let more = Message::Expand(Section::Wifi);
@@ -336,7 +390,8 @@ mod tests {
         assert_eq!(desk.board.focused(), Some(&more));
         desk.state.notes.is_quiet = true;
         let mute = |is_on| {
-            let order = sound::Order::AppMute(0, is_on);
+            let app = sound::Thing::new(sound::Kind::Player, 0);
+            let order = sound::Order::Mute(app, is_on);
             Message::Order(Order::Sound(order))
         };
         desk.state.section = Some(Section::Apps);

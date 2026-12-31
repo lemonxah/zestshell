@@ -137,7 +137,7 @@ Labels are above the control. For a switch and a colour they are beside it. Help
 
 ## Texts
 
-- Pages are sorted by their title, in every language
+- Pages are sorted by their title, in every language. A program can put the page that is used most before the others
 - British English, in short sentences. Names of pages and labels have one capital letter
 - The label is the name of the thing, not a sentence: "Edge", not "Choose the edge"
 - A button is a verb: "Apply", "Add part", "Try"

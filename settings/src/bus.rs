@@ -129,7 +129,10 @@ pub async fn describe_place(bus: &Connection, place: &Registration) -> Result<De
         return Err(problem.unwrap_or_default());
     };
     let mut pages = joined(pages);
-    pages.sort_by_cached_key(|page| plain(&page.title));
+    pages.sort_by_cached_key(|page| {
+        let name = (!page.first).then(|| plain(page.entry()));
+        (!page.first, name)
+    });
     Ok(Description {
         protocol: PROTOCOL,
         problem,
@@ -184,9 +187,11 @@ pub async fn draw_in_place(place: &Registration, mut draw: Draw) -> Result<Drawn
     let answer = ask(session().await?, bus, &draw.question()).await?;
     let mut drawn: Drawn = serde_json::from_value(answer).map_err(|error| error.to_string())?;
     if bus != place.bus {
-        let values = std::mem::take(&mut drawn.values).into_iter();
-        let values = values.map(|(id, value)| (format!("{bus}/{id}"), value));
-        drawn.values = values.collect();
+        for values in [&mut drawn.values, &mut drawn.usual] {
+            let own = std::mem::take(values).into_iter();
+            let own = own.map(|(id, value)| (format!("{bus}/{id}"), value));
+            *values = own.collect();
+        }
     }
     Ok(drawn)
 }

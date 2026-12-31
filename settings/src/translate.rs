@@ -181,6 +181,7 @@ fn item(item: &mut Item) {
 
 fn page(page: &mut Page) {
     text(&mut page.title);
+    maybe(&mut page.under);
     maybe(&mut page.note);
     buttons(&mut page.buttons);
     page.items.iter_mut().for_each(item);

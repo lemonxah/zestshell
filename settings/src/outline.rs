@@ -3,7 +3,7 @@ use crate::bars::{Act, EVERYTHING, Table, of_cell, of_every};
 use crate::desk;
 use crate::drawn::switches;
 use crate::page::{UNDO, acts_of, has_undo, said_of, undo_of};
-use crate::screens::{about as about_of, item_of, side_name, unplaced};
+use crate::screens::{about as about_of, item_of, numbers, side_name, told, unplaced};
 use crate::strip::{self, Order, USUAL, WAYS, of_out, of_part, of_step, step_words};
 use accesskit::{Live, Role};
 use iced::Element;
@@ -564,21 +564,21 @@ impl App {
         for (at, place, section) in self.programs() {
             let is_here = at == self.chosen;
             let open = section.open();
-            let pages = open.map(|open| open.description.pages.as_slice());
-            let pages = pages.unwrap_or_default();
-            if pages.is_empty() || self.is_tabbed(at) {
+            let open = open.filter(|open| !open.description.pages.is_empty());
+            let Some(open) = open.filter(|_| !self.is_tabbed(at)) else {
                 let is_changed = section.has_changes();
                 let press = Message::Choose(at);
                 others.push(entry(of_place(at), &place.name, is_changed, is_here, press));
                 continue;
-            }
-            let pages = pages.iter().enumerate().map(|(page, about)| {
-                let is_chosen = is_here && page == section.page;
-                let is_changed = section.has_changes_on(page);
+            };
+            let pages = open.description.entries().map(|mut tabs| {
+                let page = tabs.start;
+                let is_chosen = is_here && tabs.contains(&section.page);
+                let is_changed = tabs.any(|page| section.has_changes_on(page));
                 let press = Message::Page(at, page);
                 entry(
                     of_page(at, page),
-                    &about.title,
+                    open.description.pages[page].entry(),
                     is_changed,
                     is_chosen,
                     press,
@@ -629,13 +629,14 @@ impl App {
         let Some(page) = open.description.pages.get(section.page) else {
             return vec![words("title", tr!("There are no settings"))];
         };
-        let mut parts = vec![heading(page.title.as_str())];
+        let mut parts = vec![heading(page.entry())];
         let problems = [&open.description.problem, &page.problem];
         let problems = problems.into_iter().flatten();
         parts.extend(problems.map(|problem| words("problem", problem.as_str())));
         let note = said_of(section, page).or(page.note.as_deref());
         let mut note = note.map(|note| words("note", note).live(Live::Polite));
-        let is_tabbed = self.is_tabbed(self.chosen) && open.description.pages.len() > 1;
+        let tabs = self.tabs();
+        let is_tabbed = tabs.len() > 1;
         parts.extend(note.take_if(|_| !is_tabbed));
         let look = Look {
             app: self,
@@ -647,6 +648,7 @@ impl App {
         };
         if is_tabbed {
             let pages = open.description.pages.iter().enumerate();
+            let pages = pages.filter(|(at, _)| tabs.contains(at));
             let pages = pages.map(|(at, about)| Part {
                 list: Some("pages"),
                 is_chosen: Some(at == section.page),
@@ -680,7 +682,10 @@ impl App {
                 parts.extend(bars.flat_map(|bars| look.bars(bars)));
             }
             None => {
-                parts.extend(page.strip.iter().flat_map(|strip| look.strip(strip)));
+                let split = page.strip.as_ref().map(|strip| {
+                    parts.extend(look.strip(strip));
+                    strip::split(page, strip).1
+                });
                 let mut placed = Vec::new();
                 for field in page.fields().filter(|field| is_scene(field)) {
                     parts.extend(look.scene(field));
@@ -688,7 +693,7 @@ impl App {
                 }
                 let is_placed = |group: &&Group| placed.iter().any(|one| ptr::eq(*one, *group));
                 let (first, others): (Vec<&Group>, Vec<&Group>) =
-                    page.groups.iter().partition(is_placed);
+                    split.unwrap_or(&page.groups).iter().partition(is_placed);
                 parts.extend(look.groups("", first.into_iter().chain(others)));
             }
         }
@@ -975,6 +980,8 @@ impl<'a> Look<'a> {
                 parts.extend(look.control(field));
             }
         }
+        let (above, _) = strip::split(self.page, strip);
+        parts.extend(self.groups("above ", above.iter()));
         let usual = act(strip::Act::Usual).filter(|_| !order.is_usual());
         parts.push(Part::control(
             USUAL,
@@ -1459,15 +1466,27 @@ impl<'a> Look<'a> {
         let (id, label) = (&field.id, &field.label);
         let path = self.open.value(field).as_str();
         let is_new = self.open.changes.contains_key(id);
-        let shown = match path.map(Path::new) {
+        let chooser = match &field.kind {
+            Kind::File { chooser, .. } => chooser.as_ref(),
+            _ => None,
+        };
+        let present = chooser.and_then(|_| self.open.present(field));
+        let shown = match present.as_deref().or(path.map(Path::new)) {
             None => tr!("Not set").into(),
+            Some(path) if chooser.is_some() => {
+                let name = path.file_name().unwrap_or_default();
+                name.to_string_lossy()
+            }
             Some(path) if is_new => {
                 let name = path.file_name().unwrap_or_default();
                 name.to_string_lossy()
             }
             Some(_) => tr!("Set").into(),
         };
-        let choose = Message::Browse(id.clone());
+        let choose = match chooser {
+            Some(chooser) => Message::Run(chooser.clone()),
+            None => Message::Browse(id.clone()),
+        };
         let choose = self.act(
             of_field(id, "choose"),
             tr!("Choose {}", label),
@@ -1480,10 +1499,11 @@ impl<'a> Look<'a> {
             choose.about(joined(&[&shown, &about])),
             self.act(of_field(id, "remove"), name, path.is_some(), remove),
         ];
-        let is_plain = !matches!(
-            field.kind,
-            Kind::File { round: true, .. } | Kind::File { offers: true, .. }
-        );
+        let is_plain = chooser.is_none()
+            && !matches!(
+                field.kind,
+                Kind::File { round: true, .. } | Kind::File { offers: true, .. }
+            );
         let is_stacked = self.item.is_none() || self.page.picker.is_some();
         if is_plain && is_stacked {
             parts.reverse();
@@ -1583,23 +1603,37 @@ impl<'a> Look<'a> {
             .flatten()
             .filter_map(|name| monitors.iter().find(|monitor| monitor.name == *name));
         let main = self.open.main(field);
+        let (live, is_fixed) = match &field.kind {
+            Kind::Monitors { live, fixed, .. } => (live.as_deref(), *fixed),
+            _ => (None, false),
+        };
         let monitors = known.map(|monitor| {
             let own = of_field(id, &format!("monitor {}", monitor.name));
             let press = Message::Mark(id.clone(), monitor.name.clone());
             let name = monitor.name.as_str();
             let item = item_of(self.page, monitor);
             let label = item.map_or(monitor.label.as_deref(), |item| Some(&item.title));
+            let numbers = live.and_then(|live| numbers(self.open, live, name));
+            if let Some(numbers) = numbers {
+                let numbers = told(&numbers);
+                let words = [label.unwrap_or_default(), &numbers];
+                return Part::new(own, Role::Image, name).about(joined(&words));
+            }
             let main = (main == Some(name)).then(|| tr!("Main screen"));
             let [_, shares] = about_of(self.open, item, monitor);
             let words = [
                 label.unwrap_or_default(),
                 main.unwrap_or_default(),
                 &shares,
-                tr!("The arrow keys move it"),
+                if is_fixed {
+                    ""
+                } else {
+                    tr!("The arrow keys move it")
+                },
             ];
             Part {
                 is_on: Some(marked == Some(name)),
-                moves: self.is_free.then(|| Moves::Desk(id.clone())),
+                moves: (self.is_free && !is_fixed).then(|| Moves::Desk(id.clone())),
                 ..Part::control(own, Role::RadioButton, name, Some(press)).about(joined(&words))
             }
         });

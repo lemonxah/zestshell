@@ -49,10 +49,41 @@ pub fn height(field: &Field, room: f32) -> f32 {
     28.0 + control + if help > 0.0 { help + 6.0 } else { 0.0 }
 }
 
+fn slots(fields: &[Field]) -> Vec<usize> {
+    let hiding = |field: &Field| field.when.clone().filter(|when| when.hides);
+    let mut slots: Vec<usize> = Vec::with_capacity(fields.len());
+    let (mut start, mut from) = (0, 0);
+    for (at, field) in fields.iter().enumerate() {
+        let own = hiding(field);
+        let last = at.checked_sub(1).and_then(|last| hiding(&fields[last]));
+        let goes_on =
+            own.is_some() && own.as_ref().map(|it| &it.id) == last.as_ref().map(|it| &it.id);
+        if !goes_on {
+            start = slots.iter().max().map_or(0, |most| most + 1);
+            from = at;
+        }
+        let shares = |before: usize| {
+            let (own, other) = (own.as_ref()?, hiding(&fields[before])?);
+            let is_with = own.values.iter().any(|value| other.values.contains(value));
+            is_with.then_some(slots[before] + 1)
+        };
+        let slot = (from..at).filter_map(shares).max().unwrap_or(start);
+        slots.push(slot);
+    }
+    slots
+}
+
+fn slot_heights(fields: &[Field], slots: &[usize], room: f32) -> Vec<f32> {
+    let mut heights = vec![0.0; slots.iter().max().map_or(0, |most| most + 1)];
+    for (field, slot) in fields.iter().zip(slots) {
+        heights[*slot] = f32::max(heights[*slot], height(field, room) + BETWEEN);
+    }
+    heights
+}
+
 fn high(group: &Group, room: f32) -> f32 {
-    let fields = group.fields.iter().map(|field| height(field, room));
-    let fields = fields.fold(0.0, |sum, one| sum + one + BETWEEN);
-    HEAD + lines(group.note.as_deref(), room) + fields
+    let fields = slot_heights(&group.fields, &slots(&group.fields), room);
+    HEAD + lines(group.note.as_deref(), room) + fields.iter().sum::<f32>()
 }
 
 fn filled(heights: &[f32], most: f32) -> Vec<usize> {
@@ -145,16 +176,13 @@ impl<'a> Look<'a> {
         let count = fitting(room, if has_list { LIST } else { COLUMN });
         let own = wide(room, count);
         let look = self.with(Frame::Column, own);
-        let heights = group
-            .fields
-            .iter()
-            .map(|field| height(field, own) + BETWEEN);
-        let places = flow(&heights.collect::<Vec<_>>(), count);
+        let slots = slots(&group.fields);
+        let places = flow(&slot_heights(&group.fields, &slots, own), count);
         let mut columns: Vec<Vec<Element<'a, Message>>> = Vec::new();
         columns.resize_with(count, Vec::new);
-        for (field, place) in group.fields.iter().zip(places) {
+        for (field, slot) in group.fields.iter().zip(slots) {
             if !self.is_apart(field) {
-                columns[place].push(look.stacked(field));
+                columns[places[slot]].push(look.stacked(field));
             }
         }
         let head = self.top_of(group, group.title.is_some());
@@ -354,6 +382,31 @@ mod tests {
         ] {
             assert_eq!(flow(&heights, count), wanted, "{heights:?}");
         }
+    }
+
+    #[test]
+    fn fields_that_replace_each_other_share_a_place() {
+        let own = |id: &str, values: &[&str]| {
+            let mut field = Field::toggle(id, id, false, false).when("device", values);
+            field.when.as_mut().unwrap().hides = true;
+            field
+        };
+        let plain = |id: &str| Field::toggle(id, id, false, false);
+        let fields = [
+            plain("device"),
+            own("a.volume", &["a"]),
+            own("a.muted", &["a"]),
+            own("a.balance", &["a"]),
+            own("b.volume", &["b"]),
+            own("b.muted", &["b"]),
+            own("both", &["a", "b"]),
+            plain("last"),
+            plain("greyed").when("device", &["a"]),
+        ];
+        assert_eq!(slots(&fields), [0, 1, 2, 3, 1, 2, 4, 5, 6]);
+        assert_eq!(slots(&[]), [0_usize; 0]);
+        let one = height(&fields[0], 300.0) + BETWEEN;
+        assert_eq!(slot_heights(&fields, &slots(&fields), 300.0), [one; 7]);
     }
 
     #[test]

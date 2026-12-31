@@ -23,7 +23,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 use zestshell_common::{hyprland, process, shell, zestwm as session};
 use zestshell_settings_protocol::service::{Answer, Provider, Tell, serve_until_idle};
-use zestshell_settings_protocol::{Changes, Description, PROTOCOL, Page, joined};
+use zestshell_settings_protocol::{Changes, Description, Draw, PROTOCOL, Page, joined};
 
 const NAME: &str = "org.zest.System";
 const IDLE: Duration = Duration::from_secs(40);
@@ -83,7 +83,13 @@ impl System {
                 is_hyprland.then(|| start(page))
             });
             let defaults = start(defaults::page);
-            let rest = [appearance::page, clock::page, about::page].map(start);
+            let rest = [
+                appearance::theme,
+                appearance::fonts,
+                clock::page,
+                about::page,
+            ];
+            let rest = rest.map(start);
             let done =
                 |part: std::thread::ScopedJoinHandle<'_, Option<Page>>| part.join().ok().flatten();
             let (own_displays, own): (Vec<Page>, Vec<Page>) =
@@ -160,11 +166,11 @@ impl Provider for System {
         self.ask_about_displays(&changes);
         self.network.apply(&changes)?;
         self.bluetooth.apply(&changes)?;
+        sound::apply(&changes)?;
         for (id, value) in &changes {
             let text = value.as_str().unwrap_or_default();
             let (part, name) = id.split_once('.').unwrap_or((id, ""));
             match part {
-                "sound" => sound::set(name, value)?,
                 "power" => power::set(name, text)?,
                 "look" => appearance::set(name, value)?,
                 "defaults" => defaults::set(name, text)?,
@@ -176,6 +182,9 @@ impl Provider for System {
     }
 
     fn ask(&mut self, question: Value) -> Result<Answer, String> {
+        if let Some(Ok(draw)) = Draw::of(&question).filter(about::is_own) {
+            return Ok(about::drawn(draw));
+        }
         zestwm::ask(&question)
     }
 
@@ -201,6 +210,7 @@ impl Provider for System {
         }
         self.network.connect(tell.clone());
         self.bluetooth.connect(tell.clone());
+        sound::connect(tell.clone());
         self.trial.tell = Some(tell.clone());
         self.displays.tell = Some(tell);
     }

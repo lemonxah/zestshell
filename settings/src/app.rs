@@ -21,6 +21,7 @@ use iced::widget::operation::{AbsoluteOffset, focus, scroll_to, select_all};
 use iced::{Size, Subscription, Task, Theme, window};
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -537,11 +538,7 @@ impl Open {
 
     fn carry(&mut self, old: &Self) {
         self.pictures = old.pictures.carried(!old.changes.is_empty());
-        for (id, value) in self.pictures.bases() {
-            if let Some(field) = self.description.field_mut(id) {
-                field.value.clone_from(value);
-            }
-        }
+        self.pictures.put_bases(&mut self.description);
         self.used.extend(
             old.used
                 .iter()
@@ -791,6 +788,24 @@ impl Open {
         self.drawn(path.to_owned(), Shape::Slot)
     }
 
+    pub fn present(&self, field: &Field) -> Option<PathBuf> {
+        let on_monitor = self.monitor_of(&field.id).and_then(|(desk, name)| {
+            let Kind::Monitors { monitors, live, .. } = &desk.kind else {
+                return None;
+            };
+            let monitor = monitors.iter().find(|monitor| monitor.name == name)?;
+            self.backdrop(live.as_deref()?, monitor)
+        });
+        match on_monitor {
+            Some((path, _)) => Some(path),
+            None => self.picture(field),
+        }
+    }
+
+    pub fn wide(&self, path: &Path) -> Option<&Handle> {
+        self.drawn(path.to_owned(), Shape::Wide)
+    }
+
     pub fn broad(&self, path: &Path) -> Option<&Handle> {
         self.drawn(path.to_owned(), Shape::Broad)
     }
@@ -921,6 +936,12 @@ impl Open {
             all.extend(self.picture(field).map(|path| (path, shape_of(field))));
             let offers = self.offers(field).into_iter();
             all.extend(offers.map(|path| (path.to_owned(), Shape::Slot)));
+            if let Kind::File {
+                chooser: Some(_), ..
+            } = &field.kind
+            {
+                all.extend(self.present(field).map(|path| (path, Shape::Wide)));
+            }
             if let Kind::Monitors {
                 monitors,
                 live: Some(live),
@@ -992,10 +1013,26 @@ impl Open {
         }
     }
 
+    fn leave_to(&mut self, action: &str) {
+        let fields = self.description.fields().map(|(_, field)| field);
+        let chosen = fields.filter(
+            |field| matches!(&field.kind, Kind::File { chooser: Some(id), .. } if id == action),
+        );
+        let ids: Vec<String> = chosen.map(|field| field.id.clone()).collect();
+        for id in ids {
+            self.changes.remove(&id);
+        }
+    }
+
     pub(crate) fn set(&mut self, id: &str, value: Json) {
         let Some(field) = self.description.field(id) else {
             return;
         };
+        if !same(&value, self.value(field)) {
+            for follower in self.pictures.follows(id) {
+                self.changes.remove(follower);
+            }
+        }
         if same(&value, &field.value) {
             self.changes.remove(id);
         } else if same(&value, &field.usual) {
@@ -1560,6 +1597,19 @@ impl App {
         !is_large && pages <= MOST_TABS
     }
 
+    pub fn tabs(&self) -> Range<usize> {
+        let section = self.section();
+        let open = section.and_then(|section| Some((section.page, section.open()?)));
+        let Some((page, open)) = open else {
+            return 0..0;
+        };
+        if self.is_tabbed(self.chosen) {
+            0..open.description.pages.len()
+        } else {
+            open.description.beside(page)
+        }
+    }
+
     fn is_listed(&self) -> bool {
         self.programs().any(|(at, ..)| at == self.chosen)
     }
@@ -1571,7 +1621,10 @@ impl App {
         let line = if self.is_tabbed(self.chosen) {
             of_place(self.chosen)
         } else {
-            of_page(self.chosen, section.page)
+            let tabs = section
+                .open()
+                .map(|open| open.description.beside(section.page));
+            of_page(self.chosen, tabs.map_or(section.page, |tabs| tabs.start))
         };
         show(line.into())
     }
@@ -2096,16 +2149,18 @@ impl App {
                     section.follow_items(description);
                 }
                 let is_first = self.places.get(at).is_some_and(|place| place.id == FIRST);
-                let title = match section.shown_page() {
-                    Some(page) => Some(page.title.clone()),
-                    None => (is_first && section.page == 0).then(|| tr!("Appearance").to_owned()),
-                };
+                let shown = section.shown_page();
+                let shown = shown.map(|page| (page.title.clone(), page.under.clone()));
+                let first = (is_first && section.page == 0).then(|| tr!("Appearance"));
                 section.index.clear();
                 section.state = match *described {
                     Ok(description) => {
                         section.index = search::index(&description);
                         let mut pages = description.pages.iter();
-                        let same = pages.position(|page| Some(&page.title) == title.as_ref());
+                        let same = pages.position(|page| match &shown {
+                            Some((title, under)) => page.title == *title && page.under == *under,
+                            None => first == Some(page.entry()),
+                        });
                         let last = description.pages.len().saturating_sub(1);
                         section.page = same.unwrap_or(section.page.min(last));
                         let mut open = Open::new(description);
@@ -2458,6 +2513,9 @@ impl App {
                 section.forget();
                 section.sent = section.turn;
                 section.acted = bus::guest_of(place, &action).map(str::to_owned);
+                if let Some(open) = section.open_mut() {
+                    open.leave_to(&action);
+                }
                 let place = place.clone();
                 return Task::perform(
                     async move { bus::run_in_place(bus::session().await?, &place, &action).await },

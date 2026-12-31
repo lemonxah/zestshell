@@ -1,15 +1,17 @@
 use super::words::note_words;
-use super::{BODY, SMALL, View, button, chip, dim_chip, heading, image, named, quiet, sheet};
+use super::{BODY, SMALL, View, button, chip, dim_chip, heading, image, named, quiet};
+use crate::look::Look;
 use crate::message::Message;
 use crate::services::notes::{Note, Reason, Urgency};
 use crate::state::State;
 use zestshell_common::files;
 use zestshell_common::tr;
 use zestshell_ui::{
-    Align, Icon, Length, Live, Role, centred, column, icon, picture, row, scroll, space, text,
+    Align, Icon, Length, Live, Role, centred, column, icon, picture, row, scroll, space, stack,
+    text,
 };
 
-const TOAST: f32 = 380.0;
+const STRIPE: f32 = 4.0;
 const PICTURE: f32 = 46.0;
 
 fn ago(seconds: i64) -> String {
@@ -21,8 +23,7 @@ fn ago(seconds: i64) -> String {
     }
 }
 
-fn note(state: &State, note: &Note, lines: u16) -> View {
-    let look = &state.look;
+fn note(state: &State, look: &Look, note: &Note, lines: u16) -> View {
     let drawn = Icon::named(&note.icon).filter(|_| note.app == files::NAME);
     let found = note.picture.clone().or_else(|| {
         [Some(&note.icon), note.entry.as_ref(), Some(&note.app)]
@@ -101,25 +102,40 @@ fn note(state: &State, note: &Note, lines: u16) -> View {
 }
 
 pub fn toasts(state: &State) -> View {
-    let look = &state.look;
+    let config = &state.config.notifications;
+    let usual = config.dress(&state.look);
+    let look = &usual.worn(&state.look);
     let toasts = state.notes.toasts.iter().map(|toast| {
-        let inside = note(state, &toast.note, 4)
+        let (dress, colour, live) = match toast.note.urgency {
+            Urgency::Critical => (usual.alarming(look.danger), look.danger, Live::Assertive),
+            _ => (usual, usual.halo, Live::Polite),
+        };
+        let inside = note(state, look, &toast.note, 4);
+        let inside = if config.stripe {
+            let stripe = space().width(Length::Px(STRIPE)).height(Length::Fill(1.0));
+            let stripe = stripe.radius(STRIPE / 2.0).fill(colour);
+            stack([inside.wide().edges(0.0, 0.0, 0.0, STRIPE + 10.0), stripe])
+        } else {
+            inside
+        };
+        let inside = inside
             .pad(14.0, 14.0)
-            .width(Length::Px(TOAST))
+            .width(Length::Px(config.width as f32))
             .on(Message::OpenNote(toast.note.id))
             .on_right(Message::CloseNote(toast.note.id, Reason::Dismissed));
-        let (border, live) = match toast.note.urgency {
-            Urgency::Critical => (look.danger, Live::Assertive),
-            _ => (look.accent.fade(0.45), Live::Polite),
-        };
-        sheet(look, inside)
-            .border(border, 1.0)
+        dress
+            .on(inside)
             .role(Role::Alert)
             .live(live)
             .name(note_words(&toast.note))
             .key(format!("note {}", toast.note.id))
     });
-    column(toasts.collect::<Vec<_>>()).gap(10.0)
+    let mut toasts: Vec<View> = toasts.collect();
+    if config.place.is_below() {
+        toasts.reverse();
+    }
+    let spill = usual.spill();
+    column(toasts).gap(spill.max(10.0)).pad(spill, spill)
 }
 
 pub fn center(state: &State) -> Vec<View> {
@@ -167,7 +183,7 @@ pub fn center(state: &State) -> Vec<View> {
         return vec![top, centred(empty).wide().height(Length::Px(140.0))];
     }
     let notes = history.iter().map(|entry| {
-        note(state, entry, 5)
+        note(state, look, entry, 5)
             .pad(12.0, 12.0)
             .wide()
             .radius(14.0)

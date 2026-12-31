@@ -9,7 +9,7 @@ use crate::style;
 use iced::widget::{Column, Row, button, center, column, container, row, space, text};
 use iced::{Center, Element, Fill, Shrink, Size};
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Field, Group, Item, Kind, Monitor, Page};
+use zestshell_settings_protocol::{Field, Group, Item, Kind, Live, Monitor, Page, split};
 use zestshell_ui::Icon;
 
 pub const WIDE: f32 = 1100.0;
@@ -23,6 +23,8 @@ const TWO_LINES: f32 = 56.0;
 const ONE_LINE: f32 = 520.0;
 const TITLE: f32 = 20.0;
 const HEAD: f32 = 48.0;
+const NUMBER: f32 = 38.0;
+const NUMBER_GAP: f32 = 6.0;
 
 pub fn item_of<'a>(page: &'a Page, monitor: &Monitor) -> Option<&'a Item> {
     page.item(monitor.opens.as_deref()?)
@@ -39,6 +41,28 @@ fn fields(item: &Item) -> impl Iterator<Item = (&Group, &Field)> {
     groups.flat_map(|group| group.fields.iter().map(move |field| (group, field)))
 }
 
+pub fn numbers(open: &Open, live: &Live, monitor: &str) -> Option<Vec<u32>> {
+    let count = open.role(live, "count")?.as_f64()? as u32;
+    let order = open.role(live, "order")?.as_array()?;
+    if count == 0 {
+        let own = live.values.get("own").and_then(|own| own.get(monitor));
+        let own = own.and_then(|own| serde_json::from_value(own.clone()).ok());
+        return Some(own.unwrap_or_default());
+    }
+    let at = order.iter().position(|name| name == monitor);
+    let mut parts = split(count, order.len());
+    Some(at.map_or_else(Vec::new, |at| parts.swap_remove(at).collect()))
+}
+
+pub fn told(numbers: &[u32]) -> String {
+    let numbers: Vec<String> = numbers.iter().map(u32::to_string).collect();
+    if numbers.is_empty() {
+        tr!("The next free workspace").to_owned()
+    } else {
+        tr!("Workspaces {}", numbers.join(" "))
+    }
+}
+
 pub fn about<'a>(open: &'a Open, item: Option<&'a Item>, monitor: &Monitor) -> [String; 2] {
     let size = || format!("{} × {}", monitor.width, monitor.height);
     let mode = item.and_then(|item| {
@@ -47,6 +71,13 @@ pub fn about<'a>(open: &'a Open, item: Option<&'a Item>, monitor: &Monitor) -> [
         Some(whole.split(" (").next().unwrap_or(whole).to_owned())
     });
     let shares = item.and_then(|item| {
+        let is_fixed =
+            |field: &Field| matches!(field.kind, Kind::Fact) && field.id.ends_with(".workspaces");
+        if let Some((_, field)) = fields(item).find(|(_, field)| is_fixed(field)) {
+            let numbers = open.value(field).as_str().unwrap_or_default();
+            let words = || format!("{} {}", field.label, numbers.replace(',', ""));
+            return (!numbers.is_empty()).then(words);
+        }
         let mut fields = fields(item);
         let (group, field) = fields.find(|(_, field)| matches!(field.kind, Kind::Share { .. }))?;
         let own = open.items(field);
@@ -68,7 +99,45 @@ pub fn unplaced<'a>(page: &'a Page, monitors: &[Monitor]) -> Vec<&'a Item> {
     items.filter(|item| !is_placed(item)).collect()
 }
 
+pub fn is_split(live: Option<&Live>) -> bool {
+    live.is_some_and(|live| live.fields.contains_key("order"))
+}
+
 impl<'a> Look<'a> {
+    fn numbers(&self, numbers: &[u32], area: Size) -> Element<'a, Message> {
+        let palette = self.palette;
+        if numbers.is_empty() {
+            let words = small(tr!("The next free workspace"), &palette).size(12);
+            return words.width(Shrink).into();
+        }
+        let count = numbers.len() as f32;
+        let columns = count.min(5.0);
+        let room = (area.width - 24.0) / columns - NUMBER_GAP;
+        let rows = (count / columns).ceil();
+        let high = (area.height - 44.0) / rows - NUMBER_GAP;
+        let side = room.min(high).clamp(14.0, NUMBER);
+        let numbers: Vec<Element<'a, Message>> = numbers
+            .iter()
+            .map(|number| {
+                let words = text(number.to_string()).size((side * 0.5).max(10.0));
+                let words = words.font(fonts::heading()).color(palette.text);
+                container(words)
+                    .center(side)
+                    .style(move |_| style::number(&palette, side * 0.3))
+                    .into()
+            })
+            .collect();
+        let mut numbers = numbers.into_iter();
+        let mut lines = Column::new().spacing(NUMBER_GAP).align_x(Center);
+        loop {
+            let line: Vec<_> = numbers.by_ref().take(columns as usize).collect();
+            if line.is_empty() {
+                break lines.into();
+            }
+            lines = lines.push(Row::with_children(line).spacing(NUMBER_GAP));
+        }
+    }
+
     fn face(&self, monitor: &'a Monitor, field: &'a Field, area: Size) -> Face<'a> {
         let palette = self.palette;
         let item = item_of(self.page, monitor);
@@ -87,7 +156,10 @@ impl<'a> Look<'a> {
             Kind::Monitors { live, .. } => live.as_deref(),
             _ => None,
         };
-        if area.height >= TWO_LINES {
+        let numbers = live.and_then(|live| numbers(self.open, live, &monitor.name));
+        if let Some(numbers) = numbers {
+            words = words.push(self.numbers(&numbers, area));
+        } else if area.height >= TWO_LINES {
             words = words.push(line(text(size).size(11)));
         }
         if area.height >= THREE_LINES && !shares.is_empty() {
@@ -107,7 +179,7 @@ impl<'a> Look<'a> {
         Face {
             name: monitor.name.clone(),
             words: stop(name, inside),
-            is_marked: self.open.mark(field) == Some(monitor.name.as_str()),
+            is_marked: !is_split(live) && self.open.mark(field) == Some(monitor.name.as_str()),
             is_off,
         }
     }

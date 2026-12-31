@@ -128,6 +128,7 @@ pub struct Papers {
     pub first: usize,
     pub current: Option<PathBuf>,
     pub monitor: Option<String>,
+    pub asked: Option<String>,
     pub waits: usize,
     found: Vec<usize>,
     pictures: HashMap<PathBuf, Option<Picture>>,
@@ -168,6 +169,7 @@ impl Papers {
             first: 0,
             current,
             monitor: None,
+            asked: None,
             waits: 0,
             found: Vec::new(),
             pictures: HashMap::new(),
@@ -206,6 +208,29 @@ impl Papers {
 
     pub fn len(&self) -> usize {
         self.found.len()
+    }
+
+    pub fn show_on(&mut self, monitor: Option<String>, current: Option<PathBuf>) {
+        self.monitor = monitor;
+        self.current = current;
+    }
+
+    pub fn ask_for(&mut self, monitor: String, current: Option<PathBuf>) {
+        self.asked = Some(monitor.clone());
+        self.show_on(Some(monitor), current);
+        self.search();
+    }
+
+    pub fn monitors<'a>(&'a self, connected: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+        let mut names: Vec<&str> = connected.collect();
+        let asked = self.asked.as_deref();
+        names.extend(
+            asked
+                .filter(|name| !names.contains(name))
+                .into_iter()
+                .collect::<Vec<_>>(),
+        );
+        names
     }
 
     pub fn use_group(&mut self, group: usize) {
@@ -325,6 +350,20 @@ mod tests {
         assert_eq!(papers.shown(), 0..0);
         papers.step(1);
         assert!(papers.at(papers.chosen).is_none());
+    }
+
+    #[test]
+    fn a_picker_for_one_monitor_starts_with_its_wallpaper() {
+        let list = (0..40).map(|at| paper(&at.to_string(), "g", at)).collect();
+        let mut papers = Papers::new(list, Some("/w/g/3.png".into()));
+        papers.ask_for("B".into(), Some("/w/g/30.png".into()));
+        assert_eq!((papers.chosen, papers.monitor.as_deref()), (30, Some("B")));
+        assert_eq!(papers.monitors(["A", "B"].into_iter()), ["A", "B"]);
+        assert_eq!(papers.monitors(["A"].into_iter()), ["A", "B"]);
+        let first = papers.first;
+        papers.show_on(None, Some("/w/g/3.png".into()));
+        assert_eq!((papers.chosen, papers.first), (30, first));
+        assert_eq!(papers.monitors(["A"].into_iter()), ["A", "B"]);
     }
 
     #[test]

@@ -4,6 +4,7 @@ pub mod bluetooth;
 pub mod calendars;
 pub mod camera;
 pub mod commands;
+mod drawn;
 pub mod find;
 pub mod headset;
 pub mod join;
@@ -23,6 +24,7 @@ pub mod secrets;
 pub mod settings;
 pub mod sleep;
 pub mod sound;
+mod styles;
 pub mod tray;
 mod trial;
 pub mod vpn;
@@ -47,6 +49,7 @@ const LEAVING: Duration = Duration::from_millis(400);
 #[derive(Debug, Clone)]
 pub enum Event {
     Sound(sound::Sound),
+    Levels(sound::Levels),
     Battery(Option<power::Battery>),
     Devices(Vec<power::Charge>),
     Headsets(Vec<power::Charge>),

@@ -235,7 +235,7 @@ pub fn page(config: &Config) -> Page {
     Page {
         items: own.chain([adds()]).collect(),
         own: Some(Default::default()),
-        ..Page::new("Bar parts", Vec::new())
+        ..Page::new("Parts", Vec::new()).under("Bar")
     }
     .note("Commands and buttons of yours that can sit in the bar.")
 }

@@ -11,11 +11,12 @@ use iced::widget::image::Handle;
 use iced::widget::{Row, column, container, row, text, toggler};
 use iced::{Center, Element, Event, Fill, Length, Rectangle, Renderer, Size, Task, Theme};
 use iced::{mouse, window};
-use serde_json::Value as Json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Changes, Draw, Drawn, Field, Kind, Live, Registration};
+use zestshell_settings_protocol::{
+    Changes, Description, Draw, Drawn, Field, Kind, Live, Registration,
+};
 
 pub const HIGH: f32 = 250.0;
 const EDGE: f32 = 16.0;
@@ -44,9 +45,15 @@ struct Place {
 }
 
 #[derive(Debug, Clone, Default)]
+struct Base {
+    values: Changes,
+    usual: Changes,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct Pictures {
     places: BTreeMap<Slot, Place>,
-    bases: Changes,
+    bases: BTreeMap<String, Base>,
     turn: u64,
 }
 
@@ -122,18 +129,40 @@ impl Pictures {
             bases: if is_changed {
                 self.bases.clone()
             } else {
-                Changes::new()
+                BTreeMap::new()
             },
             ..self.clone()
         }
     }
 
-    pub fn bases(&self) -> impl Iterator<Item = (&String, &Json)> {
-        self.bases.iter()
+    pub fn put_bases(&self, description: &mut Description) {
+        for base in self.bases.values() {
+            base.put(description);
+        }
+    }
+
+    pub fn follows<'a>(&'a self, id: &str) -> impl Iterator<Item = &'a String> + use<'a> {
+        let base = self.bases.get(id).into_iter();
+        base.flat_map(|base| base.values.keys())
     }
 
     pub fn problem(&self, slot: &Slot) -> Option<&str> {
         self.places.get(slot)?.problem.as_deref()
+    }
+}
+
+impl Base {
+    fn put(&self, description: &mut Description) {
+        for (id, value) in &self.values {
+            if let Some(field) = description.field_mut(id) {
+                field.value.clone_from(value);
+            }
+        }
+        for (id, value) in &self.usual {
+            if let Some(field) = description.field_mut(id) {
+                field.usual.clone_from(value);
+            }
+        }
     }
 }
 
@@ -199,13 +228,16 @@ impl Open {
             place.handle = shown.handle;
             place.path = shown.drawn.picture;
         }
-        if slot.1.is_none() {
-            for (id, value) in &shown.drawn.values {
-                if let Some(field) = self.description.field_mut(id) {
-                    field.value.clone_from(value);
-                }
-            }
-            self.pictures.bases = shown.drawn.values;
+        let field = self.description.field(&slot.0);
+        let chosen = field.and_then(|field| self.value(field).as_str());
+        let has_values = !shown.drawn.values.is_empty();
+        if slot.1.is_none() || has_values && slot.1.as_deref() == chosen {
+            let base = Base {
+                values: shown.drawn.values,
+                usual: shown.drawn.usual,
+            };
+            base.put(&mut self.description);
+            self.pictures.bases.insert(slot.0.clone(), base);
         }
     }
 }

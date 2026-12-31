@@ -1,11 +1,17 @@
+mod colours;
+mod picture;
+mod sample;
+
 use crate::command;
+use picture::Studio;
 use serde_json::{Value as Json, json};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use toml_edit::{Array, Item};
 use zestshell_common::{files, tables};
-use zestshell_settings_protocol::service::Provider;
+use zestshell_settings_protocol::service::{Answer, Provider};
 use zestshell_settings_protocol::{
-    Changes, Choice, Description, Field, Group, Kind, PROTOCOL, Page,
+    Changes, Choice, Description, Draw, Drawn, Field, Group, Kind, Live, PROTOCOL, Page,
 };
 
 pub const NAME: &str = "org.zest.Term";
@@ -31,9 +37,16 @@ const NEWER_PARTS: [(&str, &str); 5] = [
     ("text", "Own text"),
 ];
 const KEY_OF_NEWER_PARTS: &str = "status.clock_format";
+const LOOK: &str = "Look";
+const STATUS: &str = "status.enabled";
+const PREVIEW: &str = "look.preview";
+const THEME: &str = "theme";
+const TIP: &str = "Sizes are as on the screen.";
 
 pub struct Terminal {
     folder: PathBuf,
+    palette: PathBuf,
+    studio: Arc<Mutex<Studio>>,
 }
 
 fn field(id: &str, label: &str, kind: Kind) -> Field {
@@ -79,8 +92,10 @@ fn look(themes: Vec<Choice>) -> Page {
     ];
     let new = "For new windows.";
     Page::new(
-        "Look",
+        LOOK,
         vec![
+            Group::new("Theme", vec![choice(THEME, "Theme", themes, None).drawn()])
+                .note("The files in ~/.config/zestterm/themes."),
             Group::new(
                 "Text",
                 vec![
@@ -92,13 +107,6 @@ fn look(themes: Vec<Choice>) -> Page {
                         ),
                     number("font.size", "Size", (6.0, 32.0, 0.5), "pt"),
                     number("font.line_height", "Line height", (0.8, 2.0, 0.05), ""),
-                ],
-            ),
-            Group::new(
-                "Colours",
-                vec![
-                    choice("theme", "Theme", themes, Some("Built in"))
-                        .help("The files in ~/.config/zestterm/themes."),
                 ],
             ),
             Group::new(
@@ -136,6 +144,7 @@ fn look(themes: Vec<Choice>) -> Page {
             ),
         ],
     )
+    .first()
 }
 
 fn animations() -> Page {
@@ -167,7 +176,7 @@ fn status(has_newer_parts: bool) -> Page {
         ("name", "Only the name, such as zestterm"),
     ];
     let line = vec![
-        toggle("status.enabled", "Show the status line"),
+        toggle(STATUS, "Show the status line"),
         choice("status.position", "Place", Choice::list(&places), None),
         parts("status.left", "Left", has_newer_parts),
         parts("status.right", "Right", has_newer_parts),
@@ -340,6 +349,16 @@ fn describe(usual: &toml::Table, own: &toml::Table, themes: Vec<Choice>) -> Desc
         page.groups.retain(|group| !group.fields.is_empty());
     }
     pages.retain(|page| !page.groups.is_empty());
+    let has_status = at(usual, STATUS).is_some();
+    if let Some(look) = pages.iter_mut().find(|page| page.title == LOOK) {
+        let live = Live {
+            switches: has_status.then(|| STATUS.into()).into_iter().collect(),
+            tip: Some(TIP.into()),
+            ..Live::default()
+        };
+        let preview = Field::windows(PREVIEW, "Preview", live).drawn();
+        look.groups.insert(0, Group::new("", vec![preview]));
+    }
     let problem = format!("config.toml has a wrong value for {}", wrong.join(", "));
     Description {
         protocol: PROTOCOL,
@@ -368,7 +387,13 @@ fn item(usual: Option<&toml::Value>, value: &Json) -> Option<Item> {
     })
 }
 
-fn themes(folder: &Path, own: &toml::Table) -> Vec<Choice> {
+fn background(file: &Path) -> Option<String> {
+    let table: toml::Table = tables::read(file).ok()?.parse().ok()?;
+    let own = table.get("background")?.as_str()?;
+    Some(own.to_lowercase())
+}
+
+fn themes(folder: &Path, palette: &Path, own: &toml::Table) -> Vec<Choice> {
     let entries = std::fs::read_dir(folder.join("themes"));
     let mut names: Vec<String> = entries
         .into_iter()
@@ -379,7 +404,19 @@ fn themes(folder: &Path, own: &toml::Table) -> Vec<Choice> {
         .filter_map(|path| Some(path.file_stem()?.to_str()?.to_owned()))
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
-    let mut themes: Vec<Choice> = names.iter().map(|name| Choice::new(name, name)).collect();
+    let shared = background(palette);
+    let known = names.iter().map(|name| {
+        let theme = Choice::new(name, name);
+        let own = background(&folder.join("themes").join(format!("{name}.toml")));
+        if own.is_some() && own == shared {
+            theme.note("In the colours of the wallpaper.")
+        } else {
+            theme
+        }
+    });
+    let mut themes: Vec<Choice> = std::iter::once(Choice::new("", "Built in"))
+        .chain(known)
+        .collect();
     let chosen = own.get("theme").and_then(toml::Value::as_str);
     if let Some(name) = chosen.filter(|name| !name.is_empty() && !names.iter().any(|n| n == name)) {
         themes.push(Choice::new(name, format!("{name}, the file is missing")));
@@ -396,6 +433,8 @@ impl Terminal {
     pub fn new() -> Self {
         Self {
             folder: files::config_home().join(PROGRAM),
+            palette: files::config().join("theme.toml"),
+            studio: Arc::default(),
         }
     }
 
@@ -414,9 +453,34 @@ impl Terminal {
             Ok(own) => (own, None),
             Err(error) => (toml::Table::new(), Some(error)),
         };
-        let mut known = describe(usual, &own, themes(&self.folder, &own));
+        let mut known = describe(usual, &own, themes(&self.folder, &self.palette, &own));
         known.problem = problem.or(known.problem);
         known
+    }
+
+    fn drawn(&self, usual: &toml::Table, draw: &Draw) -> Result<Answer, String> {
+        let is_option = draw.id == THEME && draw.option.is_some();
+        if !is_option && draw.id != PREVIEW {
+            return Err(format!("{} is not drawn", draw.id));
+        }
+        let own = self.own().unwrap_or_default();
+        let known = self.known(usual);
+        let option = draw.option.as_deref().filter(|_| is_option);
+        let (look, problem) = sample::look(&known, &draw.changes, &own, &self.folder, option);
+        let studio = Arc::clone(&self.studio);
+        let (size, scale) = ((draw.width, draw.height), draw.scale);
+        Ok(Box::new(move || {
+            let mut studio = studio.lock().unwrap_or_else(PoisonError::into_inner);
+            let picture = studio.draw(&look, size, scale);
+            drop(studio);
+            let picture = picture.ok_or("there is no room for the picture")?;
+            let drawn = Drawn {
+                picture: picture::kept(&picture)?,
+                problem,
+                ..Drawn::default()
+            };
+            serde_json::to_value(drawn).map_err(|error| error.to_string())
+        }))
     }
 
     fn change(&self, usual: &toml::Table, changes: &Changes) -> Result<(), String> {
@@ -434,7 +498,7 @@ impl Provider for Terminal {
             |error| Description {
                 protocol: PROTOCOL,
                 problem: Some(error),
-                pages: vec![Page::new("Look", Vec::new())],
+                pages: vec![Page::new(LOOK, Vec::new())],
             },
             |usual| self.known(&usual),
         )
@@ -443,11 +507,17 @@ impl Provider for Terminal {
     fn apply(&mut self, changes: Changes) -> Result<(), String> {
         self.change(&usual()?, &changes)
     }
+
+    fn ask(&mut self, question: Json) -> Result<Answer, String> {
+        let draw = Draw::of(&question).ok_or_else(|| format!("{question} is not known"))??;
+        self.drawn(&usual()?, &draw)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zestshell_ui::Colour;
 
     const USUAL: &str = "theme = \"\"\nscrollback = 10000\n[window]\nopacity = 1.0\nblur = false\n[font]\nfamily = \"\"\nsize = 11.0\n[cursor]\nshape = \"line\"\nblink_interval = 500\n[status]\nleft = [\"mode\", \"tabs\"]\n";
 
@@ -462,6 +532,8 @@ mod tests {
         std::fs::write(folder.path().join("config.toml"), text).unwrap();
         let terminal = Terminal {
             folder: folder.path().to_owned(),
+            palette: folder.path().join("palette.toml"),
+            studio: Arc::default(),
         };
         (folder, terminal)
     }
@@ -481,6 +553,77 @@ mod tests {
         let known = terminal.known(&toml::from_str(&newer).unwrap());
         assert_eq!(known.pages[1].title, "Animations");
         assert_eq!(known.pages[1].groups[0].fields.len(), 2);
+    }
+
+    #[test]
+    fn the_look_is_first_and_has_a_preview() {
+        let (folder, terminal) = terminal("theme = \"zesthue\"\n");
+        let known = terminal.known(&usual());
+        let first: Vec<bool> = known.pages.iter().map(|page| page.first).collect();
+        assert_eq!(first, [true, false, false]);
+        let preview = &known.pages[0].groups[0].fields[0];
+        assert!(preview.drawn && preview.id == PREVIEW);
+        let themes = |known: &Description| -> Vec<(String, Option<String>)> {
+            let Kind::Choice { options, unset } = &known.field(THEME).unwrap().kind else {
+                panic!("the themes are not a choice");
+            };
+            assert_eq!(*unset, None);
+            let own = options.iter().cloned();
+            own.map(|option| (option.value, option.note)).collect()
+        };
+        assert_eq!(
+            themes(&known),
+            [(String::new(), None), ("zesthue".into(), None)]
+        );
+        let paper = "background = \"#0A0B0C\"\n";
+        std::fs::write(folder.path().join("themes/zesthue.toml"), paper).unwrap();
+        std::fs::write(folder.path().join("palette.toml"), paper.to_lowercase()).unwrap();
+        assert!(themes(&terminal.known(&usual()))[1].1.is_some());
+    }
+
+    #[test]
+    fn a_picture_is_drawn_with_the_changes() {
+        let (folder, terminal) = terminal("");
+        let file = folder.path().join("themes/zesthue.toml");
+        std::fs::write(&file, "color1 = \"#010203\"\n").unwrap();
+        let usual = usual();
+        let known = terminal.known(&usual);
+        let own = toml::Table::new();
+        let look = |changes: Json, option: Option<&str>| {
+            let changes: Changes = serde_json::from_value(changes).unwrap();
+            sample::look(&known, &changes, &own, folder.path(), option)
+        };
+        let (plain, problem) = look(json!({}), None);
+        assert_eq!((plain.size, plain.opacity, problem), (11.0, 1.0, None));
+        let changes = json!({
+            "font.size": 14, "window.opacity": 0.5, "cursor.shape": "block",
+            "theme": "zesthue", "status.left": ["tabs"],
+        });
+        let (own, _) = look(changes, None);
+        assert_eq!((own.size, own.opacity), (14.0, 0.5));
+        assert_eq!(own.shape, picture::Shape::Block);
+        assert_eq!(own.colours.of("color1"), Colour::new(1, 2, 3, 255));
+        assert_eq!(own.status.unwrap().left.len(), 2);
+        let (card, problem) = look(json!({"theme": ""}), Some("zesthue"));
+        assert_eq!(card.colours.of("color1"), Colour::new(1, 2, 3, 255));
+        assert!(card.is_card && problem.is_none());
+        std::fs::write(&file, "color1 = \"red\"\n").unwrap();
+        for option in ["zesthue", "gone"] {
+            let (_, problem) = look(json!({}), Some(option));
+            assert!(problem.unwrap().contains(&format!("{option}.toml: ")));
+        }
+        let ask = |id: &str| {
+            let draw = Draw {
+                id: id.into(),
+                width: 300.0,
+                height: 150.0,
+                scale: 1.0,
+                ..Draw::default()
+            };
+            terminal.drawn(&usual, &draw)
+        };
+        assert!(ask(PREVIEW).is_ok());
+        assert!(ask(THEME).is_err() && ask("font.size").is_err());
     }
 
     #[test]

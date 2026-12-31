@@ -1,7 +1,14 @@
+mod banner;
+
 use crate::command;
 use std::fs::read_to_string;
 use zestshell_common::zestwm;
-use zestshell_settings_protocol::{Group, Page};
+use zestshell_settings_protocol::service::Answer;
+use zestshell_settings_protocol::{Draw, Drawn, Field, Group, Live, Page};
+
+const NAME: &str = "Zest";
+const BANNER: &str = "about.banner";
+const SHELL: &str = env!("CARGO_PKG_VERSION");
 
 fn quoted(text: &str, name: &str) -> Option<String> {
     let value = text
@@ -64,6 +71,28 @@ fn first_line(program: &str, words: &[&str]) -> Option<String> {
     text.lines().next().map(str::to_owned)
 }
 
+fn versions() -> Vec<String> {
+    let manager = zestwm::version().map(|version| format!("zestwm {version}"));
+    let shell = format!("zestshell {SHELL}");
+    manager.into_iter().chain([shell]).collect()
+}
+
+pub fn is_own(draw: &Result<Draw, String>) -> bool {
+    draw.as_ref().is_ok_and(|draw| draw.id == BANNER)
+}
+
+pub fn drawn(draw: Draw) -> Answer {
+    Box::new(move || {
+        let size = (draw.width, draw.height);
+        let picture = banner::draw(NAME, &versions(), size, draw.scale);
+        let drawn = Drawn {
+            picture: banner::kept(&picture.ok_or("there is no room for the picture")?)?,
+            ..Drawn::default()
+        };
+        serde_json::to_value(drawn).map_err(|error| error.to_string())
+    })
+}
+
 pub fn page() -> Option<Page> {
     let release = read_to_string("/etc/os-release").unwrap_or_default();
     let processor = read_to_string("/proc/cpuinfo")
@@ -85,11 +114,16 @@ pub fn page() -> Option<Page> {
         ("Kernel", first_line("uname", &["-r"])),
         ("Hyprland", hyprland),
         ("zestwm", zestwm::version()),
-        ("zestshell", Some(env!("CARGO_PKG_VERSION").to_owned())),
+        ("zestshell", Some(SHELL.to_owned())),
     ]);
+    let live = Live {
+        tip: Some("A window manager for Wayland with its own shell and settings.".into()),
+        ..Live::default()
+    };
     Some(Page::new(
         "About",
         vec![
+            Group::new("", vec![Field::windows(BANNER, NAME, live).drawn()]),
             Group::new("Computer", Vec::new()).note(computer),
             Group::new("Programs", Vec::new()).note(system),
         ],

@@ -1,6 +1,6 @@
 mod capture;
 
-use crate::config::{self, Animations, Config, Edge};
+use crate::config::{self, Animations, Config, Corner, Edge};
 use crate::dialog::Dialog;
 use crate::launcher::Mode;
 use crate::look::Look;
@@ -73,7 +73,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use zestshell_common::watch::Watch;
-use zestshell_common::{hyprland, lang, memory, process, time, tr};
+use zestshell_common::{hyprland, lang, memory, process, time, tr, zestwm};
 use zestshell_hue::fonts::Face;
 use zestshell_ui::{Board, Button, Canvas, Fonts, Rect, Size, Told};
 
@@ -214,6 +214,31 @@ fn side_of(edge: Edge) -> Anchor {
     }
 }
 
+fn anchor_of(corner: Corner) -> Anchor {
+    let up = if corner.is_below() {
+        Anchor::BOTTOM
+    } else {
+        Anchor::TOP
+    };
+    if corner.is_left() {
+        up | Anchor::LEFT
+    } else if corner.is_right() {
+        up | Anchor::RIGHT
+    } else {
+        up
+    }
+}
+
+fn margins_of(corner: Corner, apart: i32, aside: i32) -> (i32, i32, i32, i32) {
+    let on = |is_there: bool, margin: i32| if is_there { margin } else { 0 };
+    (
+        on(!corner.is_below(), apart),
+        on(corner.is_right(), aside),
+        on(corner.is_below(), apart),
+        on(corner.is_left(), aside),
+    )
+}
+
 fn start_of(edge: Edge) -> Anchor {
     if edge.is_upright() {
         Anchor::TOP
@@ -340,9 +365,10 @@ pub fn run() -> Result<(), String> {
     let (tell, told) = channel::channel();
     let (heard, hearing) = channel::channel();
     let (orders, services) = services::start(tell, &config);
-    let look = Look::load(&theme);
+    let look = Look::now();
     let recipe = Recipe::of(&config);
-    if config.colours.from_wallpaper && !theme.exists() {
+    let has_own = zestwm::theme().is_some_and(|theme| !theme.dynamic);
+    if has_own || config.colours.from_wallpaper && !theme.exists() {
         work::start(&["theme", "follow"]);
     }
     let mut shell = Shell {
@@ -503,11 +529,18 @@ impl Shell {
                     || config.screens != old.screens
                     || config.sleep != old.sleep;
                 let looks = config.brightness != old.brightness;
+                let spill = |config: &Config| config.bar.dress(&self.state.look).spill();
                 let moved = config.bar.place != old.bar.place
-                    || config.bar.thickness() != old.bar.thickness();
+                    || config.bar.thickness() != old.bar.thickness()
+                    || spill(&config) != spill(old);
+                let (own, was) = (&config.notifications, &old.notifications);
+                let is_elsewhere = own.place != was.place;
                 self.state.use_config(config);
                 if moved {
                     self.remove_bars();
+                }
+                if is_elsewhere {
+                    self.remove(|place| matches!(place, Place::Toasts(_)));
                 }
                 if waits {
                     self.wait_for_idle();
@@ -523,6 +556,18 @@ impl Shell {
         self.schedule();
     }
 
+    fn wear_again(&mut self) {
+        let old = self.state.look;
+        self.state.reload();
+        let new = self.state.look;
+        if (old.bar, old.notes) != (new.bar, new.notes) {
+            self.remove_bars();
+            self.remove(|place| matches!(place, Place::Toasts(_)));
+        }
+        self.is_stale = true;
+        self.schedule();
+    }
+
     fn remove_bars(&mut self) {
         self.state.close();
         self.hide_tip();
@@ -530,12 +575,14 @@ impl Shell {
         if let Some(old) = self.inhibitor.take() {
             old.destroy();
         }
-        let (bars, others) = std::mem::take(&mut self.windows)
-            .into_iter()
-            .partition(|window| matches!(window.place, Place::Bar(_)));
+        self.remove(|place| matches!(place, Place::Bar(_)));
+    }
+
+    fn remove(&mut self, is_old: impl Fn(&Place) -> bool) {
+        let windows = std::mem::take(&mut self.windows).into_iter();
+        let (old, others): (Vec<Window>, _) = windows.partition(|window| is_old(&window.place));
         self.windows = others;
-        let bars: Vec<Window> = bars;
-        bars.into_iter().for_each(Window::destroy);
+        old.into_iter().for_each(Window::destroy);
     }
 
     fn follow_hyprland(&mut self) {
@@ -582,12 +629,18 @@ impl Shell {
         let mut layout = false;
         let mut config = false;
         let mut monitors = false;
+        let mut theme = false;
         let workspaces = self.state.desktop.workspaces.clone();
         for (name, data) in events {
             let changed = self.state.desktop.hear(name, data);
             layout |= changed.layout;
             config |= changed.config;
             monitors |= changed.monitors;
+            theme |= changed.theme;
+        }
+        if theme {
+            work::start(&["theme", "follow"]);
+            self.wear_again();
         }
         if config {
             let click = self.state.desktop.click_to_focus;
@@ -744,11 +797,13 @@ impl Shell {
                 Message::Launch(Mode::named(mode).ok_or(format!("{mode} is not known"))?)
             }
             ["wallpapers"] => Message::Toggle(Panel::Papers),
+            ["wallpapers", "--monitor", name] => Message::PapersFor((*name).to_owned()),
             ["shortcuts"] => Message::Toggle(Panel::Shortcuts),
             ["control"] => Message::Toggle(Panel::Control),
             ["calendar"] => Message::Toggle(Panel::Calendar),
             ["notifications"] => Message::Toggle(Panel::Notes),
             ["system"] => Message::Toggle(Panel::System),
+            ["mixer"] => Message::Toggle(Panel::Mixer),
             ["power"] => Message::Toggle(Panel::Power),
             ["lock"] => Message::Session(Session::Lock),
             ["close"] => Message::Close,
@@ -1213,6 +1268,9 @@ impl Shell {
         );
         let bar = &self.state.config.bar;
         let (edge, thickness) = (bar.place, bar.thickness());
+        let bar_spill = bar.dress(&self.state.look).spill() as u32;
+        let toast = self.state.config.notifications.place;
+        let apart = self.apart();
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         match &place {
             Place::Bar(_) => {
@@ -1220,10 +1278,10 @@ impl Shell {
                 let flat = Anchor::LEFT | Anchor::RIGHT;
                 if edge.is_upright() {
                     layer.set_anchor(side_of(edge) | upright);
-                    layer.set_size(thickness, 0);
+                    layer.set_size(thickness + bar_spill, 0);
                 } else {
                     layer.set_anchor(side_of(edge) | flat);
-                    layer.set_size(0, thickness);
+                    layer.set_size(0, thickness + bar_spill);
                 }
                 layer.set_exclusive_zone(thickness as i32);
                 layer.commit();
@@ -1265,7 +1323,7 @@ impl Shell {
                     KeyboardInteractivity::Exclusive
                 });
             }
-            Place::Toasts(_) => layer.set_anchor(Anchor::TOP | Anchor::RIGHT),
+            Place::Toasts(_) => layer.set_anchor(anchor_of(toast)),
             Place::Osd(_) => layer.set_anchor(Anchor::BOTTOM),
             Place::Name(_) => layer.set_anchor(Anchor::empty()),
             Place::Tip(..) => layer.set_anchor(side_of(edge) | start_of(edge)),
@@ -1287,12 +1345,19 @@ impl Shell {
             is_configured: false,
             waits: false,
             turned: 0.0,
-            aside: EDGE,
+            aside: apart,
             is_resized: false,
         });
     }
 
+    fn apart(&self) -> i32 {
+        let dress = self.state.config.notifications.dress(&self.state.look);
+        (EDGE - dress.spill() as i32).max(0)
+    }
+
     fn fit(&mut self, at: usize) {
+        let apart = self.apart();
+        let toast = self.state.config.notifications.place;
         let window = &mut self.windows[at];
         let is_fixed = matches!(window.place, Place::Bar(_)) || window.place.is_whole();
         if is_fixed || !window.board.is_dirty() {
@@ -1336,7 +1401,10 @@ impl Shell {
                 let (top, right, bottom, left) = margins(EDGE, at.map_or(EDGE, along));
                 layer.set_margin(top, right, bottom, left);
             }
-            Place::Toasts(_) => layer.set_margin(EDGE, window.aside, 0, 0),
+            Place::Toasts(_) => {
+                let (top, right, bottom, left) = margins_of(toast, apart, window.aside);
+                layer.set_margin(top, right, bottom, left);
+            }
             Place::Osd(_) => layer.set_margin(0, 0, OSD_ABOVE, 0),
             Place::Tip(_, at) => {
                 let (top, right, bottom, left) = margins(EDGE - 2, along(*at));
@@ -1370,10 +1438,12 @@ impl Shell {
         let toasts = &self.windows[at];
         let bar = &self.state.config.bar;
         let (edge, thickness) = (bar.place, bar.thickness() as i32);
-        let taken = |side: Edge| if edge == side { thickness } else { 0 };
-        let room = toasts.room.0 - taken(Edge::Right);
+        let apart = self.apart();
+        let corner = self.state.config.notifications.place;
+        let own = access::corner(toasts, bar, (corner, apart));
         let (width, tall) = (toasts.size.0 as i32, toasts.size.1 as i32);
-        let bottom = taken(Edge::Top) + EDGE + tall;
+        let taken = |side: Edge| if edge == side { thickness } else { 0 };
+        let (from, to) = (taken(Edge::Left), toasts.room.0 - taken(Edge::Right));
         let covered = self.windows.iter().find_map(|window| {
             let Place::Popup(panel, monitor, at, _) = &window.place else {
                 return None;
@@ -1396,18 +1466,30 @@ impl Shell {
                 Edge::Left => (thickness + EDGE, from),
                 Edge::Right => (window.room.0 - thickness - EDGE - wide, from),
             };
+            let is_beside = if corner.is_left() {
+                left < from + apart + width
+            } else {
+                corner.is_right() && left + wide > to - apart - width
+            };
             let is_under = monitor == toasts.place.monitor()
-                && left + wide > room - EDGE - width
-                && top < bottom;
-            is_under.then_some(room - left + EDGE)
+                && is_beside
+                && top < own.1 + tall
+                && top + high > own.1;
+            let aside = if corner.is_left() {
+                left + wide - from
+            } else {
+                to - left
+            };
+            is_under.then_some(aside + apart)
         });
         let aside = covered
-            .filter(|aside| aside + width + EDGE <= room)
-            .unwrap_or(EDGE);
+            .filter(|aside| aside + width + apart <= to - from)
+            .unwrap_or(apart);
         let toasts = &mut self.windows[at];
         if toasts.aside != aside {
             toasts.aside = aside;
-            toasts.layer.set_margin(EDGE, aside, 0, 0);
+            let (top, right, bottom, left) = margins_of(corner, apart, aside);
+            toasts.layer.set_margin(top, right, bottom, left);
             toasts.layer.commit();
         }
     }
@@ -1454,13 +1536,34 @@ impl Shell {
         let surface = window.layer.wl_surface();
         if let Ok(region) = Region::new(&self.compositor) {
             for (rect, radius) in window.board.glass() {
-                add_rounded(&region, *rect, *radius);
+                add_rounded(&region, rect, radius);
             }
             if let Some(effect) = &window.effect {
                 effect.set_blur_region(Some(region.wl_region()));
             }
             match window.place {
-                Place::Toasts(_) => surface.set_input_region(Some(region.wl_region())),
+                Place::Bar(_) => {
+                    let bar = &self.state.config.bar;
+                    let spill = bar.dress(&self.state.look).spill() as i32;
+                    let (wide, high) = (window.size.0 as i32, window.size.1 as i32);
+                    if let Ok(own) = Region::new(&self.compositor) {
+                        match bar.place {
+                            Edge::Top => own.add(0, 0, wide, high - spill),
+                            Edge::Bottom => own.add(0, spill, wide, high - spill),
+                            Edge::Left => own.add(0, 0, wide - spill, high),
+                            Edge::Right => own.add(spill, 0, wide - spill, high),
+                        }
+                        surface.set_input_region(Some(own.wl_region()));
+                    }
+                }
+                Place::Toasts(_) => {
+                    if let Ok(own) = Region::new(&self.compositor) {
+                        for (rect, radius) in window.board.panes() {
+                            add_rounded(&own, rect, radius);
+                        }
+                        surface.set_input_region(Some(own.wl_region()));
+                    }
+                }
                 Place::Osd(_) | Place::Name(_) | Place::Tip(..) | Place::Shade(_) => {
                     if let Ok(nothing) = Region::new(&self.compositor) {
                         surface.set_input_region(Some(nothing.wl_region()));

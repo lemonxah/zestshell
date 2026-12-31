@@ -8,6 +8,7 @@ use crate::launcher::{Action, Launcher, Mode, Question};
 use crate::links::{Form, Links};
 use crate::look::Look;
 use crate::message::{Message, Panel, Press, Section, Session};
+use crate::mixer::{Fold, Mixer};
 use crate::notes::Notes;
 use crate::papers::{self, Papers};
 use crate::secret::Secret;
@@ -22,7 +23,7 @@ use crate::services::network::{self, Network};
 use crate::services::notes::{self as note_service, Note, Urgency};
 use crate::services::polkit;
 use crate::services::power::{Battery, Charge, Kind, Profiles, Warned};
-use crate::services::sound::{self, Sound};
+use crate::services::sound::{self, Sound, Thing};
 use crate::services::tray::{self, Item};
 use crate::services::{Event, Order};
 use crate::shortcuts::{self, Shortcuts};
@@ -110,6 +111,7 @@ pub struct State {
     pub desktop: Desktop,
     pub system: System,
     pub sound: Sound,
+    pub mixer: Mixer,
     pub battery: Option<Battery>,
     pub profiles: Profiles,
     pub network: Network,
@@ -198,6 +200,7 @@ impl State {
             desktop: Desktop::default(),
             system: System::default(),
             sound: Sound::default(),
+            mixer: Mixer::default(),
             battery: None,
             profiles: Profiles::default(),
             network: Network::default(),
@@ -327,12 +330,12 @@ impl State {
     }
 
     pub fn reload(&mut self) {
-        self.look = Look::load(&zestshell_hue::theme_file());
+        self.look = Look::now();
         self.appearance = work::mode();
         self.use_icons();
         self.icons.borrow_mut().reload();
         if let Some(papers) = &mut self.papers {
-            papers.current = Walls::load().background();
+            papers.current = Walls::load().shown(papers.monitor.as_deref());
         }
     }
 
@@ -863,6 +866,7 @@ impl State {
             Panel::Calendar => self.show_month(0),
             Panel::Power => self.power = 0,
             Panel::Shortcuts => self.shortcuts = Some(Shortcuts::load()),
+            Panel::Mixer => self.listen(),
             _ => {}
         }
         self.popups = self.popups.wrapping_add(1);
@@ -876,6 +880,14 @@ impl State {
     }
 
     pub fn close(&mut self) {
+        if self.is_open(Panel::Mixer) {
+            self.mixer = Mixer::default();
+            let order = sound::Order::Listen {
+                to: None,
+                all: false,
+            };
+            self.order(Order::Sound(order));
+        }
         self.popup = None;
         if self.launcher.take().is_some() {
             self.order(Order::Find(find::Order::Stop));
@@ -903,6 +915,15 @@ impl State {
         }
     }
 
+    fn listen(&self) {
+        self.order(Order::Sound(self.mixer.listens()));
+    }
+
+    fn mix(&mut self, order: sound::Order) {
+        self.sound.change(&order);
+        self.order(Order::Sound(order));
+    }
+
     fn close_empty_notes(&mut self) {
         if self.is_open(Panel::Notes) && self.notes.history.is_empty() {
             self.close();
@@ -910,7 +931,7 @@ impl State {
     }
 
     pub fn pointer_left(&mut self) -> bool {
-        let mut panels = [Panel::Notes, Panel::Control, Panel::System].into_iter();
+        let mut panels = [Panel::Notes, Panel::Control, Panel::System, Panel::Tiling].into_iter();
         let closes = panels.any(|panel| self.is_open(panel)) && self.password.is_none();
         if closes {
             self.close();
@@ -976,6 +997,11 @@ impl State {
             Event::Sound(sound) => {
                 self.tell_sound(&sound);
                 self.sound = sound;
+            }
+            Event::Levels(levels) => {
+                if self.is_open(Panel::Mixer) {
+                    self.mixer.levels = levels;
+                }
             }
             Event::Battery(battery) => {
                 if let Some(battery) = &battery {
@@ -1061,8 +1087,13 @@ impl State {
         }
     }
 
+    fn shows_volumes(&self) -> bool {
+        self.is_open(Panel::Control) || self.is_open(Panel::Mixer)
+    }
+
     fn tell_sound(&mut self, new: &Sound) {
-        if !std::mem::replace(&mut self.heard_sound, true) || self.is_open(Panel::Control) {
+        let is_first = !std::mem::replace(&mut self.heard_sound, true);
+        if is_first || self.shows_volumes() {
             return;
         }
         let told = |device: Option<&sound::Device>| {
@@ -1096,28 +1127,25 @@ impl State {
     }
 
     pub fn slide(&mut self, message: &Message, part: f32) {
+        let loud = (part * sound::LOUDEST * 100.0).round() / 100.0;
         let part = (part * 100.0).round() / 100.0;
         match message {
             Message::OutputVolume => {
-                if let Some(at) = self.sound.output {
-                    self.sound.outputs[at].volume = part;
-                    if self.sound.outputs[at].is_muted {
-                        self.order(Order::Sound(sound::Order::OutputMute(false)));
-                    }
+                if let Some(device) = self.sound.speaker() {
+                    self.turn(Thing::new(sound::Kind::Output, device.index), part);
                 }
-                self.order(Order::Sound(sound::Order::OutputVolume(part)));
             }
             Message::InputVolume => {
-                if let Some(at) = self.sound.input {
-                    self.sound.inputs[at].volume = part;
+                if let Some(device) = self.sound.microphone() {
+                    self.turn(Thing::new(sound::Kind::Input, device.index), part);
                 }
-                self.order(Order::Sound(sound::Order::InputVolume(part)));
             }
             Message::AppVolume(index) => {
-                if let Some(stream) = self.sound.apps.iter_mut().find(|app| app.index == *index) {
-                    stream.volume = part;
-                }
-                self.order(Order::Sound(sound::Order::AppVolume(*index, part)));
+                self.turn(Thing::new(sound::Kind::Player, *index), part);
+            }
+            Message::Volume(thing) => self.turn(*thing, loud),
+            Message::ChannelVolume(thing, at) => {
+                self.mix(sound::Order::Channel(*thing, *at, loud));
             }
             Message::Brightness(monitor) => self.set_light(monitor, part),
             _ => {}
@@ -1130,6 +1158,8 @@ impl State {
             | Message::OutputVolume
             | Message::InputVolume
             | Message::AppVolume(_)
+            | Message::Volume(_)
+            | Message::ChannelVolume(..)
             | Message::Brightness(_) => {}
             Message::Close => self.close(),
             Message::Toggle(Panel::Launcher) => {
@@ -1267,12 +1297,24 @@ impl State {
             }
             Message::OutputMute => {
                 if let Some(device) = self.sound.speaker() {
-                    self.order(Order::Sound(sound::Order::OutputMute(!device.is_muted)));
+                    let thing = Thing::new(sound::Kind::Output, device.index);
+                    self.order(Order::Sound(sound::Order::Mute(thing, !device.is_muted)));
                 }
             }
             Message::InputMute => {
                 if let Some(device) = self.sound.microphone() {
-                    self.order(Order::Sound(sound::Order::InputMute(!device.is_muted)));
+                    let thing = Thing::new(sound::Kind::Input, device.index);
+                    self.order(Order::Sound(sound::Order::Mute(thing, !device.is_muted)));
+                }
+            }
+            Message::MixerTab(tab) => {
+                self.mixer.show(tab);
+                self.listen();
+            }
+            Message::MixerFold(fold) => {
+                self.mixer.turn(fold);
+                if fold == Fold::Virtual {
+                    self.listen();
                 }
             }
             Message::Expand(section) => {
@@ -1363,9 +1405,18 @@ impl State {
                     papers.load_pictures();
                 }
             }
+            Message::PapersFor(name) => {
+                self.open(Panel::Papers, monitor.map(str::to_owned), x);
+                if let Some(papers) = &mut self.papers {
+                    let current = Walls::load().shown(Some(&name));
+                    papers.ask_for(name, current);
+                    papers.load_pictures();
+                }
+            }
             Message::PaperMonitor(monitor) => {
                 if let Some(papers) = &mut self.papers {
-                    papers.monitor = monitor;
+                    let current = Walls::load().shown(monitor.as_deref());
+                    papers.show_on(monitor, current);
                 }
             }
             Message::RandomPaper => work::start(&["wallpaper", "random"]),
@@ -1381,20 +1432,27 @@ impl State {
         }
     }
 
+    fn turn(&mut self, thing: Thing, volume: f32) {
+        let mut outputs = self.sound.outputs.iter();
+        let is_output = thing.kind == sound::Kind::Output;
+        if is_output && outputs.any(|one| one.index == thing.index && one.is_muted) {
+            self.mix(sound::Order::Mute(thing, false));
+        }
+        self.mix(sound::Order::Volume(thing, volume));
+    }
+
     fn step_output(&mut self, steps: i32) {
-        let Some(at) = self.sound.output else {
+        let Some(device) = self.sound.speaker() else {
             return;
         };
-        let device = &mut self.sound.outputs[at];
-        if device.is_muted && steps > 0 {
-            device.is_muted = false;
-            self.order(Order::Sound(sound::Order::OutputMute(false)));
+        let thing = Thing::new(sound::Kind::Output, device.index);
+        let is_muted = device.is_muted && steps <= 0;
+        let volume = (device.volume + steps as f32 * STEP).clamp(0.0, 1.0);
+        if device.is_muted != is_muted {
+            self.mix(sound::Order::Mute(thing, is_muted));
         }
-        let device = &mut self.sound.outputs[at];
-        device.volume = (device.volume + steps as f32 * STEP).clamp(0.0, 1.0);
-        let (volume, is_muted) = (device.volume, device.is_muted);
-        self.order(Order::Sound(sound::Order::OutputVolume(volume)));
-        if !self.is_open(Panel::Control) {
+        self.mix(sound::Order::Volume(thing, volume));
+        if !self.shows_volumes() {
             let icon = crate::view::volume_icon(self.sound.speaker());
             let title = if is_muted {
                 tr!("Muted").into()
@@ -1444,11 +1502,7 @@ impl State {
                 }
             }
             Order::Tray(tray::Order::Choose(..)) => self.close(),
-            Order::Sound(sound::Order::AppMute(index, mute)) => {
-                if let Some(app) = self.sound.apps.iter_mut().find(|app| app.index == *index) {
-                    app.is_muted = *mute;
-                }
-            }
+            Order::Sound(order) => self.sound.change(order),
             _ => {}
         }
         self.order(order);
@@ -1619,15 +1673,13 @@ impl State {
         let Some(path) = papers.at(papers.chosen).map(|paper| paper.path.clone()) else {
             return;
         };
-        let path = path.to_string_lossy().into_owned();
-        match papers.monitor.clone() {
+        papers.current = Some(path.clone());
+        let path = path.to_string_lossy();
+        match &papers.monitor {
             Some(monitor) => {
-                work::start(&["wallpaper", "set", &path, "--monitor", &monitor]);
+                work::start(&["wallpaper", "set", &path, "--monitor", monitor]);
             }
-            None => {
-                papers.current = Some(PathBuf::from(&path));
-                work::start(&["wallpaper", "set", &path]);
-            }
+            None => work::start(&["wallpaper", "set", &path]),
         }
     }
 
@@ -1865,6 +1917,7 @@ pub fn edit(line: &mut String, key: Keysym, text: Option<&str>, held: Held) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mixer::Tab;
 
     #[test]
     fn the_form_fits_the_network_that_is_joined() {
@@ -1920,8 +1973,9 @@ mod tests {
             (Panel::Calendar, false),
             (Panel::Menu, false),
             (Panel::Power, false),
-            (Panel::Tiling, false),
+            (Panel::Tiling, true),
             (Panel::Shortcuts, false),
+            (Panel::Mixer, false),
         ] {
             state.open(panel, Some("A".into()), None);
             assert_eq!(state.pointer_left(), closes, "{panel:?}");
@@ -2021,6 +2075,71 @@ mod tests {
         state.hear(Event::Command("pad".into(), output));
         state.use_config(Config::default());
         assert_eq!(names(&state), ["Keyboard"]);
+    }
+
+    #[test]
+    fn levels_are_only_measured_for_the_open_tab_of_the_mixer() {
+        let (orders, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let mut listens = |state: &mut State, message: Message| {
+            state.handle(message, Some("A"), None);
+            let mut last = None;
+            while let Ok(order) = heard.try_recv() {
+                if let Order::Sound(sound::Order::Listen { to, all }) = order {
+                    last = Some((to, all));
+                }
+            }
+            last
+        };
+        let mixer = Message::Toggle(Panel::Mixer);
+        let player = Thing::new(sound::Kind::Player, 1);
+        let other = Message::MixerFold(Fold::Choice(player));
+        for (message, wanted) in [
+            (mixer.clone(), Some((Some(sound::Kind::Player), false))),
+            (
+                Message::MixerFold(Fold::Virtual),
+                Some((Some(sound::Kind::Player), true)),
+            ),
+            (other, None),
+            (
+                Message::MixerTab(Tab::Inputs),
+                Some((Some(sound::Kind::Input), true)),
+            ),
+            (Message::MixerTab(Tab::Cards), Some((None, true))),
+            (mixer.clone(), Some((None, false))),
+            (Message::Toggle(Panel::Calendar), None),
+            (mixer, Some((Some(sound::Kind::Player), false))),
+            (Message::Toggle(Panel::Calendar), Some((None, false))),
+        ] {
+            assert_eq!(listens(&mut state, message.clone()), wanted, "{message:?}");
+        }
+        let levels = sound::Levels::from([(player, 0.5)]);
+        state.hear(Event::Levels(levels));
+        assert_eq!(state.mixer, Mixer::default());
+    }
+
+    #[test]
+    fn a_louder_output_is_not_muted_any_more() {
+        let (orders, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let mut state = State::bare(Config::default(), Look::default(), orders);
+        let muted = sound::Device {
+            index: 7,
+            is_muted: true,
+            ..sound::Device::default()
+        };
+        state.sound.outputs = vec![muted.clone()];
+        state.sound.inputs = vec![muted];
+        for (kind, is_muted) in [(sound::Kind::Output, false), (sound::Kind::Input, true)] {
+            let thing = Thing::new(kind, 7);
+            state.slide(&Message::Volume(thing), 0.8);
+            let device = state.sound.device(thing).unwrap();
+            assert_eq!((device.volume, device.is_muted), (1.2, is_muted));
+        }
+        let mut mutes = 0;
+        while let Ok(order) = heard.try_recv() {
+            mutes += i32::from(matches!(order, Order::Sound(sound::Order::Mute(..))));
+        }
+        assert_eq!(mutes, 1);
     }
 
     #[test]

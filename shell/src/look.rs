@@ -1,4 +1,6 @@
+use crate::dress::Preset;
 use std::path::Path;
+use zestshell_common::zestwm;
 use zestshell_ui::{Colour, Fill};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -15,6 +17,8 @@ pub struct Look {
     pub success: Colour,
     pub warning: Colour,
     pub danger: Colour,
+    pub bar: Preset,
+    pub notes: Preset,
 }
 
 const fn opaque(red: u8, green: u8, blue: u8) -> Colour {
@@ -36,6 +40,8 @@ impl Default for Look {
             success: opaque(0x8f, 0xe0, 0xa6),
             warning: opaque(0xff, 0xc4, 0x6b),
             danger: opaque(0xff, 0xa8, 0xa3),
+            bar: Preset::Glass,
+            notes: Preset::Glass,
         }
     }
 }
@@ -83,6 +89,23 @@ impl Look {
             eprintln!("zestshell: {}: {error}", path.display());
             Self::default()
         })
+    }
+
+    pub fn now() -> Self {
+        Self::load(&zestshell_hue::theme_file()).styled(zestwm::theme().as_ref())
+    }
+
+    pub fn styled(self, theme: Option<&zestwm::Theme>) -> Self {
+        let own = theme.map(|theme| &theme.shell);
+        let named = |name: Option<&String>| {
+            let preset = name.and_then(|name| Preset::named(name));
+            preset.filter(|preset| *preset != Preset::Theme)
+        };
+        Self {
+            bar: named(own.and_then(|own| own.bar.as_ref())).unwrap_or(self.bar),
+            notes: named(own.and_then(|own| own.notifications.as_ref())).unwrap_or(self.notes),
+            ..self
+        }
     }
 
     pub fn glow(&self) -> Fill {

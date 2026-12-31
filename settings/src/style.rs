@@ -257,13 +257,9 @@ pub fn surface(palette: &Palette, opacity: f32) -> container::Style {
     plain(fade(palette.background, opacity), palette.text)
 }
 
-pub fn island(palette: &Palette, opacity: f32, round: f32) -> container::Style {
-    container::Style {
-        border: border::rounded(round)
-            .color(fade(palette.border, 0.8))
-            .width(1.0),
-        ..surface(palette, opacity)
-    }
+pub fn number(palette: &Palette, round: f32) -> container::Style {
+    let back = mix(palette.background, palette.accent, 0.24);
+    pill(back, mix(palette.background, palette.accent, 0.6), round)
 }
 
 pub fn panel(palette: &Palette) -> container::Style {

@@ -7,6 +7,7 @@ mod meaning;
 mod motion;
 mod node;
 mod picture;
+pub mod scene;
 mod text;
 
 pub use accesskit::{Live, Role};
@@ -20,4 +21,6 @@ pub use node::{
     space, stack, text, thirds, thirds_down, wave,
 };
 pub use picture::Picture;
+
+pub const LOGO: &[u8] = include_bytes!("../zest.svg");
 pub use text::Fonts;

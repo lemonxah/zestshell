@@ -1,3 +1,5 @@
+use crate::dress::{Dress, Wear, Wearer};
+use crate::look::Look;
 use crate::message::Press;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -149,7 +151,8 @@ pub struct Bar {
     pub place: Edge,
     pub height: u32,
     pub width: u32,
-    pub opacity: f32,
+    pub opacity: Option<f32>,
+    pub look: Wear,
     pub text_size: f32,
     pub left: Vec<String>,
     pub centre: Vec<String>,
@@ -165,6 +168,21 @@ impl Bar {
             self.width
         } else {
             self.height
+        }
+    }
+
+    pub fn dress(&self, look: &Look) -> Dress {
+        let wear = Wear {
+            opacity: self.look.opacity.or(self.opacity),
+            ..self.look.clone()
+        };
+        let of = match self.style {
+            Style::Solid => Wearer::Surface,
+            _ => Wearer::Bar,
+        };
+        Dress {
+            is_upright: self.place.is_upright(),
+            ..wear.dress(look, of)
         }
     }
 
@@ -227,7 +245,8 @@ impl Default for Bar {
             place: Edge::Top,
             height: 42,
             width: 52,
-            opacity: 0.78,
+            opacity: None,
+            look: Wear::default(),
             text_size: 13.0,
             left: names(&["launcher", "apps", "workspaces", "tiling", "title"]),
             centre: names(&["media", "clock", "activity"]),
@@ -370,6 +389,10 @@ pub struct Notifications {
     pub most: usize,
     pub kept: usize,
     pub monitor: Option<String>,
+    pub place: Corner,
+    pub width: u32,
+    pub stripe: bool,
+    pub look: Wear,
     pub quiet_in_fullscreen: bool,
     pub quiet_while_sharing: bool,
     pub remember: bool,
@@ -397,7 +420,53 @@ impl Showing {
     }
 }
 
+pub const WIDTHS: (u32, u32) = (280, 640);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Corner {
+    TopLeft,
+    Top,
+    #[default]
+    TopRight,
+    BottomLeft,
+    Bottom,
+    BottomRight,
+}
+
+impl Corner {
+    pub const ALL: [(Self, &'static str, &'static str); 6] = [
+        (Self::TopLeft, "top-left", "Top left"),
+        (Self::Top, "top", "Top"),
+        (Self::TopRight, "top-right", "Top right"),
+        (Self::BottomLeft, "bottom-left", "Bottom left"),
+        (Self::Bottom, "bottom", "Bottom"),
+        (Self::BottomRight, "bottom-right", "Bottom right"),
+    ];
+
+    pub fn name(self) -> &'static str {
+        let own = Self::ALL.iter().find(|(corner, ..)| *corner == self);
+        own.map_or("", |(_, name, _)| name)
+    }
+
+    pub fn is_below(self) -> bool {
+        matches!(self, Self::BottomLeft | Self::Bottom | Self::BottomRight)
+    }
+
+    pub fn is_left(self) -> bool {
+        matches!(self, Self::TopLeft | Self::BottomLeft)
+    }
+
+    pub fn is_right(self) -> bool {
+        matches!(self, Self::TopRight | Self::BottomRight)
+    }
+}
+
 impl Notifications {
+    pub fn dress(&self, look: &Look) -> Dress {
+        self.look.dress(look, Wearer::Note)
+    }
+
     pub fn of<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> Showing {
         names
             .into_iter()
@@ -418,6 +487,10 @@ impl Default for Notifications {
             most: 4,
             kept: 100,
             monitor: None,
+            place: Corner::default(),
+            width: 380,
+            stripe: false,
+            look: Wear::default(),
             quiet_in_fullscreen: true,
             quiet_while_sharing: true,
             remember: true,
@@ -691,7 +764,7 @@ impl Default for Programs {
             lock: "zestlogin lock".into(),
             log_out: None,
             settings: "zestshell-settings".into(),
-            sound: "pavucontrol".into(),
+            sound: "zestshell mixer".into(),
             screenshot: None,
             recorder: None,
             colour_picker: zestwm::is_there().then(|| PICKER.into()),
@@ -774,6 +847,26 @@ impl Config {
             if self.bar.source(name).is_none() {
                 return Err(format!("the bar of {name} is a copy of itself"));
             }
+        }
+        let wears = [
+            ("bar.look", &self.bar.look),
+            ("notifications.look", &self.notifications.look),
+        ];
+        for (name, wear) in wears {
+            wear.check().map_err(|error| format!("{name}: {error}"))?;
+        }
+        if self
+            .bar
+            .opacity
+            .is_some_and(|own| !(0.0..=1.0).contains(&own))
+        {
+            return Err("the opacity of the bar is not between 0 and 1".into());
+        }
+        let (least, most) = WIDTHS;
+        if !(least..=most).contains(&self.notifications.width) {
+            return Err(format!(
+                "the width of notifications is not between {least} and {most}"
+            ));
         }
         if !(24..=96).contains(&self.bar.height) {
             return Err("the height of the bar is not between 24 and 96".into());

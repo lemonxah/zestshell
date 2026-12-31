@@ -4517,7 +4517,6 @@ dependencies = [
  "image",
  "jiff",
  "libc",
- "pulseaudio",
  "rustix 1.1.7",
  "serde",
  "serde_json",
@@ -4531,6 +4530,7 @@ dependencies = [
  "zestshell-common",
  "zestshell-hue",
  "zestshell-settings-protocol",
+ "zestshell-sound",
  "zestshell-ui",
  "zestwall-engine",
 ]
@@ -4596,10 +4596,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "zestshell-sound"
+version = "0.1.10"
+dependencies = [
+ "pulseaudio",
+ "tempfile",
+ "tokio",
+ "zestshell-common",
+]
+
+[[package]]
 name = "zestshell-system"
 version = "0.1.10"
 dependencies = [
  "futures-util",
+ "image",
  "serde",
  "serde_json",
  "tempfile",
@@ -4609,6 +4620,8 @@ dependencies = [
  "zbus 6.9.0",
  "zestshell-common",
  "zestshell-settings-protocol",
+ "zestshell-sound",
+ "zestshell-ui",
 ]
 
 [[package]]

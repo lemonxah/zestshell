@@ -6,7 +6,7 @@ use super::{BODY, SMALL, View, button, device_icon, quiet, volume_icon};
 use crate::config::Programs;
 use crate::message::{Message, Panel, Section};
 use crate::services::light::Light;
-use crate::services::sound::{self, Device};
+use crate::services::sound::{self, Device, Kind, Thing};
 use crate::services::vpn::{self, Link};
 use crate::services::{Order, bluetooth, network};
 use crate::state::State;
@@ -363,8 +363,8 @@ fn apps(state: &State) -> View {
         };
         row([
             button(sign, ink, look)
-                .on(Message::Order(Order::Sound(sound::Order::AppMute(
-                    app.index,
+                .on(Message::Order(Order::Sound(sound::Order::Mute(
+                    Thing::new(Kind::Player, app.index),
                     !app.is_muted,
                 ))))
                 .name(tr!("Mute {}", app.app))
@@ -860,15 +860,21 @@ pub fn control(state: &State, monitor: &str) -> Vec<View> {
             sound::Order::UseInput,
         ));
     }
-    if !sound.apps.is_empty() {
-        let words = match sound.apps.len() {
-            1 => tr!("1 app plays sound").into(),
-            count => tr!("{} apps play sound", count),
-        };
-        parts.push(opener(state, words, Section::Apps));
-        if state.section == Some(Section::Apps) {
-            parts.push(apps(state));
-        }
+    let playing = match sound.apps.len() {
+        0 => row([quiet(tr!("No program plays sound"), look)])
+            .edges(0.0, 8.0, 0.0, 8.0)
+            .height(Length::Px(28.0))
+            .wide(),
+        1 => opener(state, tr!("1 app plays sound").into(), Section::Apps),
+        count => opener(state, tr!("{} apps play sound", count), Section::Apps),
+    };
+    let mixer = button(Icon::SlidersHorizontal, look.text, look)
+        .on(Message::Toggle(Panel::Mixer))
+        .tip(tr!("Mixer"))
+        .name(tr!("Mixer"));
+    parts.push(row([playing, mixer]).gap(8.0).wide());
+    if state.section == Some(Section::Apps) && !sound.apps.is_empty() {
+        parts.push(apps(state));
     }
     if !state.devices.is_empty() {
         parts.push(batteries(state));

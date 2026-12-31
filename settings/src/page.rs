@@ -226,7 +226,8 @@ impl<'a> Look<'a> {
             return column![head, under].spacing(2).into();
         }
         let head = if has_tabs {
-            heading(program, None::<&str>, &self.palette)
+            let name = self.page.under.as_deref().unwrap_or(program);
+            heading(name, None::<&str>, &self.palette)
         } else {
             heading(title, (under != title).then_some(under), &self.palette)
         };
@@ -251,12 +252,14 @@ impl<'a> Look<'a> {
     }
 
     pub fn has_tabs(&self) -> bool {
-        self.app.is_tabbed(self.app.chosen) && self.open.description.pages.len() > 1
+        self.app.tabs().len() > 1
     }
 
     fn pages(&self) -> Element<'a, Message> {
         let at = self.app.chosen;
+        let beside = self.app.tabs();
         let pages = self.open.description.pages.iter().enumerate();
+        let pages = pages.filter(move |(page, _)| beside.contains(page));
         let pages = pages.map(|(page, about)| Tab {
             id: of_page(at, page),
             title: &about.title,
@@ -792,6 +795,10 @@ impl<'a> Look<'a> {
                     .into()
             }
             Kind::File { round: true, .. } if self.frame == Frame::Column => self.portrait(field),
+            Kind::File {
+                chooser: Some(chooser),
+                ..
+            } => self.present(field, chooser, room),
             Kind::File { offers: true, .. } if self.frame == Frame::Column => {
                 self.gallery(field, room)
             }

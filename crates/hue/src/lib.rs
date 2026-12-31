@@ -7,4 +7,4 @@ mod theme;
 
 pub use palette::{Mode, Palette, Rgb, Scheme, Shade, average, hex, read_hex, source};
 pub use template::{List, render};
-pub use theme::{THEME, theme_file};
+pub use theme::{THEME, palette_of, theme_file};

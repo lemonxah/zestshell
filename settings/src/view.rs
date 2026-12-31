@@ -23,9 +23,8 @@ const INSET: f32 = 10.0;
 const SIGN: f32 = 16.0;
 const LABEL: f32 = 14.0;
 const SLACK: f32 = 2.0;
-const WIDEST: [&str; 7] = [
-    "Bar on each screen",
-    "Bar parts",
+const WIDEST: [&str; 6] = [
+    "Apps & startup",
     "Keyboard and mouse",
     "Light and power",
     "Time and language",
@@ -192,20 +191,21 @@ fn places(app: &App) -> Element<'_, Message> {
         column![name].extend(own).spacing(1)
     };
     for (at, place, section) in app.programs() {
-        let pages = section.open().map(|open| open.description.pages.as_slice());
-        let pages = pages.unwrap_or_default();
+        let open = section.open();
+        let open = open.filter(|open| !open.description.pages.is_empty());
         let is_here = at == app.chosen;
-        if pages.is_empty() || app.is_tabbed(at) {
+        let Some(open) = open.filter(|_| !app.is_tabbed(at)) else {
             let icon = signs::of_program(&place.id);
             let line = entry(icon, &place.name, is_here, section.has_changes(), palette);
             others.push(stop(of_place(at), line.on_press(Message::Choose(at))));
             continue;
-        }
-        let pages = pages.iter().enumerate().map(|(page, about)| {
-            let is_chosen = is_here && page == section.page;
-            let is_changed = section.has_changes_on(page);
-            let icon = signs::of_page(&about.title);
-            let line = entry(icon, &about.title, is_chosen, is_changed, palette);
+        };
+        let pages = open.description.entries().map(|mut tabs| {
+            let page = tabs.start;
+            let is_chosen = is_here && tabs.contains(&section.page);
+            let is_changed = tabs.any(|page| section.has_changes_on(page));
+            let name = open.description.pages[page].entry();
+            let line = entry(signs::of_page(name), name, is_chosen, is_changed, palette);
             let press = Message::Page(at, page);
             stop(of_page(at, page), line.on_press(press))
         });

@@ -331,7 +331,65 @@ impl Fonts {
         }
     }
 
-    pub(crate) fn sweep(&mut self) {
+    pub fn cell(&mut self, size: f32) -> Size {
+        let key = Key {
+            text: "M".into(),
+            size: size.to_bits(),
+            weight: WEIGHTS[0],
+            width: None,
+            lines: 1,
+            align: Align::Start,
+        };
+        self.get(&key);
+        let buffer = &self.shaped[&key].buffer;
+        let glyph = buffer.layout_runs().next();
+        let glyph = glyph.and_then(|run| run.glyphs.first().cloned());
+        let Some(glyph) = glyph else {
+            return Size::new((size * 0.6).round(), (size * 1.25).ceil());
+        };
+        let font = self.system.get_font(glyph.font_id, glyph.font_weight);
+        let height = font.map_or(size * 1.25, |font| {
+            let metrics = font.as_swash().metrics(&[]).scale(size);
+            metrics.ascent + metrics.descent + metrics.leading
+        });
+        Size::new(glyph.w.round().max(1.0), height.max(1.0))
+    }
+
+    pub fn width(&mut self, text: &str, (size, weight): (f32, u16)) -> f32 {
+        let key = Key {
+            text: text.to_owned(),
+            size: size.to_bits(),
+            weight,
+            width: None,
+            lines: 1,
+            align: Align::Start,
+        };
+        self.get(&key).width
+    }
+
+    pub fn write(
+        &mut self,
+        canvas: &mut Canvas<'_>,
+        text: &str,
+        (size, weight): (f32, u16),
+        ink: Colour,
+        (x, y): (f32, f32),
+        height: f32,
+    ) {
+        let text = Text {
+            text: text.to_owned(),
+            size,
+            weight,
+            colour: ink,
+            lines: 1,
+            align: Align::Start,
+            room: Vec::new(),
+        };
+        let y = y + (height - (size * LINE).round()) / 2.0;
+        self.draw(canvas, &text, ink, (x, y), ENDLESS);
+    }
+
+    pub fn sweep(&mut self) {
         self.shaped
             .retain(|_, shaped| std::mem::replace(&mut shaped.used, false));
         if self.images.image_cache.len() > MOST_IMAGES {

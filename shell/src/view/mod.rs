@@ -7,7 +7,8 @@ mod launcher;
 mod links;
 mod media;
 mod menu;
-mod notes;
+mod mixer;
+pub mod notes;
 mod papers;
 mod power;
 mod shortcuts;
@@ -107,6 +108,7 @@ fn popup(state: &State, panel: Panel, monitor: &str) -> View {
         Panel::Power => power::power(state),
         Panel::Shortcuts => shortcuts::shortcuts(state),
         Panel::Tiling => card(look, tiling::WIDTH, tiling::tiling(state, monitor)),
+        Panel::Mixer => mixer::mixer(state),
     }
 }
 

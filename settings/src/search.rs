@@ -123,6 +123,10 @@ fn options(field: &Field) -> Vec<Words> {
 pub fn index(description: &Description) -> Vec<Entry> {
     let mut entries = Vec::new();
     for page in &description.pages {
+        let path = match &page.under {
+            Some(under) => &[under, BETWEEN, &page.title].concat(),
+            None => &page.title,
+        };
         let mut add = |above: &[&str], group: &Group| {
             let title = group.title.as_deref().unwrap_or_default();
             let names = above.iter().chain([&title]).copied();
@@ -133,7 +137,7 @@ pub fn index(description: &Description) -> Vec<Entry> {
                 id: field.id.clone(),
                 label: Words::new(&field.label),
                 group: Words::new(&names),
-                page: Words::new(&page.title),
+                page: Words::new(path),
                 help: plain(field.help.as_deref().unwrap_or_default()),
                 options: options(field),
             }));

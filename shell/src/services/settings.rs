@@ -1,34 +1,42 @@
+use super::drawn::{self, Studio, Subject};
 use super::trial::{self, Board};
-use super::{bars, lists, pages, parts};
+use super::{bars, lists, pages, parts, styles};
 use crate::config::{self, Config, MODULES};
 use crate::icons::{self, Icons};
+use crate::look::Look;
 use crate::walls::Walls;
 use crate::{spaces, system};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 use toml_edit::{Array, DocumentMut, Item, Table};
 use zbus::Connection;
 use zestshell_common::apps::{self, App};
 use zestshell_common::disks::{self, Mounted};
-use zestshell_common::{files, hyprland, tables};
+use zestshell_common::time::{self, Time};
+use zestshell_common::{files, hyprland, tables, tr, zestwm};
 use zestshell_hue::Scheme;
 use zestshell_settings_protocol::service::{self, Answer, Provider};
 use zestshell_settings_protocol::{
-    Button, Changes, Choice, Description, Field, Group, Kind, PROTOCOL, Page,
+    Button, Changes, Choice, Description, Draw, Drawn, Field, Group, Kind, PROTOCOL, Page,
 };
 
 const NAME: &str = "org.zest.Shell";
 const LOCK: &str = "org.zest.Lock";
+const FROM_WALLPAPER: &str = "colours.from-wallpaper";
 const ORDER: &str = "workspaces.order.";
+const PER_SCREEN: &str = "workspaces.per-screen";
 
-type Pages = fn(&Config, Option<String>) -> Description;
+type Pages = fn(&Config, Option<String>, &Look) -> Description;
 
 struct Shell {
     file: PathBuf,
     pages: Pages,
     board: Board,
     undo: Option<Undo>,
+    studio: Arc<Mutex<Studio>>,
+    tests: Option<Connection>,
 }
 
 struct Undo {
@@ -160,9 +168,81 @@ impl Shell {
         }
     }
 
+    fn drawing(&self, draw: &Draw, look: Look) -> Result<(Config, Subject, Drawn), String> {
+        let subject = Subject::named(&draw.id, draw.option.as_deref());
+        let subject = subject.ok_or_else(|| format!("{} is not drawn", draw.id))?;
+        let of = subject.of();
+        let before = tables::read(&self.file)?;
+        let read = |changes: &Changes| Config::read(&changed(&before, changes)?);
+        let (mut config, problem) = match read(&draw.changes) {
+            Ok(config) => (config, None),
+            Err(error) => (Config::read(&before)?, Some(error)),
+        };
+        let chosen = styles::wear(&config, of).preset;
+        let is_chosen = subject.preset().is_none_or(|preset| preset == chosen);
+        let mut drawn = Drawn {
+            problem,
+            ..Drawn::default()
+        };
+        if is_chosen {
+            let preset = styles::id(of, styles::PRESET);
+            let mut others = draw.changes.clone();
+            others.retain(|id, _| *id == preset || styles::split(id).is_none());
+            if let Ok(plain) = read(&others) {
+                drawn.values = styles::values(of, &styles::dress(&plain, of, &look));
+                drawn.usual = styles::usual_values(&plain, of, &look);
+            }
+        } else if let Some(preset) = subject.preset() {
+            styles::wear_only(&mut config, of, preset);
+        }
+        Ok((config, subject, drawn))
+    }
+
+    fn drawn(&self, draw: &Draw) -> Result<Answer, String> {
+        let look = Look::now();
+        let (config, subject, mut drawn) = self.drawing(draw, look)?;
+        let studio = Arc::clone(&self.studio);
+        let (size, scale) = ((draw.width, draw.height), draw.scale);
+        Ok(Box::new(move || {
+            let mut studio = studio.lock().unwrap_or_else(PoisonError::into_inner);
+            let picture = studio.draw(&config, look, subject, size, scale);
+            drop(studio);
+            drawn.picture = drawn::kept(&picture.ok_or("there is no room for the picture")?)?;
+            serde_json::to_value(drawn).map_err(|error| error.to_string())
+        }))
+    }
+
     fn write(&self, text: &str) -> Result<(), String> {
         files::replace(&self.file, text)
             .map_err(|error| format!("{}: {error}", self.file.display()))
+    }
+}
+
+async fn sent(bus: Connection, is_critical: bool) {
+    let (icon, title, urgency) = if is_critical {
+        ("triangle-alert", tr!("Critical notification"), 2_u8)
+    } else {
+        ("bell", tr!("Notification"), 1)
+    };
+    let actions: [&str; 0] = [];
+    let hints = HashMap::from([("urgency", zbus::Variant::from(urgency))]);
+    let time = Time::at(time::seconds()).format("%H:%M:%S");
+    let body = tr!("Sent from the settings at {}.", time);
+    let words = (
+        files::NAME,
+        0_u32,
+        icon,
+        title,
+        body.as_str(),
+        &actions[..],
+        hints,
+        -1_i32,
+    );
+    let place = "/org/freedesktop/Notifications";
+    let name = "org.freedesktop.Notifications";
+    let answer = bus.call_method(Some(name), place, Some(name), "Notify", &words);
+    if let Err(error) = answer.await {
+        eprintln!("zestshell: the test notification: {error}");
     }
 }
 
@@ -256,9 +336,11 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
         .parse()
         .map_err(|error: toml_edit::TomlError| error.to_string())?;
     let config = Config::read(text)?;
-    let known = [describe(&config, None), idle(&config, None)];
+    let look = Look::default();
+    let known = [describe(&config, None, &look), idle(&config, None, &look)];
     let mut wishes = Vec::new();
     let mut own = Vec::new();
+    let mut worn = BTreeMap::new();
     for (id, value) in changes {
         let field = known
             .iter()
@@ -288,6 +370,10 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
             own.push((id, value));
             continue;
         }
+        if styles::split(id).is_some() {
+            worn.insert(id.as_str(), item(id, value)?);
+            continue;
+        }
         if let Some(name) = id.strip_prefix(pages::APP) {
             pages::put_app(&mut document, name, value)?;
             continue;
@@ -310,6 +396,7 @@ fn changed(text: &str, changes: &Changes) -> Result<String, String> {
     for (id, value) in own {
         parts::put(&mut document, id, value)?;
     }
+    styles::put(&mut document, worn)?;
     let text = document.to_string();
     Config::read(&text)?;
     Ok(text)
@@ -352,7 +439,7 @@ fn typefaces(config: &Config, usual: &Config) -> Group {
     Group::new("Fonts of zestshell", fields).note(note)
 }
 
-fn idle(config: &Config, problem: Option<String>) -> Description {
+fn idle(config: &Config, problem: Option<String>, _: &Look) -> Description {
     let usual = Config::default();
     let minutes = |id: &str, label: &str, value: u32, usual: u32| {
         let kind = number(0.0, f64::from(config::LONGEST), 1.0, Some("min"));
@@ -409,7 +496,8 @@ fn idle(config: &Config, problem: Option<String>) -> Description {
     }
 }
 
-fn describe(config: &Config, problem: Option<String>) -> Description {
+fn describe(config: &Config, problem: Option<String>, look: &Look) -> Description {
+    let [bar_style, bar_details] = styles::of_bar(config, look);
     let usual = Config::default();
     let parts: Vec<Choice> = MODULES
         .iter()
@@ -436,9 +524,12 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
         problem,
         pages: vec![
             Page {
-                title: "Bar".into(),
+                title: "Look".into(),
+                under: Some("Bar".into()),
                 groups: vec![
                     pages::place(config, &usual),
+                    bar_style,
+                    bar_details,
                     Group::new(
                         "Size",
                         vec![
@@ -466,14 +557,6 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                                 json!(rounded(usual.bar.text_size)),
                                 number(8.0, 32.0, 0.5, Some("px")),
                             ),
-                            field(
-                                "bar.opacity",
-                                "Opacity",
-                                "",
-                                json!(rounded(config.bar.opacity)),
-                                json!(rounded(usual.bar.opacity)),
-                                number(0.0, 1.0, 0.02, None),
-                            ),
                         ],
                     ),
                     Group::new(
@@ -489,7 +572,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                             part("bar.right", "Right", &config.bar.right, &usual.bar.right),
                         ],
                     )
-                    .note("Shown in the bar in this order. More parts can be made on the page Bar parts."),
+                    .note("Shown in the bar in this order. More parts can be made in the tab Parts."),
                     Group::new(
                         "System",
                         vec![
@@ -523,8 +606,8 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                 strip: Some(bars::strip(config)),
                 ..Page::default()
             },
-            parts::page(config),
             bars::page(config, &hyprland::screens(), &Walls::load()),
+            parts::page(config),
             pages::time(config, &usual),
             Page {
                 title: "Workspaces".into(),
@@ -532,7 +615,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                     title: Some("Numbers and labels".into()),
                     fields: vec![
                         field(
-                            "workspaces.per-screen",
+                            PER_SCREEN,
                             "Workspaces of each monitor",
                             "0 uses the workspace rules of Hyprland, without the order below.",
                             json!(config.workspaces.per_screen),
@@ -571,7 +654,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
             },
             Page {
                 title: "Notifications".into(),
-                groups: vec![
+                groups: styles::of_notes(config, look).into_iter().chain([
                     Group {
                         fields: vec![
                             field(
@@ -629,18 +712,17 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                     pages::quiet(config, &usual),
                     pages::list(config, &usual),
                     pages::apps(config, &heard()),
-                ],
+                ]).collect(),
                 ..Page::default()
             },
             Page::new(
-                "Appearance",
+                "Theme",
                 vec![
-                    typefaces(config, &usual),
                     Group::new(
                         "Colours of zestshell",
                         vec![
                         toggle(
-                            "colours.from-wallpaper",
+                            FROM_WALLPAPER,
                             "Take the colours from the wallpaper",
                             "",
                             config.colours.from_wallpaper,
@@ -649,7 +731,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         field(
                             "colours.wallpapers",
                             "Wallpapers that give the colours",
-                            "The main monitor is chosen on the page Bar on each screen.",
+                            "The main monitor is chosen on the page Bar, in the tab Each screen.",
                             json!(config.colours.wallpapers.name()),
                             json!(usual.colours.wallpapers.name()),
                             Kind::Choice {
@@ -680,15 +762,17 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         ),
                         ],
                     ),
-                    pages::motion(config, &usual),
                 ],
-            ),
+            )
+            .under("Appearance"),
+            Page::new("Effects", vec![pages::motion(config, &usual)]).under("Appearance"),
+            Page::new("Fonts", vec![typefaces(config, &usual)]).under("Appearance"),
             Page::new("Wallpaper", vec![lists::folders(config)])
             .last(),
             pages::light(config, &usual),
             pages::captures(config, &usual),
             Page::new(
-                "Apps",
+                "Apps & startup",
                 vec![
                     lists::files(config),
                     Group::new(
@@ -710,7 +794,7 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
                         ),
                         text(
                             "programs.sound",
-                            "Sound settings",
+                            "Mixer",
                             "",
                             &config.programs.sound,
                             &usual.programs.sound,
@@ -744,10 +828,21 @@ fn describe(config: &Config, problem: Option<String>) -> Description {
     }
 }
 
+fn without(description: &mut Description, starts: &[&str]) {
+    let is_other = |field: &Field| starts.iter().any(|start| field.id.starts_with(start));
+    for page in &mut description.pages {
+        page.groups.retain_mut(|group| {
+            let count = group.fields.len();
+            group.fields.retain(|field| !is_other(field));
+            count == 0 || !group.fields.is_empty()
+        });
+    }
+}
+
 impl Provider for Shell {
     fn describe(&mut self) -> Description {
         let (config, problem) = self.load();
-        let mut description = (self.pages)(&config, problem);
+        let mut description = (self.pages)(&config, problem, &Look::now());
         let now = tables::read(&self.file).unwrap_or_default();
         let undo = self.undo.as_ref().filter(|undo| undo.after == now);
         for page in &mut description.pages {
@@ -757,6 +852,14 @@ impl Provider for Shell {
             }
         }
         lists::with_undo(&mut description.pages, undo.map(|undo| undo.id));
+        let mut others = Vec::new();
+        if zestwm::theme().is_some() {
+            others.push(FROM_WALLPAPER);
+        }
+        if zestwm::is_there() {
+            others.extend([PER_SCREEN, ORDER]);
+        }
+        without(&mut description, &others);
         description
     }
 
@@ -779,6 +882,11 @@ impl Provider for Shell {
     }
 
     fn run(&mut self, id: &str) -> Result<(), String> {
+        if [styles::TEST, styles::ALARM].contains(&id) {
+            let bus = self.tests.clone().ok_or("there is no session bus")?;
+            tokio::spawn(sent(bus, id == styles::ALARM));
+            return Ok(());
+        }
         let before = tables::read(&self.file)?;
         if id == parts::UNDO || lists::is_undo(id) {
             let undo = self.undo.take();
@@ -802,6 +910,9 @@ impl Provider for Shell {
             let printed = json!(self.board.read(name));
             return Ok(Box::new(move || Ok(printed)));
         }
+        if let Some(draw) = Draw::of(&question) {
+            return self.drawn(&draw?);
+        }
         let attempt = question.get("try");
         let command = attempt.and_then(|attempt| attempt.get("run")?.as_str());
         let command = command.map(str::trim).filter(|command| !command.is_empty());
@@ -819,6 +930,8 @@ async fn serve(bus: Connection, name: &str, pages: Pages, board: Board) {
         pages,
         board,
         undo: None,
+        studio: Arc::default(),
+        tests: Some(bus.clone()),
     };
     match service::serve(&bus, name, shell).await {
         Ok(()) => std::future::pending().await,
@@ -837,11 +950,12 @@ pub async fn run_lock(bus: Connection) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dress::Preset;
 
     #[test]
     fn the_description_is_valid() {
         let text = "[commands.pad]\nrun = \"a\"\n[bar]\nright = [\"pad\"]\nmonitors = [\"DP-9\"]\n";
-        let description = describe(&Config::read(text).unwrap(), None);
+        let description = describe(&Config::read(text).unwrap(), None, &Look::default());
         assert_eq!(description.mistakes(), Vec::<String>::new());
         let json = serde_json::to_vec(&description).unwrap();
         assert_eq!(Description::read(&json).unwrap(), description);
@@ -850,7 +964,7 @@ mod tests {
     #[test]
     fn disks_and_apps_that_are_not_there_stay_chosen() {
         let text = "[system]\ndisks = [\"/\", \"/not/there\"]\n[apps]\npinned = [\"b.gone\", \"a.gone\"]\n";
-        let description = describe(&Config::read(text).unwrap(), None);
+        let description = describe(&Config::read(text).unwrap(), None, &Look::default());
         let disks = description.field("system.disks").unwrap();
         assert_eq!(disks.value, json!(["/", "/not/there"]));
         let apps = description.field("apps.pinned").unwrap();
@@ -871,7 +985,7 @@ mod tests {
             "font = \"A\"\n\n[bar]\nheight = 40\n[apps]\npinned = [\"org.x.Files\", \"kitty\"]\n";
         let changes = Changes::from([
             ("bar.height".into(), json!(36)),
-            ("bar.opacity".into(), json!(1.0)),
+            ("bar.look.opacity".into(), json!(1.0)),
             ("apps.pinned".into(), json!(["kitty", "org.x.Files"])),
             ("programs.screenshot".into(), json!("")),
             ("font".into(), Value::Null),
@@ -879,7 +993,7 @@ mod tests {
         let after = changed(before, &changes).unwrap();
         let config = Config::read(&after).unwrap();
         assert_eq!(config.bar.height, 36);
-        assert_eq!(config.bar.opacity, 1.0);
+        assert_eq!(config.bar.look.opacity, Some(1.0));
         assert_eq!(config.apps.pinned, ["kitty", "org.x.Files"]);
         assert_eq!(config.programs.screenshot, None);
         assert_eq!(config.font, Config::default().font);
@@ -889,7 +1003,7 @@ mod tests {
     fn the_parts_of_the_bar_keep_the_order_they_are_given() {
         let before = "[bar]\nright = [\"tray\", \"quick\", \"notifications\"]\n";
         let config = Config::read(before).unwrap();
-        let description = describe(&config, None);
+        let description = describe(&config, None, &Look::default());
         let field = description.field("bar.right").unwrap();
         assert!(matches!(field.kind, Kind::List { .. }));
         assert_eq!(field.value, json!(["tray", "quick", "notifications"]));
@@ -903,7 +1017,7 @@ mod tests {
     fn parts_are_turned_off_and_on_for_one_monitor() {
         let before = "[bar]\nleft = [\"launcher\", \"system\"]\ncentre = []\nright = [\"clock\"]\n\n[bar.hidden]\nDP-8 = [\"clock\"]\nDP-9 = [\"system\"]\n\n[osd]\nenabled = false\n";
         let shown = |text: &str, monitor: &str| {
-            let description = describe(&Config::read(text).unwrap(), None);
+            let description = describe(&Config::read(text).unwrap(), None, &Look::default());
             description
                 .field(&format!("bar.shown.{monitor}"))
                 .map(|field| field.value.clone())
@@ -968,7 +1082,7 @@ mod tests {
         assert_eq!((vpn.every, vpn.text.as_deref()), (Some(5), Some("VPN {}")));
         assert_eq!(vpn.wheel_up.as_deref(), Some("a \"b\" 'c'"));
         assert_eq!(config.bar.right, ["clock", "vpn"]);
-        let description = describe(&config, None);
+        let description = describe(&config, None, &Look::default());
         assert_eq!(description.mistakes(), Vec::<String>::new());
         let value = |id: &str| description.field(id).unwrap().value.clone();
         assert_eq!(value("commands.vpn.place"), json!("right"));
@@ -1023,7 +1137,7 @@ mod tests {
     #[test]
     fn wrong_parts_are_refused() {
         let text = "[commands.a]\nrun = \"x\"\nevery = 45\n";
-        let description = describe(&Config::read(text).unwrap(), None);
+        let description = describe(&Config::read(text).unwrap(), None, &Look::default());
         assert_eq!(description.mistakes(), Vec::<String>::new());
         assert_eq!(
             description.field("commands.a.every").unwrap().value,
@@ -1068,7 +1182,7 @@ mod tests {
             text = changed(&text, &changes).unwrap();
             let config = Config::read(&text).unwrap();
             assert_eq!(config.commands["a"].every, every, "{when}");
-            let description = describe(&config, None);
+            let description = describe(&config, None, &Look::default());
             let field = description.field("commands.a.when").unwrap();
             assert_eq!(field.value, json!(shown));
         }
@@ -1095,7 +1209,10 @@ mod tests {
         let twice = changed(&once, &changes).unwrap();
         let config = Config::read(&twice).unwrap();
         assert!(config.commands.contains_key("weather 2"));
-        assert_eq!(describe(&config, None).mistakes(), Vec::<String>::new());
+        assert_eq!(
+            describe(&config, None, &Look::default()).mistakes(),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -1109,6 +1226,8 @@ mod tests {
             pages: describe,
             board: Board::default(),
             undo: None,
+            studio: Arc::default(),
+            tests: None,
         };
         let read = || std::fs::read_to_string(&file).unwrap();
         let told = |shell: &mut Shell| {
@@ -1146,6 +1265,8 @@ mod tests {
             pages: describe,
             board: Board::default(),
             undo: None,
+            studio: Arc::default(),
+            tests: None,
         };
         let read = || std::fs::read_to_string(&file).unwrap_or_default();
         let can = |shell: &mut Shell| -> Vec<(String, bool)> {
@@ -1195,6 +1316,8 @@ mod tests {
             pages: describe,
             board,
             undo: None,
+            studio: Arc::default(),
+            tests: None,
         };
         let mut ask = |question: Value| shell.ask(question).and_then(|answer| answer());
         assert_eq!(ask(json!({"say": "a"})).unwrap()["raw"], json!("7"));
@@ -1224,7 +1347,7 @@ mod tests {
     fn the_order_of_the_monitors_is_written() {
         let before = "[workspaces]\nper-screen = 3\norder = [\"X-7\", \"X-8\", \"X-9\"]\n";
         let order = |text: &str| Config::read(text).unwrap().workspaces.order;
-        let description = describe(&Config::read(before).unwrap(), None);
+        let description = describe(&Config::read(before).unwrap(), None, &Look::default());
         assert_eq!(description.mistakes(), Vec::<String>::new());
         assert_eq!(
             description.field("workspaces.order.1").unwrap().value,
@@ -1256,7 +1379,7 @@ mod tests {
     fn a_program_gets_its_own_rule_for_notifications() {
         let before =
             "[notifications]\nseconds = 5\n\n[notifications.apps]\n\"org.x.Mail\" = \"list\"\n";
-        let description = describe(&Config::read(before).unwrap(), None);
+        let description = describe(&Config::read(before).unwrap(), None, &Look::default());
         assert_eq!(description.mistakes(), Vec::<String>::new());
         let id = "notifications.apps.org.x.Mail";
         assert_eq!(description.field(id).unwrap().value, json!("list"));
@@ -1314,10 +1437,10 @@ mod tests {
     #[test]
     fn the_fonts_are_written() {
         let before = "font = \"A\"\n[bar]\nheight = 40\n";
-        let description = describe(&Config::read(before).unwrap(), None);
+        let description = describe(&Config::read(before).unwrap(), None, &Look::default());
         let page = description.pages.iter();
         let mut page = page.filter(|page| page.fields().any(|field| field.id == "font"));
-        assert_eq!(page.next().unwrap().title, "Appearance");
+        assert_eq!(page.next().unwrap().title, "Fonts");
         assert_eq!(description.field("fixed-font").unwrap().value, Value::Null);
         let changes = Changes::from([
             ("fixed-font".into(), json!("Fira Code")),
@@ -1336,7 +1459,7 @@ mod tests {
     #[test]
     fn the_lock_is_set() {
         let before = "[bar]\nheight = 40\n";
-        let description = idle(&Config::read(before).unwrap(), None);
+        let description = idle(&Config::read(before).unwrap(), None, &Look::default());
         assert_eq!(description.mistakes(), Vec::<String>::new());
         assert_eq!(description.field("lock.minutes").unwrap().value, json!(0));
         let changes = Changes::from([
@@ -1369,5 +1492,85 @@ mod tests {
             let changes = Changes::from([(id.to_owned(), value)]);
             assert!(changed("", &changes).is_err(), "{id}");
         }
+    }
+
+    #[test]
+    fn another_preset_takes_back_the_own_changes() {
+        let before =
+            "[bar]\nheight = 40\nopacity = 0.5\n[bar.look]\npreset = \"flat\"\ncorners = 3\n";
+        let config = Config::read(before).unwrap();
+        assert_eq!(config.bar.dress(&Look::default()).opacity, 0.5);
+        let after = |changes: Value| {
+            let changes = serde_json::from_value(changes).unwrap();
+            changed(before, &changes).unwrap()
+        };
+        let neon = after(json!({"bar.look.preset": "neon", "bar.look.glow": 4}));
+        let own = Config::read(&neon).unwrap().bar;
+        assert_eq!((own.look.preset, own.look.glow), (Preset::Neon, Some(4.0)));
+        assert_eq!(
+            (own.look.corners, own.opacity, own.height),
+            (None, None, 40)
+        );
+        let one = after(json!({"bar.look.corners": 9, "bar.look.opacity": 0.9}));
+        let own = Config::read(&one).unwrap().bar;
+        assert_eq!(
+            (own.look.preset, own.look.corners),
+            (Preset::Flat, Some(9.0))
+        );
+        assert_eq!((own.look.opacity, own.opacity), (Some(0.9), None));
+        let none = after(json!({"bar.look.preset": null, "bar.height": null}));
+        assert_eq!(Config::read(&none).unwrap(), Config::default());
+        let note = after(json!({"notifications.look.colour": "#102030"}));
+        let own = Config::read(&note).unwrap().notifications;
+        assert_eq!(own.look.colour.as_deref(), Some("#102030"));
+        let wrong = Changes::from([("bar.look.colour".into(), json!("red"))]);
+        assert!(changed(before, &wrong).is_err());
+    }
+
+    #[test]
+    fn presets_and_notifications_are_drawn() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("config.toml");
+        std::fs::write(&file, "[bar.look]\ncorners = 3\n").unwrap();
+        let shell = Shell {
+            file,
+            pages: describe,
+            board: Board::default(),
+            undo: None,
+            studio: Arc::default(),
+            tests: None,
+        };
+        let draw = |id: &str, option: Option<&str>, changes: Value| {
+            let draw = Draw {
+                id: id.into(),
+                option: option.map(str::to_owned),
+                width: 230.0,
+                height: 110.0,
+                scale: 1.0,
+                changes: serde_json::from_value(changes).unwrap(),
+                ..Draw::default()
+            };
+            let look = Look::default();
+            shell.drawing(&draw, look).map(|(config, subject, drawn)| {
+                let mut studio = Studio::default();
+                let size = (draw.width, draw.height);
+                let picture = studio.draw(&config, look, subject, size, 1.0).unwrap();
+                (picture, drawn)
+            })
+        };
+        let preset = "bar.look.preset";
+        let (glass, own) = draw(preset, Some("theme"), json!({})).unwrap();
+        assert_eq!(glass.dimensions(), (230, 110));
+        assert_eq!(own.values["bar.look.corners"], json!(3.0));
+        assert_eq!(own.usual["bar.look.corners"], json!(14.0));
+        let (flat, other) = draw(preset, Some("flat"), json!({})).unwrap();
+        assert!(glass != flat && other.values.is_empty());
+        let changes = json!({"bar.look.preset": "flat", "bar.look.corners": 20});
+        let (_, own) = draw(preset, Some("flat"), changes).unwrap();
+        assert_eq!(own.values["bar.look.corners"], json!(8.0));
+        let (_, notes) = draw("notifications.preview", None, json!({})).unwrap();
+        assert_eq!(notes.values["notifications.look.corners"], json!(18.0));
+        assert!(draw(preset, None, json!({})).is_err());
+        assert!(draw(preset, Some("paper"), json!({})).is_err());
     }
 }

@@ -9,7 +9,7 @@ use zestshell_common::hyprland::{self, Screen, Spot};
 use zestshell_common::time::Time;
 use zestshell_settings_protocol::{
     BarScreen, Bars, Button, Changes, Choice, Field, Group, Kind, Live, Monitor, Page, Sample,
-    Strip,
+    Strip, StripLook,
 };
 
 pub const SHOWN: &str = "bar.shown.";
@@ -109,7 +109,16 @@ pub fn strip(config: &Config) -> Strip {
         high: "bar.height".into(),
         wide: "bar.width".into(),
         text: "bar.text-size".into(),
-        opacity: "bar.opacity".into(),
+        opacity: "bar.look.opacity".into(),
+        look: Some(StripLook {
+            colour: "bar.look.colour".into(),
+            second: "bar.look.second-colour".into(),
+            text: "bar.look.text-colour".into(),
+            border: "bar.look.border".into(),
+            line: "bar.look.border-colour".into(),
+            corners: "bar.look.corners".into(),
+            glow: "bar.look.glow".into(),
+        }),
         lists: LISTS.map(Into::into).to_vec(),
         samples: samples(config),
         makes: Some(makes),
@@ -285,7 +294,8 @@ pub fn page(config: &Config, screens: &[Screen], walls: &Walls) -> Page {
         screens: screens.collect(),
     };
     let order = Button::new("bar.order", "Add or reorder parts").opens(LISTS[0]);
-    let page = Page::new("Bar on each screen", groups).note("What the bar shows on each screen.");
+    let page = Page::new("Each screen", groups).under("Bar");
+    let page = page.note("What the bar shows on each screen.");
     Page {
         buttons: vec![order],
         bars: Some(bars),

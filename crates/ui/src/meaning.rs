@@ -14,6 +14,7 @@ pub(crate) struct Meaning {
     pub is_open: Option<bool>,
     pub has_focus: bool,
     pub is_passed: bool,
+    pub most: Option<f32>,
 }
 
 impl<M> Node<M> {
@@ -62,6 +63,10 @@ impl<M> Node<M> {
         self.means(|meaning| meaning.has_focus = has_focus)
     }
 
+    pub fn up_to(self, most: f32) -> Self {
+        self.means(|meaning| meaning.most = Some(most))
+    }
+
     pub fn passed(self) -> Self {
         self.means(|meaning| meaning.is_passed = true)
     }
@@ -82,6 +87,10 @@ impl<M> Node<M> {
             What::Slider { part, .. } | What::Ring { part, .. } => Some(*part),
             _ => None,
         }
+    }
+
+    pub(crate) fn most_part(&self) -> f32 {
+        self.meant(|meaning| meaning.most).unwrap_or(1.0)
     }
 
     pub(crate) fn is_stop(&self) -> bool {

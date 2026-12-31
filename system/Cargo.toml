@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 futures-util = { version = "0.3.32", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
@@ -20,6 +21,8 @@ toml_edit.workspace = true
 zbus = { version = "6.9.0", default-features = false, features = ["tokio"] }
 zestshell-common = { path = "../crates/common" }
 zestshell-settings-protocol = { path = "../crates/settings-protocol", features = ["client", "service"] }
+zestshell-sound = { path = "../crates/sound" }
+zestshell-ui = { path = "../crates/ui" }
 
 [dev-dependencies]
 tempfile.workspace = true

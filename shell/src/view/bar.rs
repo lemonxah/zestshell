@@ -1,8 +1,10 @@
 use super::words::{choice, device_words, tray_name, workspace_name, workspace_state};
 use super::{SMALL_ICON, View, gibibytes, image, named, of_window, side, volume_icon};
-use crate::config::{Edge, Labels, Style};
+use crate::config::{Bar, Edge, Labels, Style};
 use crate::desktop::Window;
+use crate::dress::Dress;
 use crate::launcher::Mode;
+use crate::look::Look;
 use crate::message::{Message, Panel, Press, Section};
 use crate::services::commands::Output;
 use crate::services::notes::Urgency;
@@ -24,7 +26,6 @@ use zestshell_ui::{
 const APART: f32 = 5.0;
 const PAD: f32 = 4.0;
 const SIDE: f32 = 8.0;
-const ROUND: f32 = 14.0;
 const SLOT: f32 = 30.0;
 const GAUGE: f32 = 22.0;
 const SIGN: f32 = 16.0;
@@ -42,6 +43,8 @@ struct Strip<'a> {
     is_upright: bool,
     is_focused: bool,
     room: f32,
+    look: Look,
+    dress: Dress,
 }
 
 fn dot(colour: Colour, size: f32) -> View {
@@ -60,12 +63,15 @@ impl<'a> Strip<'a> {
             Style::Islands | Style::Groups | Style::Parts => APART + 2.0 * PAD,
         };
         let focused = state.desktop.focused();
+        let dress = bar.dress(&state.look);
         Self {
             state,
             monitor,
             is_upright: bar.place.is_upright(),
             is_focused: focused.is_some_and(|focused| focused.name == monitor),
             room: (bar.thickness() as f32 - around).max(16.0),
+            look: dress.worn(&state.look),
+            dress,
         }
     }
 
@@ -106,7 +112,7 @@ impl<'a> Strip<'a> {
     fn part(&self, child: View, along: f32) -> View {
         self.sized(centred(child), along)
             .radius(10.0)
-            .hover(self.state.look.raised)
+            .hover(self.look.raised)
     }
 
     fn button(&self, sign: Icon, ink: Colour) -> View {
@@ -123,7 +129,7 @@ impl<'a> Strip<'a> {
     }
 
     fn gauge(&self, sign: Icon, part: f32, colour: Colour) -> View {
-        let look = &self.state.look;
+        let look = &self.look;
         stack([
             Node::ring(part, GAUGE, 2.5, colour, look.track()).place(Align::Middle, Align::Middle),
             icon(sign, 11.0, look.text).place(Align::Middle, Align::Middle),
@@ -133,7 +139,7 @@ impl<'a> Strip<'a> {
     }
 
     fn launcher(&self) -> View {
-        let look = &self.state.look;
+        let look = &self.look;
         let is_open = self.state.is_open(Panel::Launcher);
         let ink = if is_open { look.on_accent } else { look.accent };
         let part = self
@@ -150,7 +156,7 @@ impl<'a> Strip<'a> {
     }
 
     fn system(&self) -> View {
-        let (state, look, system) = (self.state, &self.state.look, &self.state.system);
+        let (state, look, system) = (self.state, &self.look, &self.state.system);
         let has_numbers = state.config.system.numbers && !self.is_upright;
         let mut parts = Vec::new();
         let mut tips = Vec::new();
@@ -202,7 +208,7 @@ impl<'a> Strip<'a> {
     }
 
     fn window(&self, window: &Window) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let has_focus = state.desktop.window.address == window.address;
         let (ink, line) = if window.is_aside {
             (look.muted.fade(0.6), None)
@@ -291,12 +297,12 @@ impl<'a> Strip<'a> {
     fn shown_title(&self) -> Option<View> {
         let state = self.state;
         let (words, class) = state.desktop.title(self.monitor)?;
-        let sign = image(of_window(state, class, SMALL_ICON), SMALL_ICON, &state.look);
+        let sign = image(of_window(state, class, SMALL_ICON), SMALL_ICON, &self.look);
         let words: String = words.chars().take(160).collect();
         if self.is_upright {
             return Some(self.sized(centred(sign), SLOT).tip(words));
         }
-        let label = text(words.clone(), state.config.bar.text_size, state.look.muted)
+        let label = text(words.clone(), state.config.bar.text_size, self.look.muted)
             .weight(500)
             .at_most(320.0);
         Some(
@@ -307,7 +313,7 @@ impl<'a> Strip<'a> {
     }
 
     fn workspaces(&self) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let config = &state.config.workspaces;
         let slots = state.desktop.slots(self.monitor, config);
         let (mark, on_mark) = if self.is_focused {
@@ -393,7 +399,7 @@ impl<'a> Strip<'a> {
         let (sign, words) = tiling::style(tiling::name(workspace))?;
         let next = |step| Message::NextLayout(self.monitor.to_owned(), step);
         Some(
-            self.button(sign, self.state.look.text)
+            self.button(sign, self.look.text)
                 .on(Message::Toggle(Panel::Tiling))
                 .on_right(Message::NextMode(self.monitor.to_owned()))
                 .on_wheel(next(-1), next(1))
@@ -405,7 +411,7 @@ impl<'a> Strip<'a> {
     }
 
     fn privacy(&self) -> Option<View> {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let mut parts = Vec::new();
         if !state.sound.recorders.is_empty() {
             let is_off = state.sound.microphone().is_none_or(|one| one.is_muted);
@@ -441,7 +447,7 @@ impl<'a> Strip<'a> {
     }
 
     fn media(&self) -> Option<View> {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let player = state.players.first()?;
         let words = if player.artist.is_empty() {
             player.title.clone()
@@ -487,7 +493,7 @@ impl<'a> Strip<'a> {
     }
 
     fn activity(&self) -> Option<View> {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let mut parts = Vec::new();
         let words = |seconds: i64, ink: Colour| {
             let room = if seconds >= 3600 { "0:00:00" } else { "00:00" };
@@ -556,7 +562,7 @@ impl<'a> Strip<'a> {
     }
 
     fn sound(&self) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let speaker = state.sound.speaker();
         let microphone = state.sound.microphone();
         let is_quiet = speaker.is_none_or(|device| device.is_muted);
@@ -574,7 +580,7 @@ impl<'a> Strip<'a> {
             .hover(look.raised)
             .on(Message::Control(Some(Section::Outputs)))
             .on_right(Message::OutputMute)
-            .on_middle(Message::Start(state.config.programs.sound.clone()))
+            .on_middle(super::mixer::opener(state))
             .on_wheel(Message::OutputStep(1), Message::OutputStep(-1))
             .tip(
                 speaker.map_or(tr!("There is no sound output").into(), |device| {
@@ -606,8 +612,8 @@ impl<'a> Strip<'a> {
         let (network, bluetooth) = (&state.network, &state.bluetooth);
         let mut parts = Vec::new();
         if network.is_there {
-            let (sign, ink, tip) = network_state(state);
-            let sign = guarded(state, icon(sign, SIGN, ink), |ink| ink);
+            let (sign, ink, tip) = network_state(state, &self.look);
+            let sign = guarded(state, &self.look, icon(sign, SIGN, ink), |ink| ink);
             let part = self.part(sign, SLOT).tip(tip).name(tr!("Network"));
             parts.push(if network.has_wifi {
                 part.on(Message::Control(Some(Section::Wifi)))
@@ -619,7 +625,7 @@ impl<'a> Strip<'a> {
             });
         }
         if bluetooth.is_there {
-            let (sign, ink, tip) = bluetooth_state(state);
+            let (sign, ink, tip) = bluetooth_state(state, &self.look);
             parts.push(
                 self.button(sign, ink)
                     .on(Message::Control(Some(Section::Bluetooth)))
@@ -636,7 +642,7 @@ impl<'a> Strip<'a> {
     fn battery(&self) -> Option<View> {
         let state = self.state;
         let battery = state.battery.as_ref()?;
-        let ink = battery_ink(state, battery);
+        let ink = battery_ink(&self.look, battery);
         let mut parts = vec![icon(battery_icon(battery), 17.0, ink)];
         if !self.is_upright {
             parts.push(self.percent(battery.part, ink));
@@ -644,7 +650,7 @@ impl<'a> Strip<'a> {
         Some(
             self.across(self.padded(self.line(parts, 6.0), 7.0))
                 .radius(10.0)
-                .hover(state.look.raised)
+                .hover(self.look.raised)
                 .on(Message::Control(None))
                 .tip(battery_words(battery))
                 .name(tr!("Battery, {}%", (battery.part * 100.0).round())),
@@ -652,7 +658,7 @@ impl<'a> Strip<'a> {
     }
 
     fn devices(&self) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let levels = state.devices.iter();
         let lowest = levels
             .filter_map(|device| Some((device, device.part?)))
@@ -682,18 +688,23 @@ impl<'a> Strip<'a> {
     }
 
     fn quick(&self) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let is_open = state.is_open(Panel::Control);
         let on_glow = |ink: Colour| if is_open { look.on_accent } else { ink };
         let mut signs = Vec::new();
         let mut tips = Vec::new();
         if state.network.is_there {
-            let (sign, ink, tip) = network_state(state);
-            signs.push(guarded(state, icon(sign, SIGN, on_glow(ink)), on_glow));
+            let (sign, ink, tip) = network_state(state, &self.look);
+            signs.push(guarded(
+                state,
+                &self.look,
+                icon(sign, SIGN, on_glow(ink)),
+                on_glow,
+            ));
             tips.push(tip);
         }
         if state.bluetooth.is_there {
-            let (sign, ink, tip) = bluetooth_state(state);
+            let (sign, ink, tip) = bluetooth_state(state, &self.look);
             signs.push(icon(sign, 16.0, on_glow(ink)));
             tips.push(tip);
         }
@@ -721,7 +732,7 @@ impl<'a> Strip<'a> {
             }),
         );
         if let Some(battery) = &state.battery {
-            let ink = on_glow(battery_ink(state, battery));
+            let ink = on_glow(battery_ink(&self.look, battery));
             signs.push(icon(battery_icon(battery), 17.0, ink));
             let percent = (battery.part * 100.0).round();
             tips.push(tr!("Battery: {}%, {}", percent, battery_words(battery)));
@@ -749,7 +760,7 @@ impl<'a> Strip<'a> {
     fn profile(&self) -> Option<View> {
         let active = &self.state.profiles.active;
         (!active.is_empty()).then(|| {
-            self.button(profile_icon(active), self.state.look.text)
+            self.button(profile_icon(active), self.look.text)
                 .on(Message::Profile)
                 .tip(tr!("Power profile: {}", profile_name(active)))
                 .name(tr!("Power profile"))
@@ -757,7 +768,7 @@ impl<'a> Strip<'a> {
     }
 
     fn focus(&self) -> View {
-        let look = &self.state.look;
+        let look = &self.look;
         let (sign, ink, tip) = if self.state.desktop.click_to_focus {
             (Icon::Focus, look.accent, tr!("A click focuses windows"))
         } else {
@@ -779,7 +790,7 @@ impl<'a> Strip<'a> {
             Appearance::Dark => (Icon::Moon, tr!("Dark. A click changes to light")),
             Appearance::Light => (Icon::Sun, tr!("Light. A click changes to dark")),
         };
-        self.button(sign, self.state.look.text)
+        self.button(sign, self.look.text)
             .on(Message::Appearance)
             .on_right(Message::Toggle(Panel::Papers))
             .tip(tip)
@@ -788,7 +799,7 @@ impl<'a> Strip<'a> {
     }
 
     fn tray(&self) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let is_empty = state.tray.is_empty();
         let sign = match (state.tray_is_open, self.is_upright) {
             (true, false) => Icon::ChevronRight,
@@ -849,7 +860,7 @@ impl<'a> Strip<'a> {
     }
 
     fn clock(&self) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let now = Time::at(state.now);
         let inside = if self.is_upright {
             let big = |format: &str| {
@@ -885,7 +896,7 @@ impl<'a> Strip<'a> {
     }
 
     fn notifications(&self) -> View {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let count = state.notes.history.len();
         let is_critical = state
             .notes
@@ -939,7 +950,7 @@ impl<'a> Strip<'a> {
     }
 
     fn apps(&self) -> Option<View> {
-        let (state, look) = (self.state, &self.state.look);
+        let (state, look) = (self.state, &self.look);
         let pinned = &state.config.apps.pinned;
         let parts = pinned.iter().map(|id| {
             let (name, sign) = state.pinned.get(id).map_or_else(
@@ -962,7 +973,7 @@ impl<'a> Strip<'a> {
         if is_empty && command.longest.is_none() {
             return None;
         }
-        let look = &state.look;
+        let look = &self.look;
         let has = |class: &str| output.classes.iter().any(|known| known == class);
         let ink = if is_empty {
             look.muted.fade(0.5)
@@ -1032,7 +1043,7 @@ impl<'a> Strip<'a> {
     }
 
     fn module(&self, name: &str) -> Option<View> {
-        let look = &self.state.look;
+        let look = &self.look;
         Some(match name {
             "launcher" => self.launcher(),
             "apps" => self.apps()?,
@@ -1064,16 +1075,10 @@ impl<'a> Strip<'a> {
     }
 
     fn island(&self, name: &str, parts: Vec<View>) -> View {
-        let look = &self.state.look;
         let bar = &self.state.config.bar;
         let inside = self.line(parts, 4.0);
         let island = if bar.style != Style::Solid {
-            inside
-                .pad(PAD, PAD)
-                .radius(ROUND)
-                .fill(look.background.fade(bar.opacity))
-                .border(look.line(), 1.0)
-                .glass()
+            self.dress.on(inside.pad(PAD, PAD))
         } else {
             inside
         };
@@ -1114,8 +1119,7 @@ impl<'a> Strip<'a> {
     }
 }
 
-fn guarded(state: &State, sign: View, ink: impl Fn(Colour) -> Colour) -> View {
-    let look = &state.look;
+fn guarded(state: &State, look: &Look, sign: View, ink: impl Fn(Colour) -> Colour) -> View {
     let mut layers = vec![sign.place(Align::Middle, Align::Middle)];
     let mut links = vpn::active(&state.network.vpns).peekable();
     if links.peek().is_some() {
@@ -1145,8 +1149,8 @@ fn guarded(state: &State, sign: View, ink: impl Fn(Colour) -> Colour) -> View {
         .height(Length::Px(SIGN))
 }
 
-fn network_state(state: &State) -> (Icon, Colour, String) {
-    let (sign, ink, mut tip) = link_state(state);
+fn network_state(state: &State, look: &Look) -> (Icon, Colour, String) {
+    let (sign, ink, mut tip) = link_state(state, look);
     for vpn in vpn::active(&state.network.vpns) {
         let line = if vpn.link == Link::On {
             format!("\nVPN: {}", vpn.name)
@@ -1158,8 +1162,8 @@ fn network_state(state: &State) -> (Icon, Colour, String) {
     (sign, ink, tip)
 }
 
-fn link_state(state: &State) -> (Icon, Colour, String) {
-    let (look, network) = (&state.look, &state.network);
+fn link_state(state: &State, look: &Look) -> (Icon, Colour, String) {
+    let network = &state.network;
     if let Some(wired) = &network.wired {
         let tip = tr!("{} is connected", wired);
         (Icon::EthernetPort, look.text, tip)
@@ -1173,8 +1177,8 @@ fn link_state(state: &State) -> (Icon, Colour, String) {
     }
 }
 
-fn bluetooth_state(state: &State) -> (Icon, Colour, String) {
-    let (look, bluetooth) = (&state.look, &state.bluetooth);
+fn bluetooth_state(state: &State, look: &Look) -> (Icon, Colour, String) {
+    let bluetooth = &state.bluetooth;
     let names: Vec<String> = bluetooth
         .connected()
         .map(|device| match device.battery {
@@ -1208,8 +1212,7 @@ pub fn charge_words(device: &crate::services::power::Charge) -> String {
     }
 }
 
-fn battery_ink(state: &State, battery: &Battery) -> Colour {
-    let look = &state.look;
+fn battery_ink(look: &Look, battery: &Battery) -> Colour {
     if battery.is_charging {
         look.success
     } else if battery.part <= 0.15 {
@@ -1280,7 +1283,6 @@ pub fn profile_name(name: &str) -> String {
 }
 
 pub fn bar(state: &State, monitor: &str) -> View {
-    let look = &state.look;
     let config = &state.config.bar;
     let strip = Strip::new(state, monitor);
     let mut known: Vec<&str> = Vec::new();
@@ -1311,10 +1313,57 @@ pub fn bar(state: &State, monitor: &str) -> View {
         Edge::Right => (SIDE, apart, SIDE, 0.0),
     };
     let whole = whole.gap(12.0).edges(top, right, bottom, left);
-    if is_solid {
-        whole.fill(look.background.fade(config.opacity)).glass()
+    let whole = if is_solid {
+        surface(whole, &strip.dress, config.place)
     } else {
         whole
+    };
+    beside_glow(whole, strip.dress.spill(), config)
+}
+
+fn surface(inside: View, dress: &Dress, place: Edge) -> View {
+    let whole = inside
+        .fill(dress.fill())
+        .glow(dress.halo(), dress.glow)
+        .pane(dress.blur);
+    if dress.border <= 0.0 {
+        return whole;
+    }
+    let line = space().fill(dress.line);
+    let line = if place.is_upright() {
+        line.width(Length::Px(dress.border))
+            .height(Length::Fill(1.0))
+    } else {
+        line.wide().height(Length::Px(dress.border))
+    };
+    let (across, up) = match place {
+        Edge::Top => (Align::Start, Align::End),
+        Edge::Left => (Align::End, Align::Start),
+        Edge::Bottom | Edge::Right => (Align::Start, Align::Start),
+    };
+    stack([whole, line.place(across, up)])
+}
+
+fn beside_glow(whole: View, spill: f32, config: &Bar) -> View {
+    if spill <= 0.0 {
+        return whole;
+    }
+    let thick = Length::Px(config.thickness() as f32);
+    let spill = Length::Px(spill);
+    if config.place.is_upright() {
+        let whole = whole.width(thick).height(Length::Fill(1.0));
+        let beside = space().width(spill);
+        row(match config.place {
+            Edge::Left => [whole, beside],
+            _ => [beside, whole],
+        })
+    } else {
+        let whole = whole.height(thick).width(Length::Fill(1.0));
+        let beside = space().height(spill);
+        column(match config.place {
+            Edge::Top => [whole, beside],
+            _ => [beside, whole],
+        })
     }
 }
 
@@ -1332,10 +1381,41 @@ mod tests {
     use crate::system::Disk;
     use zestshell_ui::{Board, Canvas, Fonts, Rect, Size};
 
+    #[test]
+    fn a_glowing_bar_is_as_long_as_the_screen() {
+        for style in ["solid", "groups", "islands", "parts"] {
+            for (place, (x, y)) in [
+                ("top", (595, 2)),
+                ("bottom", (595, 48)),
+                ("left", (2, 595)),
+                ("right", (48, 595)),
+            ] {
+                let text = format!(
+                    "[bar]\nplace = \"{place}\"\nstyle = \"{style}\"\nheight = 40\nwidth = 40\n[bar.look]\npreset = \"neon\"\n"
+                );
+                let config = Config::read(&text).unwrap();
+                let (orders, _) = tokio::sync::mpsc::unbounded_channel();
+                let state = State::bare(config, Look::default(), orders);
+                let is_upright = ["left", "right"].contains(&place);
+                let (wide, high): (u32, u32) = if is_upright { (50, 600) } else { (600, 50) };
+                let mut pixels = vec![0; (wide * high * 4) as usize];
+                let mut board = Board::default();
+                board.show(bar(&state, "A"));
+                let mut canvas = Canvas::new(&mut pixels, wide, high, 1.0).unwrap();
+                let size = Size::new(wide as f32, high as f32);
+                let mut fonts = Fonts::new("sans-serif");
+                board.draw(&mut canvas, size, &mut fonts, Look::default().text);
+                let at = ((y * wide + x) * 4 + 3) as usize;
+                assert_eq!(pixels[at] > 150, style == "solid", "{style} {place}");
+            }
+        }
+    }
+
     fn device() -> Device {
-        let mut device = Device::default();
-        device.volume = 0.07;
-        device
+        Device {
+            volume: 0.07,
+            ..Device::default()
+        }
     }
 
     const PAD_COMMAND: &str =
@@ -1466,7 +1546,7 @@ mod tests {
             let mut canvas = Canvas::new(&mut data, 2560, 42, 1.0).unwrap();
             let size = Size::new(2560.0, 42.0);
             board.draw(&mut canvas, size, fonts, state.look.text);
-            let mut places: Vec<Rect> = board.glass().iter().map(|(place, _)| *place).collect();
+            let mut places: Vec<Rect> = board.glass().map(|(place, _)| place).collect();
             places.sort_by(|one, other| one.x.total_cmp(&other.x));
             let ends = places.windows(2);
             ends.for_each(|two| assert!(two[0].x + two[0].width < two[1].x, "{style}: {two:?}"));
@@ -1606,13 +1686,13 @@ mod tests {
             };
             state.network.vpns = vec![vpn.clone()];
             let before = places(&state, &mut fonts);
-            assert_eq!(network_state(&state).2, "Wired is connected");
+            assert_eq!(network_state(&state, &state.look).2, "Wired is connected");
             for (link, words) in [(Link::Connecting, "Work, connecting"), (Link::On, "Work")] {
                 vpn.link = link;
                 state.network.vpns = vec![vpn.clone()];
                 assert_eq!(places(&state, &mut fonts), before);
                 let tip = format!("Wired is connected\nVPN: {words}");
-                assert_eq!(network_state(&state).2, tip);
+                assert_eq!(network_state(&state, &state.look).2, tip);
             }
         }
     }

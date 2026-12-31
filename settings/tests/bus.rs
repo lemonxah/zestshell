@@ -19,6 +19,7 @@ struct Bus {
 
 struct Program {
     seen: Vec<String>,
+    first: &'static [&'static str],
     problem: Option<&'static str>,
 }
 
@@ -28,6 +29,10 @@ impl Program {
         let mut description: Value = serde_json::from_str(include_str!("login.json")).unwrap();
         if let Some(problem) = self.problem {
             description["problem"] = json!(problem);
+        }
+        for page in description["pages"].as_array_mut().unwrap() {
+            let is_first = self.first.iter().any(|title| page["title"] == *title);
+            page["first"] = json!(is_first);
         }
         description.to_string()
     }
@@ -103,10 +108,27 @@ impl Bus {
         self.serve_with(name, None).await
     }
 
+    async fn serve_first(&self, first: &'static [&'static str]) -> Connection {
+        self.serve_program(NAME, first, None).await
+    }
+
     async fn serve_with(&self, name: &str, problem: Option<&'static str>) -> Connection {
-        let seen = Vec::new();
+        self.serve_program(name, &[], problem).await
+    }
+
+    async fn serve_program(
+        &self,
+        name: &str,
+        first: &'static [&'static str],
+        problem: Option<&'static str>,
+    ) -> Connection {
+        let program = Program {
+            seen: Vec::new(),
+            first,
+            problem,
+        };
         connection::Builder::address(self.address.as_str())
-            .serve_at(PATH, Program { seen, problem })
+            .serve_at(PATH, program)
             .name(name.to_owned())
             .build()
             .await
@@ -250,6 +272,32 @@ async fn a_problem_of_the_host_is_on_every_page_and_that_of_a_guest_on_its_own()
     let _host = daemon.serve().await;
     let whole = bus::describe_place(&bus, place).await.unwrap();
     assert_eq!(whole.problem, None);
+}
+
+#[tokio::test]
+async fn pages_are_sorted_behind_the_first_ones() {
+    let daemon = Bus::start();
+    let folder = daemon.register("login", NAME);
+    let bus = daemon.connect().await;
+    let program = daemon.serve().await;
+    let listed = bus::list(&bus, std::slice::from_ref(&folder))
+        .await
+        .unwrap();
+    drop(program);
+    let place = &listed.places[0];
+    for (first, wanted) in [
+        (&[][..], ["Keyboard and time", "Monitors", "Your look"]),
+        (
+            &["Your look", "Monitors"],
+            ["Your look", "Monitors", "Keyboard and time"],
+        ),
+    ] {
+        let program = daemon.serve_first(first).await;
+        let whole = bus::describe_place(&bus, place).await.unwrap();
+        let titles: Vec<&str> = whole.pages.iter().map(|page| page.title.as_str()).collect();
+        assert_eq!(titles, wanted);
+        drop(program);
+    }
 }
 
 #[tokio::test]

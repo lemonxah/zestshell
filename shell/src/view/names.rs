@@ -6,6 +6,7 @@ use crate::launcher::{Launcher, Mode, Question};
 use crate::links::Form;
 use crate::look::Look;
 use crate::message::{Panel, Section};
+use crate::mixer::{Fold, Tab};
 use crate::papers::{Paper, Papers};
 use crate::services::bluetooth::Device as Headset;
 use crate::services::commands::Output;
@@ -18,7 +19,7 @@ use crate::services::pairing::{Ask, Pairing};
 use crate::services::polkit::{Login, Prompt, Remark, User};
 use crate::services::power::{Battery, Charge};
 use crate::services::secrets::{Asked, Field};
-use crate::services::sound::{Device, Stream};
+use crate::services::sound::{Card, Channel, Device, Kind, Port, Profile, Side, Stream, Thing};
 use crate::services::tray::{Check, Entry, Item, Menu};
 use crate::services::vpn::{Link, Vpn};
 use crate::shortcuts::Shortcuts;
@@ -30,7 +31,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Instant;
 use zestshell_ui::{Board, Fonts, Frame, Icon, Role, Size};
 
-const PANELS: [Panel; 11] = [
+const PANELS: [Panel; 12] = [
     Panel::Launcher,
     Panel::Papers,
     Panel::Control,
@@ -42,6 +43,7 @@ const PANELS: [Panel; 11] = [
     Panel::Power,
     Panel::Tiling,
     Panel::Shortcuts,
+    Panel::Mixer,
 ];
 
 const SECTIONS: [Section; 9] = [
@@ -74,11 +76,39 @@ fn empty(text: &str) -> State {
 }
 
 fn device(title: &str) -> Device {
-    let mut device = Device::default();
-    device.title = title.into();
-    device.name = title.into();
-    device.volume = 0.4;
-    device
+    let port = |name: &str, is_missing| Port {
+        name: name.into(),
+        title: name.into(),
+        is_missing,
+    };
+    Device {
+        title: title.into(),
+        name: title.into(),
+        volume: 0.4,
+        channels: channels(0.4),
+        ports: vec![port("Front", false), port("Rear", true)],
+        port: Some(0),
+        monitor: Some(format!("{title}.monitor")),
+        card: Some(1),
+        ..Device::default()
+    }
+}
+
+fn channels(volume: f32) -> Vec<Channel> {
+    let sides = [Side::FrontLeft, Side::FrontRight].into_iter();
+    sides.map(|side| Channel { side, volume }).collect()
+}
+
+fn stream(index: u32, app: &str, device: Thing) -> Stream {
+    Stream {
+        index,
+        app: app.into(),
+        title: "Song".into(),
+        volume: 0.5,
+        channels: channels(0.5),
+        device: Some(device),
+        ..Stream::default()
+    }
 }
 
 fn note(id: u32) -> Note {
@@ -157,11 +187,27 @@ fn fill_desktop(state: &mut State) {
 
 fn fill_devices(state: &mut State) {
     state.sound.outputs = vec![device("Speaker"), device("Headphones")];
+    state.sound.outputs[1].index = 1;
     state.sound.inputs = vec![device("Microphone")];
     (state.sound.output, state.sound.input) = (Some(0), Some(0));
-    let mut stream = Stream::default();
-    stream.app = "Player".into();
-    state.sound.apps = vec![stream];
+    let output = Thing::new(Kind::Output, 0);
+    state.sound.apps = vec![stream(0, "Player", output)];
+    state.sound.records = vec![
+        stream(1, "Call", Thing::new(Kind::Input, 0)),
+        stream(2, "Recorder", output),
+    ];
+    let profile = |name: &str, is_missing| Profile {
+        name: name.into(),
+        title: name.into(),
+        is_missing,
+    };
+    state.sound.cards = vec![Card {
+        index: 1,
+        title: "Sound card".into(),
+        profiles: vec![profile("Stereo", false), profile("Surround", true)],
+        profile: Some(0),
+        ..Card::default()
+    }];
     state.sound.recorders = vec!["Call".into()];
     state.cameras = vec!["Call".into()];
     state.battery = Some(Battery::default());
@@ -336,6 +382,20 @@ impl Reader {
     }
 }
 
+fn folds(state: &State) -> Vec<Fold> {
+    let kinds = [Kind::Output, Kind::Input, Kind::Player, Kind::Recorder];
+    let things = kinds.into_iter().flat_map(|kind| {
+        let devices = state.sound.devices(kind).iter().map(|one| one.index);
+        let streams = state.sound.streams(kind).iter().map(|one| one.index);
+        let all: Vec<u32> = devices.chain(streams).collect();
+        all.into_iter().map(move |index| Thing::new(kind, index))
+    });
+    things
+        .flat_map(|thing| [Fold::Channels(thing), Fold::Choice(thing)])
+        .chain([Fold::Profiles(1), Fold::Virtual])
+        .collect()
+}
+
 fn names(nodes: &[Known]) -> Vec<&str> {
     let named = nodes.iter().skip(1);
     named.filter_map(|node| node.label()).collect()
@@ -411,6 +471,13 @@ fn every_control_of_every_panel_has_a_name() {
         for section in SECTIONS {
             state.section = Some(section);
             reader.popup(&state, Panel::Control);
+        }
+        for tab in Tab::ALL {
+            state.mixer.show(tab);
+            for fold in folds(&state) {
+                state.mixer.turn(fold);
+                reader.popup(&state, Panel::Mixer);
+            }
         }
         state.password = Some(("Cafe".into(), "secret".into()));
         state.bluetooth.is_searching = true;
@@ -633,7 +700,8 @@ fn no_kind_of_panel_is_left_out() {
         | Panel::Menu
         | Panel::Power
         | Panel::Tiling
-        | Panel::Shortcuts => PANELS.contains(&panel),
+        | Panel::Shortcuts
+        | Panel::Mixer => PANELS.contains(&panel),
     };
     assert!(PANELS.into_iter().all(known));
     let known = |section: Section| match section {

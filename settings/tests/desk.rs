@@ -483,6 +483,112 @@ fn a_tall_picture_stays_in_its_slot() {
 }
 
 #[test]
+fn a_picture_with_a_chooser_is_the_one_on_the_screen() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut page = look(folder.path());
+    for field in page["groups"][2]["fields"].as_array_mut().unwrap() {
+        if field["type"] == "file" {
+            field["offers"] = json!(false);
+            field["chooser"] = json!(format!("{}.choose", field["id"].as_str().unwrap()));
+        }
+        if field["id"] == "own.A-1" {
+            field["value"] = Json::Null;
+            field["picture"] = Json::Null;
+        }
+    }
+    let mut window = open(&[("login", "Login", vec![page])]);
+    window.picture("look-chooser");
+    let shown = |window: &mut Window, id: &str| {
+        let choose = spot(window, &format!("field {id}/choose"));
+        let picture = window.picture("look-chooser");
+        let place = Point::new(choose.x + 60.0, choose.y - 60.0);
+        let [red, green, blue, _] = picture.get_pixel(place.x as u32, place.y as u32).0;
+        ([red, green, blue], place)
+    };
+    let (colour, _) = shown(&mut window, "own.B-1");
+    assert!(is_like(colour, BLUE), "{colour:?}");
+    let own = |spots| all_but(spots, &["own.", "field all"]);
+    let before = own(spots(&mut window));
+    send(&mut window, Message::Mark("scene".into(), "A-1".into()));
+    let (colour, place) = shown(&mut window, "own.A-1");
+    assert!(is_like(colour, GREEN), "{colour:?}");
+    assert_eq!(own(spots(&mut window)), before);
+    let part = find(&window.app.outline(), &|part| {
+        part.id == "field own.A-1/choose"
+    })
+    .cloned();
+    let part = part.unwrap();
+    assert_eq!(part.about, "green.png");
+    let run = part.press.unwrap();
+    assert!(matches!(&run, Message::Run(id) if id == "own.A-1.choose"));
+    let red = folder.path().join("red.png").display().to_string();
+    set(&mut window, "own.A-1", json!(red));
+    set(&mut window, "own.B-1", json!(red));
+    let (colour, _) = shown(&mut window, "own.A-1");
+    assert!(is_like(colour, RED), "{colour:?}");
+    window.press_at(place);
+    let changes = &opened(&window.app).changes;
+    assert!(changes.contains_key("own.B-1") && !changes.contains_key("own.A-1"));
+    set(&mut window, "way", json!("repeat"));
+    let (colour, _) = shown(&mut window, "all");
+    assert!(is_like(colour, GREEN), "{colour:?}");
+    assert_eq!(own(spots(&mut window)), before);
+}
+
+fn shares(count: u32, order: &[&str]) -> Json {
+    let monitor = |name: &str| json!({"name": name, "width": 1920.0, "height": 1080.0});
+    let names = ["A-1", "B-1", "C-1"];
+    let options = names.map(|name| json!({"value": name, "label": name}));
+    json!({
+        "title": "Displays",
+        "groups": [{"title": "Shares", "fields": [
+            {"id": "split", "label": "Preview", "type": "monitors", "fixed": true, "value": [names],
+             "monitors": names.map(monitor), "live": {
+                "values": {"own": {"C-1": [2, 5]}}, "fields": {"count": "count", "order": "names"},
+             }},
+            {"id": "count", "label": "Workspaces", "type": "number", "min": 0, "max": 20,
+             "step": 1, "value": count, "usual": 0},
+            {"id": "names", "label": "Order", "type": "list", "value": order, "options": options},
+        ]}],
+    })
+}
+
+#[test]
+fn the_screens_show_the_workspaces_they_get() {
+    let mut window = open(&[("system", "System", vec![shares(9, &["C-1", "B-1", "A-1"])])]);
+    let told = |app: &App| {
+        let parts = app.outline();
+        let of = |name: &str| {
+            let id = format!("field split/monitor {name}");
+            let part = find(&parts, &|part: &Part| part.id == id);
+            part.map(|part| part.about.clone()).unwrap()
+        };
+        ["A-1", "B-1", "C-1"].map(of)
+    };
+    let nine = ["Workspaces 7 8 9", "Workspaces 4 5 6", "Workspaces 1 2 3"];
+    assert_eq!(told(&window.app), nine);
+    let before = spots(&mut window);
+    set(&mut window, "count", json!(10));
+    let ten = [
+        "Workspaces 8 9 10",
+        "Workspaces 5 6 7",
+        "Workspaces 1 2 3 4",
+    ];
+    assert_eq!(told(&window.app), ten);
+    set(&mut window, "count", json!(2));
+    let two = ["The next free workspace", "Workspaces 2", "Workspaces 1"];
+    assert_eq!(told(&window.app), two);
+    set(&mut window, "count", json!(0));
+    let none = "The next free workspace";
+    assert_eq!(told(&window.app), [none, none, "Workspaces 2 5"]);
+    let resets = ["count/reset"];
+    assert_eq!(
+        all_but(spots(&mut window), &resets),
+        all_but(before, &resets)
+    );
+}
+
+#[test]
 fn one_picture_for_all_hides_the_pictures_of_each() {
     let folder = tempfile::tempdir().unwrap();
     let mut window = on_look(folder.path());

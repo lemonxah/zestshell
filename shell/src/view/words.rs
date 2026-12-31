@@ -35,6 +35,7 @@ pub fn panel_name(panel: Panel) -> &'static str {
         Panel::Power => tr!("Power"),
         Panel::Tiling => tr!("Tiling style"),
         Panel::Shortcuts => tr!("Shortcuts"),
+        Panel::Mixer => tr!("Mixer"),
     }
 }
 

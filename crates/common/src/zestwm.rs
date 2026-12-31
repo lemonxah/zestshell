@@ -1,5 +1,7 @@
 use crate::files;
+use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -11,6 +13,32 @@ const FOCUS_FOLLOWS_MOUSE: &str = "windows.focus-follows-mouse";
 const ZOOM_WHEEL: &str = "pointer.zoom-wheel";
 const OWN: [&str; 3] = ["zestshell", "wayvr", "wlx-overlay"];
 pub const TIME_TO_FADE: Duration = Duration::from_millis(200);
+
+pub type Colours = BTreeMap<String, String>;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Styles {
+    pub bar: Option<String>,
+    pub notifications: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Theme {
+    pub name: String,
+    pub dynamic: bool,
+    pub colours: Option<Colours>,
+    pub light: Option<Colours>,
+    pub shell: Styles,
+}
+
+impl Theme {
+    pub fn colours_for(&self, is_light: bool) -> Option<&Colours> {
+        let light = self.light.as_ref().filter(|_| is_light);
+        light.or(self.colours.as_ref()).filter(|_| !self.dynamic)
+    }
+}
 
 fn connect(runtime: &Path, display: &str) -> io::Result<UnixStream> {
     let name = Path::new(display).file_name().unwrap_or_default();
@@ -45,6 +73,10 @@ pub fn is_there() -> bool {
 pub fn version() -> Option<String> {
     let answer = ask(own().ok()?, &["version"]).ok()?;
     answer["version"].as_str().map(str::to_owned)
+}
+
+pub fn theme() -> Option<Theme> {
+    serde_json::from_value(asked(&["theme"]).ok()?).ok()
 }
 
 fn asked(words: &[&str]) -> io::Result<Value> {
@@ -347,6 +379,7 @@ pub fn heard(line: &str) -> Vec<(String, String)> {
         }
         Some("capture-started" | "capture-stopped") => vec![one("captures", "")],
         Some("reloaded") => vec![one("configreloaded", "")],
+        Some("theme") => vec![one("theme", event["name"].as_str().unwrap_or_default())],
         _ => Vec::new(),
     }
 }
@@ -389,6 +422,25 @@ mod tests {
             assert_eq!(asked.join().unwrap().ok(), value);
         }
     }
+
+    #[test]
+    fn a_theme_gives_its_colours_when_it_is_not_dynamic() {
+        let told = json!({
+            "name": "nord", "dynamic": false, "colours": {"accent": "#88c0d0"},
+            "light": null, "shell": {"bar": "flat", "notifications": null},
+        });
+        let mut theme: Theme = serde_json::from_value(told).unwrap();
+        assert_eq!(theme.shell.bar.as_deref(), Some("flat"));
+        assert_eq!(theme.colours_for(true), theme.colours.as_ref());
+        theme.light = Some(Colours::from([("accent".into(), "#5e81ac".into())]));
+        assert_eq!(theme.colours_for(true), theme.light.as_ref());
+        assert_eq!(theme.colours_for(false), theme.colours.as_ref());
+        theme.dynamic = true;
+        assert_eq!(theme.colours_for(false), None);
+        let heard = heard(r#"{"event": "theme", "name": "nord"}"#);
+        assert_eq!(heard, [("theme".to_owned(), "nord".to_owned())]);
+    }
+
     #[test]
     fn windows_and_workspaces_are_told_like_hyprland_does() {
         let monitors = json!([

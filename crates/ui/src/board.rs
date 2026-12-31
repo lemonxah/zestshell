@@ -60,7 +60,7 @@ pub struct Board<M> {
     slides: Option<(M, Rect)>,
     reveals: bool,
     dirty: bool,
-    glass: Vec<(Rect, f32)>,
+    panes: Vec<(Rect, f32, bool)>,
     moves: Moves,
     is_waving: bool,
     focus: focus::Focus<M>,
@@ -78,7 +78,7 @@ impl<M> Default for Board<M> {
             slides: None,
             reveals: false,
             dirty: false,
-            glass: Vec::new(),
+            panes: Vec::new(),
             moves: Moves::default(),
             is_waving: false,
             focus: focus::Focus::default(),
@@ -108,8 +108,13 @@ impl<M: Clone + PartialEq> Board<M> {
         self.is_waving
     }
 
-    pub fn glass(&self) -> &[(Rect, f32)] {
-        &self.glass
+    pub fn glass(&self) -> impl Iterator<Item = (Rect, f32)> {
+        let glass = self.panes.iter().filter(|(.., is_glass)| *is_glass);
+        glass.map(|(rect, radius, _)| (*rect, *radius))
+    }
+
+    pub fn panes(&self) -> impl Iterator<Item = (Rect, f32)> {
+        self.panes.iter().map(|(rect, radius, _)| (*rect, *radius))
     }
 
     pub fn soil(&mut self) {
@@ -157,7 +162,10 @@ impl<M: Clone + PartialEq> Board<M> {
     pub fn place_of(&self, message: &M) -> Option<Rect> {
         self.spots
             .iter()
-            .find(|spot| spot.actions.left.as_ref() == Some(message))
+            .find(|spot| {
+                let actions = [&spot.actions.left, &spot.actions.slide];
+                actions.into_iter().flatten().any(|own| own == message)
+            })
             .map(|spot| spot.rect)
     }
 
@@ -322,10 +330,13 @@ impl<M: Clone + PartialEq> Board<M> {
                 None => rect,
             };
             let alpha = |item: &Placed<'_, M>| item.group.map_or(1.0, |at| shifts[at].alpha);
-            self.glass = placed
+            self.panes = placed
                 .iter()
-                .filter(|item| item.node.glass && alpha(item) > SEEN)
-                .map(|item| (seen(item, item.rect), item.node.radius))
+                .filter(|item| alpha(item) > SEEN)
+                .filter_map(|item| {
+                    let is_glass = item.node.pane?;
+                    Some((seen(item, item.rect), item.node.radius, is_glass))
+                })
                 .collect();
             let hovered = self.hovered();
             self.moves.hover(hovered, seconds);
@@ -415,6 +426,9 @@ fn paint<M>(
     age: Option<f32>,
     fonts: &mut Fonts,
 ) {
+    if let Some((colour, size)) = node.glow {
+        canvas.glow(rect, node.radius, colour, size);
+    }
     if let Some(fill) = tone.fill {
         canvas.fill(rect, node.radius, fill);
     }

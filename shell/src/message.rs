@@ -1,7 +1,9 @@
 use crate::launcher::Mode;
 use crate::links::Step;
+use crate::mixer::{Fold, Tab};
 use crate::services::Order;
 use crate::services::notes::Reason;
+use crate::services::sound::Thing;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Panel {
@@ -16,6 +18,7 @@ pub enum Panel {
     Power,
     Tiling,
     Shortcuts,
+    Mixer,
 }
 
 impl Panel {
@@ -100,6 +103,10 @@ pub enum Message {
     OutputVolume,
     InputVolume,
     AppVolume(u32),
+    Volume(Thing),
+    ChannelVolume(Thing, usize),
+    MixerTab(Tab),
+    MixerFold(Fold),
     OutputStep(i32),
     InputStep(i32),
     OutputMute,
@@ -120,6 +127,7 @@ pub enum Message {
     Paper(usize),
     PaperRows(i32),
     PaperGroup(usize),
+    PapersFor(String),
     PaperMonitor(Option<String>),
     RandomPaper,
     ShortcutRows(i32),

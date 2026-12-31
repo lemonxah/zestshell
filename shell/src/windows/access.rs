@@ -1,5 +1,5 @@
 use super::{EDGE, Heard, OSD_ABOVE, Shell, Window};
-use crate::config::Edge;
+use crate::config::{self, Corner, Edge};
 use crate::keys;
 use crate::view::{self, Place};
 use accesskit::{
@@ -101,7 +101,12 @@ impl Access {
     }
 }
 
-fn corner(window: &Window, edge: Edge, thickness: i32) -> (i32, i32) {
+pub(super) fn corner(
+    window: &Window,
+    bar: &config::Bar,
+    (toast, apart): (Corner, i32),
+) -> (i32, i32) {
+    let (edge, thickness) = (bar.place, bar.thickness() as i32);
     let room = window.room;
     let (wide, high) = (window.size.0 as i32, window.size.1 as i32);
     let taken = |side: Edge| if edge == side { thickness } else { 0 };
@@ -124,7 +129,24 @@ fn corner(window: &Window, edge: Edge, thickness: i32) -> (i32, i32) {
             Edge::Left => (left + EDGE, along(*at, high, room.1)),
             Edge::Right => (right - EDGE - wide, along(*at, high, room.1)),
         },
-        Place::Toasts(_) => (right - window.aside - wide, top + EDGE),
+        Place::Toasts(_) => {
+            let x = if toast.is_left() {
+                left + window.aside
+            } else if toast.is_right() {
+                right - window.aside - wide
+            } else {
+                middle
+            };
+            let is_below = toast.is_below();
+            (
+                x,
+                if is_below {
+                    bottom - apart - high
+                } else {
+                    top + apart
+                },
+            )
+        }
         Place::Osd(_) => (middle, bottom - OSD_ABOVE - high),
         _ => (middle, top + (bottom - top - high) / 2),
     }
@@ -175,7 +197,7 @@ impl Shell {
             return;
         }
         let bar = &self.state.config.bar;
-        let (edge, thickness) = (bar.place, bar.thickness() as i32);
+        let toast = (self.state.config.notifications.place, self.apart());
         let with_keys = self.with_keys();
         let mut root = Node::new(Role::Window);
         root.set_label("zestshell");
@@ -186,7 +208,7 @@ impl Shell {
                 continue;
             };
             let from = self.origin(window.place.monitor());
-            let (x, y) = corner(window, edge, thickness);
+            let (x, y) = corner(window, bar, toast);
             let frame = Frame {
                 name: &name(&window.place),
                 title: &title,

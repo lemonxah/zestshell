@@ -4,7 +4,9 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::time::Duration;
 use zestshell_common::hyprland::{self, Screen, Spot};
-use zestshell_settings_protocol::service::{Provider, serve_until_idle};
+use zestshell_common::shell;
+use zestshell_common::watch::Watch;
+use zestshell_settings_protocol::service::{Provider, Tell, serve_until_idle};
 use zestshell_settings_protocol::{
     Changes, Choice, Description, Field, Group, Kind, Live, Monitor, PROTOCOL, Page, When,
 };
@@ -21,6 +23,7 @@ const AMOUNT: &str = "effects.amount";
 const WIND: &str = "effects.wind";
 const ONE: &str = "monitors.";
 const EACH: &str = "each";
+const CHOOSE: &str = ".choose";
 const FILES: &str = "Pictures, GIFs and videos.";
 const ENDINGS: [&str; 14] = [
     "png", "jpg", "jpeg", "webp", "bmp", "avif", "jxl", "gif", "mp4", "mkv", "webm", "mov", "avi",
@@ -35,11 +38,15 @@ fn plain(number: f32) -> f64 {
     (f64::from(number) * 100.0).round() / 100.0
 }
 
-fn background(id: &str, label: &str, file: Option<PathBuf>, ways: &[&str]) -> Field {
+fn background(id: &str, label: &str, file: Option<PathBuf>, ways: &[&str], picks: bool) -> Field {
     let file = file.as_deref().and_then(|file| file.to_str());
     let mut field = Field::file(id, label, file, &ENDINGS).help(FILES);
-    if let Kind::File { offers, .. } = &mut field.kind {
-        *offers = true;
+    if let Kind::File {
+        offers, chooser, ..
+    } = &mut field.kind
+    {
+        *offers = !picks;
+        *chooser = picks.then(|| format!("{id}{CHOOSE}"));
     }
     field.when = (!ways.is_empty()).then(|| When {
         hides: true,
@@ -127,7 +134,7 @@ fn scene(screens: &[Screen], second: Option<String>, has_ways: bool) -> Field {
     field
 }
 
-fn backgrounds(config: &Config, screens: &[Screen]) -> Vec<Field> {
+fn backgrounds(config: &Config, screens: &[Screen], picks: bool) -> Vec<Field> {
     let connected: Vec<&str> = screens.iter().map(|screen| screen.name.as_str()).collect();
     let is_connected = |name: &str| connected.contains(&name);
     let away = config.monitors.keys().map(String::as_str);
@@ -138,7 +145,7 @@ fn backgrounds(config: &Config, screens: &[Screen]) -> Vec<Field> {
     let every = config.every().or(largest).or_else(|| own.next());
     if let [only] = names[..] {
         let shown = config.own(only).or(every);
-        return vec![background(EVERY, "Picture", shown, &[])];
+        return vec![background(EVERY, "Picture", shown, &[], picks)];
     }
     let has_own = |name: &&str| config.monitors.contains_key(*name);
     let is_each = if connected.is_empty() {
@@ -150,11 +157,12 @@ fn backgrounds(config: &Config, screens: &[Screen]) -> Vec<Field> {
     let usual = Config::default().fit.name();
     let mut fields = vec![
         Field::choice(WAY, "Screens", way, usual, ways(!names.is_empty())).spread(),
-        background(EVERY, "Picture", every, &Fit::ALL.map(Fit::name)),
+        background(EVERY, "Picture", every, &Fit::ALL.map(Fit::name), picks),
     ];
     fields.extend(names.iter().map(|name| {
         let label = format!("Picture on {name}");
-        let field = background(&format!("{ONE}{name}"), &label, config.own(name), &[EACH]);
+        let own = config.own(name);
+        let field = background(&format!("{ONE}{name}"), &label, own, &[EACH], picks);
         if is_connected(name) || connected.is_empty() {
             field
         } else {
@@ -249,8 +257,9 @@ fn describe(
     screens: &[Screen],
     second: Option<String>,
     problem: Option<String>,
+    picks: bool,
 ) -> Description {
-    let backgrounds = backgrounds(config, screens);
+    let backgrounds = backgrounds(config, screens, picks);
     let has_ways = backgrounds.len() > 1;
     let scene = (!screens.is_empty()).then(|| scene(screens, second, has_ways));
     let mut groups: Vec<Group> = scene
@@ -344,7 +353,8 @@ impl Wallpaper {
             Err(error) => (Config::default(), Some(error)),
         };
         let second = theme::second(&theme::file());
-        describe(&config, &hyprland::screens(), second, problem)
+        let picks = shell::is_running();
+        describe(&config, &hyprland::screens(), second, problem, picks)
     }
 }
 
@@ -355,6 +365,37 @@ impl Provider for Wallpaper {
 
     fn apply(&mut self, changes: Changes) -> Result<(), String> {
         edits(&self.known(), changes)?.save(&self.file)
+    }
+
+    fn run(&mut self, id: &str) -> Result<(), String> {
+        let field = id.strip_suffix(CHOOSE);
+        let field = field.filter(|id| self.known().field(id).is_some());
+        let monitor = match field {
+            Some(EVERY) => None,
+            Some(field) => field.strip_prefix(ONE),
+            None => return Err(format!("{id} is not known")),
+        };
+        match monitor {
+            Some(monitor) => shell::tell(&["wallpapers", "--monitor", monitor]),
+            None => shell::tell(&["wallpapers"]),
+        }
+        .map(|_| ())
+    }
+
+    fn connect(&mut self, tell: Tell) {
+        let files = [self.file.clone(), theme::file()];
+        std::thread::spawn(move || {
+            let watched = Watch::new(&files).and_then(|watch| {
+                loop {
+                    watch.wait()?;
+                    tell.tell();
+                }
+            });
+            let watched: std::io::Result<()> = watched;
+            if let Err(error) = watched {
+                eprintln!("zestwall: {error}");
+            }
+        });
     }
 }
 
@@ -387,7 +428,7 @@ mod tests {
         let screens = names.iter().zip([0, 1920, 3840]);
         let screens: Vec<Screen> = screens.map(|(name, x)| screen(name, x)).collect();
         let config = Config::read(text).unwrap();
-        let known = describe(&config, &screens, Some("#00ff00".into()), None);
+        let known = describe(&config, &screens, Some("#00ff00".into()), None, true);
         assert_eq!(known.mistakes(), Vec::<String>::new());
         known
     }
@@ -436,6 +477,33 @@ mod tests {
         let edits = changed(&known, json!({"fit": "repeat"}));
         assert_eq!(edits.fit, Some(Fit::Repeat));
         assert!(!edits.only_these && edits.monitors.is_empty());
+    }
+
+    #[test]
+    fn a_picture_is_chosen_in_the_picker_of_the_shell() {
+        let text = "background = \"/a.png\"\n[monitors]\nDP-2 = \"/b.png\"\n";
+        let config = Config::read(text).unwrap();
+        for picks in [true, false] {
+            let screens = [screen("DP-1", 0), screen("DP-2", 1920)];
+            let known = describe(&config, &screens, None, None, picks);
+            for id in [EVERY, "monitors.DP-1", "monitors.DP-2"] {
+                let Kind::File {
+                    chooser, offers, ..
+                } = &known.field(id).unwrap().kind
+                else {
+                    panic!("{id} is not a file");
+                };
+                assert_eq!(*chooser, picks.then(|| format!("{id}.choose")));
+                assert_eq!(*offers, !picks);
+            }
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("wallpaper.toml");
+        let mut wallpaper = Wallpaper { file };
+        for id in ["frame-rate", "nothing.choose", "monitors.none.choose"] {
+            let answer = wallpaper.run(id);
+            assert_eq!(answer, Err(format!("{id} is not known")));
+        }
     }
 
     #[test]

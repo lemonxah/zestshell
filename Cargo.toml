@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/common", "crates/hue", "crates/settings-protocol", "crates/ui", "crates/wallpaper-engine", "settings", "shell", "system", "wallpaper"]
+members = ["crates/common", "crates/hue", "crates/settings-protocol", "crates/sound", "crates/ui", "crates/wallpaper-engine", "settings", "shell", "system", "wallpaper"]
 resolver = "3"
 
 [workspace.package]

@@ -23,6 +23,7 @@ const APART: f32 = 8.0;
 const SEGMENT: f32 = 34.0;
 const SHAPE: f32 = 0.6;
 const FACE: f32 = 56.0;
+const PRESENT: f32 = 352.0;
 
 fn parts(colour: Color) -> [f32; 3] {
     [colour.r, colour.g, colour.b]
@@ -193,7 +194,34 @@ impl<'a> Look<'a> {
         });
         let empty = (count..OFFERS).map(|_| space().width(Fill).height(high).into());
         let slots = Row::with_children(slots.chain(empty)).spacing(APART);
-        column![slots, self.choose(field, tr!("Browse files"))]
+        let browse = self.browse(field);
+        column![slots, self.choose(field, tr!("Browse files"), browse)]
+            .spacing(10)
+            .into()
+    }
+
+    pub fn present(&self, field: &'a Field, chooser: &str, room: f32) -> Element<'a, Message> {
+        let palette = self.palette;
+        let path = self.open.present(field);
+        let shown = path.and_then(|path| self.open.wide(&path));
+        let shown = match shown {
+            Some(picture) => Element::from(
+                image(picture.clone())
+                    .width(Fill)
+                    .height(Fill)
+                    .content_fit(ContentFit::Fill),
+            ),
+            None => center(sign(Icon::Image, 28.0, palette.muted)).into(),
+        };
+        let choose = || self.is_free.then(|| Message::Run(chooser.to_owned()));
+        let wide = room.min(PRESENT);
+        let picture = button(container(shown).width(Fill).height(Fill))
+            .width(wide)
+            .height((wide * 9.0 / 16.0).round())
+            .padding(2)
+            .style(move |_, status| style::frame(&palette, status, false))
+            .on_press_maybe(choose());
+        column![picture, self.choose(field, tr!("Choose"), choose())]
             .spacing(10)
             .into()
     }
@@ -208,17 +236,25 @@ impl<'a> Look<'a> {
         let picture = container(picture)
             .center(FACE)
             .style(move |_| style::pill(palette.raised, palette.border, FACE / 2.0));
-        row![picture, self.choose(field, tr!("Choose"))]
+        let browse = self.browse(field);
+        row![picture, self.choose(field, tr!("Choose"), browse)]
             .spacing(14)
             .align_y(Center)
             .into()
     }
 
-    fn choose(&self, field: &'a Field, words: &'a str) -> Element<'a, Message> {
-        let id = || field.id.clone();
-        let choose = self.is_free.then(|| Message::Browse(id()));
+    fn browse(&self, field: &Field) -> Option<Message> {
+        self.is_free.then(|| Message::Browse(field.id.clone()))
+    }
+
+    fn choose(
+        &self,
+        field: &'a Field,
+        words: &'a str,
+        choose: Option<Message>,
+    ) -> Element<'a, Message> {
         let has_file = self.open.value(field).as_str().is_some();
-        let remove = (self.is_free && has_file).then(|| Message::Reset(id()));
+        let remove = (self.is_free && has_file).then(|| Message::Reset(field.id.clone()));
         row![
             stop(
                 of_field(&field.id, "choose"),

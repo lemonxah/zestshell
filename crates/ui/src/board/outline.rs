@@ -187,9 +187,10 @@ fn described<M>(part: &Part<'_, M>, role: Role, rect: Option<Rect>) -> accesskit
         None => {}
     }
     if let Some(amount) = node.part() {
-        known.set_numeric_value(percent(amount));
+        let most = node.most_part();
+        known.set_numeric_value(percent(amount * most));
         known.set_min_numeric_value(0.0);
-        known.set_max_numeric_value(100.0);
+        known.set_max_numeric_value(percent(most));
         known.set_numeric_value_step(percent(STEP));
     }
     let actions = &node.actions;
@@ -335,7 +336,7 @@ impl<M: Clone + PartialEq> Board<M> {
             (Action::Increment, _) => nudged(part.node, STEP),
             (Action::Decrement, _) => nudged(part.node, -STEP),
             (Action::SetValue, Some(ActionData::NumericValue(value))) => {
-                slid(part.node, (*value / 100.0) as f32)
+                slid(part.node, (*value / 100.0) as f32 / part.node.most_part())
             }
             (Action::Focus, _) => {
                 let id = part.id;
@@ -371,5 +372,9 @@ fn slid<M: Clone>(node: &Node<M>, part: f32) -> Option<Told<M>> {
 }
 
 pub(super) fn nudged<M: Clone>(node: &Node<M>, by: f32) -> Option<Told<M>> {
-    slid(node, ((node.part()? + by) * 100.0).round() / 100.0)
+    let most = node.most_part();
+    slid(
+        node,
+        ((node.part()? * most + by) * 100.0).round() / 100.0 / most,
+    )
 }

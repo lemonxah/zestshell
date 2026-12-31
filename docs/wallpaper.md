@@ -47,6 +47,8 @@ In the settings app, the page Wallpaper has a preview of the monitors that are c
 
 With one monitor there is no such choice.
 
+Below the preview is one picture: the one of the chosen monitor with Each, and the one of all monitors with the other choices. A click on it opens the wallpaper picker of `zestshell`, which changes that background only. If `zestshell` does not run, a file browser opens instead.
+
 | Key | Meaning |
 | --- | --- |
 | `background` | For every monitor without an own one in `[monitors]` |

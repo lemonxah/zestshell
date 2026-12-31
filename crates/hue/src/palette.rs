@@ -275,6 +275,14 @@ impl Palette {
         self
     }
 
+    pub fn put(&mut self, name: &str, colour: Rgb) {
+        let shade = Shade {
+            dark: colour,
+            light: colour,
+        };
+        self.shades.insert(name.to_owned(), shade);
+    }
+
     pub fn source(&self) -> Rgb {
         self.source
     }
