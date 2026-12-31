@@ -10,11 +10,12 @@ use iced::Element;
 use iced::advanced::widget::Id;
 use iced::widget::container;
 use serde_json::Value as Json;
+use std::borrow::Cow;
 use std::path::Path;
 use std::ptr;
 use zestshell_common::tr;
 use zestshell_settings_protocol::{
-    Bars, Button, Choice, Field, Group, Input, Item, Kind, Monitor, Page, Strip, Typed,
+    Bars, Button, Choice, Field, Free, Group, Input, Item, Kind, Monitor, Page, Strip, Typed,
 };
 
 mod parts;
@@ -262,13 +263,33 @@ pub fn ticked(options: &[Choice], chosen: &[&str], value: &str, is_on: bool) -> 
     all.filter(stays).collect::<Vec<_>>().into()
 }
 
-pub fn face<'a>(open: &'a Open, field: &'a Field) -> &'a str {
+pub fn face<'a>(open: &'a Open, field: &'a Field) -> Cow<'a, str> {
     let value = open.picked(field, None);
     let picks = open.picks(&field.id, None, "");
-    let pick = picks.into_iter().find(|pick| pick.value == value);
-    pick.map_or(value.unwrap_or_default(), |pick| pick.label)
+    if let Some(pick) = picks.into_iter().find(|pick| pick.value == value) {
+        return pick.label.into();
+    }
+    let value = value.unwrap_or_default();
+    let free = field.free.as_ref();
+    let number = free.and_then(|free| Some(format!("{}{}", free.shown(value)?, unit_of(free))));
+    number.map_or(value.into(), Cow::from)
 }
 
+pub fn unit_of(free: &Free) -> &str {
+    free.unit.as_deref().unwrap_or_default()
+}
+
+pub fn range_of(free: &Free) -> String {
+    let [least, most] = [free.min, free.max].map(|end| free.shown(&end.to_string()));
+    let [least, most] = [least, most].map(Option::unwrap_or_default);
+    format!("{least}–{most}{}", unit_of(free))
+}
+
+pub fn offered(options: &[Choice]) -> impl Iterator<Item = &Choice> + Clone {
+    options.iter().filter(|option| !option.hidden)
+}
+
+pub const FREE: &str = "free";
 const FEW: usize = 2;
 const LONGER: usize = 16;
 
@@ -294,7 +315,7 @@ pub fn is_spread(field: &Field) -> bool {
         return false;
     };
     let is_whole = unset.is_none() && field.second.is_none();
-    field.spread && is_whole && fits(options.iter(), options.len())
+    field.spread && is_whole && fits(offered(options), offered(options).count())
 }
 
 pub fn are_parts_spread(field: &Field) -> bool {
@@ -926,7 +947,7 @@ impl<'a> Look<'a> {
                 let about = same.help.clone().unwrap_or_default();
                 let mut own = look.picker(same, None, same.label.clone(), about);
                 if let Some(first) = own.first_mut() {
-                    first.value = Some(face(self.open, same).to_owned());
+                    first.value = Some(face(self.open, same).into_owned());
                 }
                 parts.extend(own);
             }
@@ -1350,11 +1371,18 @@ impl<'a> Look<'a> {
                         .about(about)
                 }]
             }
-            Kind::Choice { .. } if field.second.is_some() => self.halves(field, about),
-            Kind::Choice { options, .. } if is_spread(field) || is_drawn(field) => {
-                vec![self.options(field, label, options.iter(), about)]
+            Kind::Choice { options, .. } => {
+                let mut parts = if field.second.is_some() {
+                    self.halves(field, about)
+                } else if is_spread(field) || is_drawn(field) {
+                    vec![self.options(field, label, offered(options), about)]
+                } else {
+                    self.choice(field, about)
+                };
+                parts.extend(field.free.as_ref().map(|free| self.free(field, free)));
+                parts
             }
-            Kind::Choice { .. } | Kind::Font { .. } => self.choice(field, about),
+            Kind::Font { .. } => self.choice(field, about),
             Kind::Share { options, .. } => vec![self.shares(field, options, about)],
             Kind::Fact => self.fact(field),
             Kind::Form { .. } => self.form(field),
@@ -1417,7 +1445,7 @@ impl<'a> Look<'a> {
 
     fn choice(&self, field: &Field, about: String) -> Vec<Part> {
         let label = &field.label;
-        let name = joined_name(label, face(self.open, field));
+        let name = joined_name(label, &face(self.open, field));
         let mut parts = self.picker(field, None, name, about);
         if let Kind::Font { sized: true, .. } = field.kind {
             let (id, name) = (of_field(&field.id, "size"), tr!("Size of {}", label));
@@ -1427,6 +1455,16 @@ impl<'a> Look<'a> {
             });
         }
         parts
+    }
+
+    fn free(&self, field: &Field, free: &Free) -> Part {
+        let name = format!("{}, {}", field.label, tr!("Custom"));
+        let words = self.open.written(field, free);
+        Part {
+            is_wrong: self.open.is_wrong(field),
+            ..Part::input(of_field(&field.id, FREE), name, &words, self.is_free)
+                .about(range_of(free))
+        }
     }
 
     fn boxes(&self, field: &Field, options: &[Choice], about: String) -> Part {

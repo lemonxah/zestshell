@@ -3,7 +3,7 @@ use crate::bus::{self, Listed};
 use crate::desk::{self, Rows, Towards};
 use crate::drawn::{Pictures, Shown, Slot};
 use crate::fonts::{self, Fonts};
-use crate::outline::{of_page, of_place};
+use crate::outline::{of_page, of_place, offered};
 use crate::own::{self, Bench, Own};
 use crate::page::has_undo;
 use crate::palette::{self, Palette};
@@ -27,12 +27,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use zestshell_common::tr;
 use zestshell_settings_protocol::{
-    Bars, Button, Card, Changes, Choice, Description, Field, Input, Item, Kind, Live, Monitor,
-    Page, Registration, Tab, Typed, View, folders,
+    Bars, Button, Card, Changes, Choice, Description, Field, Free, Input, Item, Kind, Live,
+    Monitor, Page, Registration, Tab, Typed, View, folders,
 };
 use zestwall_engine::{Falling, Fit, Settings};
 
 pub const LONG_LIST: usize = 12;
+const LONGEST_NUMBER: usize = 6;
 const SETTLED: Duration = Duration::from_secs(1);
 pub const LIST: f32 = 320.0;
 pub const LINE: f32 = 34.0;
@@ -76,6 +77,7 @@ pub enum Message {
     Copy(String, String),
     Uncopy(u64),
     Set(String, Json),
+    Write(String, String),
     Unfold(String, Option<usize>),
     Fold,
     Search(String),
@@ -265,6 +267,7 @@ pub struct Open {
     pub marked: BTreeMap<String, String>,
     pub fonts: Arc<Fonts>,
     pub(crate) pictures: Pictures,
+    written: BTreeMap<String, String>,
     used: BTreeMap<String, Used>,
     icons: BTreeMap<PathBuf, Option<Handle>>,
     thumbnails: BTreeMap<Small, (Option<Handle>, bool)>,
@@ -358,6 +361,10 @@ fn same(one: &Json, other: &Json) -> bool {
     one == other || (number(one).is_some() && number(one) == number(other))
 }
 
+fn value_of(free: &Free, words: &str) -> String {
+    free.value(words).unwrap_or_else(|| words.to_owned())
+}
+
 fn shape_of(field: &Field) -> Shape {
     match field.kind {
         Kind::File { round: true, .. } => Shape::Round,
@@ -374,6 +381,7 @@ impl Open {
             marked: BTreeMap::new(),
             fonts: Arc::default(),
             pictures: Pictures::default(),
+            written: BTreeMap::new(),
             used: BTreeMap::new(),
             icons: BTreeMap::new(),
             thumbnails: BTreeMap::new(),
@@ -406,7 +414,7 @@ impl Open {
                 found(unset.into_iter().chain(whole), words)
             }
             Kind::Choice { options, unset } => {
-                let offered = options.iter().filter(|option| self.is_offered(id, option));
+                let offered = offered(options).filter(|option| self.is_offered(id, option));
                 let unset = unset.as_deref().map(Pick::unset);
                 found(unset.into_iter().chain(offered.map(Pick::option)), words)
             }
@@ -562,6 +570,7 @@ impl Open {
             }
         }
         self.marked.clone_from(&old.marked);
+        self.written.clone_from(&old.written);
         self.list.clone_from(&old.list);
         self.icons.clone_from(&old.icons);
         self.offers.clone_from(&old.offers);
@@ -653,6 +662,24 @@ impl Open {
             }
             _ => value,
         }
+    }
+
+    pub fn written(&self, field: &Field, free: &Free) -> String {
+        let value = self.value(field).as_str().unwrap_or_default();
+        let words = self.written.get(&field.id);
+        let words = words.filter(|words| value_of(free, words) == value);
+        let words = words.cloned().or_else(|| free.shown(value));
+        words.unwrap_or_default()
+    }
+
+    fn write(&mut self, id: &str, words: &str) -> Option<Json> {
+        let free = self.description.field(id)?.free.as_ref()?;
+        let words = words.replace(',', ".");
+        let is_part = |letter: &char| letter.is_ascii_digit() || *letter == '.';
+        let words: String = words.chars().filter(is_part).take(LONGEST_NUMBER).collect();
+        let value = value_of(free, &words);
+        self.written.insert(id.to_owned(), words);
+        Some(value.into())
     }
 
     pub fn size<'a>(&'a self, field: &'a Field) -> &'a str {
@@ -2491,6 +2518,13 @@ impl App {
             Message::Own(act) => return self.own(act),
             Message::Set(id, value) if section.is_at_once(&id) => {
                 return self.use_now(at, Changes::from([(id, value)]));
+            }
+            Message::Write(id, words) => {
+                let open = section.open_mut();
+                let Some(value) = open.and_then(|open| open.write(&id, &words)) else {
+                    return Task::none();
+                };
+                return self.edit(Message::Set(id, value));
             }
             Message::Dismiss => section.notice = None,
             Message::Bars(act) => {

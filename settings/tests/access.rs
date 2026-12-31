@@ -75,6 +75,9 @@ fn every_kind() -> Json {
                 {"value": "a", "label": "Glass", "group": "Built in", "note": "Seen through"},
                 {"value": "b", "label": "Neon", "group": "Your own"},
             ]},
+            {"id": "scale", "label": "Scale", "type": "choice", "spread": true, "value": "1", "usual": "1",
+             "free": {"min": 0.5, "max": 4, "times": 100, "unit": "%"},
+             "options": [{"value": "1", "label": "100%"}, {"value": "1.25", "label": "125%"}]},
             {"id": "windows", "label": "Preview", "type": "windows", "drawn": true, "live": {"switches": ["other"], "tip": "As on the screen"}},
         ]}]},
     ]})

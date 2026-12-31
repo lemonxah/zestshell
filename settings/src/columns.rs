@@ -22,6 +22,7 @@ const LETTERS: f32 = 6.4;
 const LINE: f32 = 16.0;
 const NOTE: f32 = 720.0;
 const TITLE: f32 = 13.0;
+const FREE: f32 = 44.0;
 
 fn lines(words: Option<&str>, room: f32) -> f32 {
     let letters = words.map_or(0, |words| words.chars().count());
@@ -46,6 +47,7 @@ pub fn height(field: &Field, room: f32) -> f32 {
         Kind::Fact => 22.0,
         _ => 40.0,
     };
+    let control = control + if field.free.is_some() { FREE } else { 0.0 };
     28.0 + control + if help > 0.0 { help + 6.0 } else { 0.0 }
 }
 

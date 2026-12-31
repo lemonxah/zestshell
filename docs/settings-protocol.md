@@ -109,6 +109,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `at_once` | Optional. `true` applies a change of this field without Apply |
 | `spread` | Optional, for a choice. `true` shows the options side by side instead of in a list |
 | `drawn` | Optional, for a choice and for the type `windows`. `true` when the program draws the pictures itself, see [Drawn pictures](#drawn-pictures) |
+| `free` | Optional, for a choice whose values are numbers. `{"min", "max", "times", "unit"}`. An input beside the options takes any other number from `min` to `max`. The input shows the value multiplied by `times`, which is 1 without it, and then `unit`. With `times` 100 and `unit` "%", the value `"1.3"` is shown as 130% |
 | `second` | Optional, for a choice whose options have a `group`. The group is then chosen first, and `second` is the label of the rest, such as "Refresh rate in Hz" |
 
 `value` and `usual` can be `null` for a choice or font with `unset` and for a file.
@@ -122,7 +123,7 @@ The settings app waits 20 seconds for `Describe`. It does not limit `Apply`, bec
 | `fact` | Text | Shown and not changed. It has a button that copies it |
 | `font` | Name of a font family | Optional `fixed`, `true` for fonts with a fixed width only. Optional `sized`, `true` when the size follows the name, as in `"Adwaita Sans 11"`. Optional `unset`, the label for `null` |
 | `number` | Number | `min`, `max`, `step`, optional `unit` |
-| `choice` | `value` of one option | `options`, a list of `{"value", "label"}` with an optional `picture`, the path of an icon, `sign`, the name of a sign of the settings app, `group`, `note`, a line that is shown while the option is chosen, and `drawing`, see [Layouts](#layouts). Optional `unset`, the label for `null` |
+| `choice` | `value` of one option | `options`, a list of `{"value", "label"}` with an optional `picture`, the path of an icon, `sign`, the name of a sign of the settings app, `group`, `note`, a line that is shown while the option is chosen, `hidden`, `true` for an option that is not shown, such as the present value of a choice with `free`, and `drawing`, see [Layouts](#layouts). Optional `unset`, the label for `null` |
 | `several` | List of the `value` of the chosen options | `options`. If all of them have a `sign`, they are shown as tiles |
 | `share` | List of the `value` of the options this field has | `options` and `holders`. A holder is `{"value", "label"}`, where `value` is the `id` of a field of the same type. An option belongs to one holder. Taking it here takes it from the other |
 | `list` | List of the `value` of the chosen options, in the order of the user | `options`. Optional `add`, the label of the button that adds one. A change is applied without Apply |

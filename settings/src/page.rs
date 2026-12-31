@@ -4,8 +4,8 @@ use crate::app::{
 use crate::bus::guest_of;
 use crate::fonts;
 use crate::outline::{
-    self, has_reset, is_apart, is_drawn, is_long, is_spread, of_button, of_field, of_item, of_page,
-    of_picker, stop, ticked,
+    self, FREE, has_reset, is_apart, is_drawn, is_long, is_spread, of_button, of_field, of_item,
+    of_page, of_picker, stop, ticked,
 };
 use crate::palette::{Palette, colour};
 use crate::popup::Popup;
@@ -22,7 +22,7 @@ use iced::{Alignment, Center, Color, Element, Fill, Font, Length, Padding, Size}
 use serde_json::Value as Json;
 use std::path::Path;
 use zestshell_common::tr;
-use zestshell_settings_protocol::{Button, Choice, Field, Group, Item, Kind, Page};
+use zestshell_settings_protocol::{Button, Choice, Field, Free, Group, Item, Kind, Page};
 use zestshell_ui::Icon;
 
 pub const WIDTH: f32 = 780.0;
@@ -48,6 +48,7 @@ const ONE_COLUMN: usize = 6;
 const FONT_SIZE: f32 = 58.0;
 const SPARE: usize = 3;
 const HEX: f32 = 84.0;
+const NUMBER: f32 = 78.0;
 const ACT: f32 = 28.0;
 
 pub fn small<'a>(words: impl text::IntoFragment<'a>, palette: &Palette) -> text::Text<'a> {
@@ -744,10 +745,21 @@ impl<'a> Look<'a> {
                 .align_y(Center)
                 .into()
             }
-            Kind::Choice { .. } if field.second.is_some() => self.halves(field, room),
-            Kind::Choice { options, .. } if is_drawn(field) => self.layouts(field, options, room),
-            Kind::Choice { .. } if is_spread(field) => self.segments(field, room),
-            Kind::Choice { .. } => choice(open, field, None, is_free, palette),
+            Kind::Choice { options, .. } => {
+                let shown = if field.second.is_some() {
+                    self.halves(field, room)
+                } else if is_drawn(field) {
+                    self.layouts(field, options, room)
+                } else if is_spread(field) {
+                    self.segments(field, room)
+                } else {
+                    choice(open, field, None, is_free, palette)
+                };
+                let Some(free) = &field.free else {
+                    return shown;
+                };
+                column![shown, self.free(field, free)].spacing(8).into()
+            }
             Kind::Share { options, .. } => self.shares(field, options, room),
             Kind::Font { sized, .. } => {
                 let size = sized.then(|| size(open, field, is_free, palette));
@@ -822,6 +834,38 @@ impl<'a> Look<'a> {
 }
 
 impl<'a> Look<'a> {
+    fn free(&self, field: &'a Field, free: &'a Free) -> Element<'a, Message> {
+        let palette = self.palette;
+        let is_wrong = self.open.is_wrong(field);
+        let id = &field.id;
+        let name = of_field(id, FREE);
+        let input = text_input("", &self.open.written(field, free))
+            .id(name.clone())
+            .on_input_maybe(
+                self.is_free
+                    .then_some(move |words| Message::Write(id.clone(), words)),
+            )
+            .size(14)
+            .padding([7, 10])
+            .width(NUMBER)
+            .style(move |_, status| style::input(&palette, status, is_wrong));
+        let colour = if is_wrong {
+            palette.danger
+        } else {
+            palette.muted
+        };
+        let words = column![
+            text(tr!("Custom")).size(13).color(palette.text),
+            text(outline::range_of(free)).size(11).color(colour)
+        ];
+        let words = container(words).width(Fill).clip(true);
+        let unit = text(outline::unit_of(free)).size(14).color(palette.text);
+        row![words, stop(name, input), unit]
+            .spacing(8)
+            .align_y(Center)
+            .into()
+    }
+
     fn hex(&self, field: &'a Field, width: f32) -> Element<'a, Message> {
         let palette = self.palette;
         let is_wrong = self.open.is_wrong(field);

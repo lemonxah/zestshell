@@ -7,10 +7,13 @@ use std::time::Duration;
 use toml::Table;
 use zestshell_common::hyprland;
 use zestshell_settings_protocol::service::Tell;
-use zestshell_settings_protocol::{Changes, Choice, Field, Group, Monitor, Page};
+use zestshell_settings_protocol::{Changes, Choice, Field, Free, Group, Monitor, Page};
 
 pub const ID: &str = "displays.";
 const ORDER: &str = "displays.order";
+const PARTS: f64 = 120.0;
+const SMALLEST: f64 = 0.5;
+const LARGEST: f64 = 4.0;
 const UNDONE_AFTER: Duration = Duration::from_secs(20);
 const SCALES: [f64; 14] = [
     0.5,
@@ -173,29 +176,32 @@ impl Display {
 
     fn scales(&self, mode: &str) -> Vec<Choice> {
         let (width, height) = pixels(mode).unwrap_or((self.width, self.height));
-        let fits = |scale: f64| {
-            [width, height].iter().all(|side| {
-                let side = f64::from(*side) / scale;
-                (side - side.round()).abs() < 0.001
-            })
-        };
         let name = |scale: f64| {
             let percent = format!("{}%", (scale * 100.0).round());
             Choice::new(scale_text(scale), percent)
         };
-        let mut scales: Vec<Choice> = SCALES
+        SCALES
             .into_iter()
-            .filter(|scale| fits(*scale) || (*scale - 1.0).abs() < 0.001)
+            .filter(|scale| fits(*scale, width, height) || (*scale - 1.0).abs() < 0.001)
             .map(name)
-            .collect();
-        if !scales
-            .iter()
-            .any(|scale| scale.value == scale_text(self.scale))
-        {
-            scales.push(name(self.scale));
-        }
-        scales
+            .collect()
     }
+}
+
+fn fits(scale: f64, width: u32, height: u32) -> bool {
+    [width, height].into_iter().all(|side| {
+        let side = f64::from(side) / scale;
+        (side - side.round()).abs() < 0.001
+    })
+}
+
+fn nearest(scale: f64, width: u32, height: u32) -> f64 {
+    let ends = [SMALLEST, LARGEST].map(|end| (end * PARTS) as u32);
+    (ends[0]..=ends[1])
+        .map(|part| f64::from(part) / PARTS)
+        .filter(|one| fits(*one, width, height))
+        .min_by(|one, other| (one - scale).abs().total_cmp(&(other - scale).abs()))
+        .unwrap_or(1.0)
 }
 
 fn scale_text(scale: f64) -> String {
@@ -298,7 +304,20 @@ fn page(displays: &[Display], is_pending: bool) -> Option<Page> {
             let scale = scale_text(display.scale);
             fields.extend([
                 Field::choice(&id("mode"), "Resolution", &mode, "", modes),
-                Field::choice(&id("scale"), "Scale", &scale, "1", display.scales(&mode)),
+                Field::free_choice(
+                    &id("scale"),
+                    "Scale",
+                    &scale,
+                    "1",
+                    display.scales(&mode),
+                    Free {
+                        min: SMALLEST,
+                        max: LARGEST,
+                        times: 100.0,
+                        unit: Some("%".into()),
+                    },
+                )
+                .help("The nearest one that gives whole pixels is used."),
                 Field::choice(
                     &id("turn"),
                     "Rotation",
@@ -331,7 +350,7 @@ fn wanted(displays: &[Display], changes: &Changes) -> Result<Vec<Display>, Strin
         let text = |name: &str| change(name).and_then(Value::as_str);
         let is_on = change("on").and_then(Value::as_bool);
         let mode = text("mode").map(str::to_owned);
-        let scale = text("scale").and_then(|text| text.parse().ok());
+        let scale = text("scale").and_then(|text| text.parse::<f64>().ok());
         let transform = text("turn").and_then(|text| text.parse().ok());
         let vrr = change("vrr").and_then(Value::as_bool);
         is_moved |= is_on.is_some() || mode.is_some() || scale.is_some() || transform.is_some();
@@ -341,7 +360,9 @@ fn wanted(displays: &[Display], changes: &Changes) -> Result<Vec<Display>, Strin
             display.refresh_rate = rate.parse().map_err(|_| "this mode is not known")?;
         }
         display.disabled = is_on.map_or(display.disabled, |is_on| !is_on);
-        display.scale = scale.unwrap_or(display.scale);
+        display.scale = scale.map_or(display.scale, |scale| {
+            nearest(scale, display.width, display.height)
+        });
         if !display.disabled && display.scale <= 0.0 {
             display.scale = 1.0;
         }
@@ -659,6 +680,30 @@ mod tests {
         assert_eq!((new[2].x, new[0].x), (0, 2560));
         assert_eq!(new[1].rules(&new[1]).len(), 1);
         assert!(wanted(&three(), &off(&["DP-1", "DP-2", "DP-3"])).is_err());
+    }
+
+    #[test]
+    fn another_scale_becomes_the_nearest_with_whole_sizes() {
+        for (wanted, given) in [
+            (1.3, 4.0 / 3.0),
+            (1.25, 1.25),
+            (1.333_333, 4.0 / 3.0),
+            (0.1, 0.5),
+            (9.0, 4.0),
+        ] {
+            assert_eq!(nearest(wanted, 2560, 1440), given, "{wanted}");
+        }
+        let changes = Changes::from([("displays.DP-3.scale".to_owned(), json!("1.3"))]);
+        let old = three();
+        let new = super::wanted(&old, &changes).unwrap();
+        assert_eq!(new[2].size(), (1920.0, 1080.0));
+        assert_eq!(new[0].x, 1920 + 1920);
+        let page = page(&new, false).unwrap();
+        let field = page
+            .fields()
+            .find(|field| field.id == "displays.DP-3.scale");
+        let free = field.unwrap().free.clone().unwrap();
+        assert!(free.fits("1.3") && !free.fits("0.4") && !free.fits("4.1"));
     }
 
     #[test]

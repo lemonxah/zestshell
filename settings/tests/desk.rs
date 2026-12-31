@@ -1,5 +1,6 @@
 mod window;
 
+use iced::keyboard::key::Named;
 use iced::mouse::{self, Button, Cursor};
 use iced::window::RedrawRequest;
 use iced::{Event, Point, Rectangle, Size, Vector};
@@ -20,6 +21,17 @@ use zestshell_settings::spots::Spots;
 use zestshell_settings_protocol::{Description, Registration};
 
 const SIZE: Size = Size::new(1040.0, 1500.0);
+const SCALES: [(&str, &str); 9] = [
+    ("0.75", "75%"),
+    ("1", "100%"),
+    ("1.25", "125%"),
+    ("1.5", "150%"),
+    ("1.75", "175%"),
+    ("2", "200%"),
+    ("2.5", "250%"),
+    ("3", "300%"),
+    ("4", "400%"),
+];
 const RED: [u8; 3] = [220, 20, 20];
 const GREEN: [u8; 3] = [20, 200, 20];
 const BLUE: [u8; 3] = [20, 20, 220];
@@ -51,6 +63,12 @@ fn displays(folder: &Path) -> Json {
             "tabs": [{"title": "", "groups": [{"title": "Picture", "fields": [
                 {"id": format!("displays.{name}.bright"), "label": format!("Light of {name}"),
                  "type": "number", "min": 0, "max": 9, "step": 1, "value": 5},
+                {"id": format!("displays.{name}.scale"), "label": format!("Scale of {name}"),
+                 "type": "choice", "spread": true, "value": "1", "usual": "1",
+                 "free": {"min": 0.5, "max": 4, "times": 100, "unit": "%"},
+                 "options": SCALES.map(|(value, label)| json!({"value": value, "label": label}))},
+                {"id": format!("displays.{name}.vrr"), "label": format!("Rate of {name}"),
+                 "type": "toggle", "value": false, "usual": false},
             ]}]}],
         })
     };
@@ -285,6 +303,92 @@ fn the_main_display_is_chosen_first_and_the_settings_follow() {
     let now = ["Picture", "Light of A-1"].map(|words| window.place(words).y);
     assert_eq!(now, below);
     assert_eq!(opened(&window.app).changes.len(), 0);
+}
+
+fn typed(window: &mut Window, id: &str) -> String {
+    let area = spot(window, id);
+    let is_it = |part: &Part| part.id == id;
+    let parts = window.app.outline();
+    let words = find(&parts, &is_it).unwrap().value.clone().unwrap();
+    let places = window::seen(window, &words);
+    assert!(
+        places.iter().any(|place| area.contains(place.center())),
+        "{words} is not in {id}"
+    );
+    words
+}
+
+#[test]
+fn a_custom_scale_is_typed_and_moves_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut window = on_displays(folder.path());
+    let (id, free) = ("displays.B-1.scale", "field displays.B-1.scale/free");
+    let own = |spots| all_but(spots, &["/reset"]);
+    for size in [SIZE, Size::new(720.0, 1500.0), Size::new(480.0, 1500.0)] {
+        window.size = size;
+        assert_eq!(typed(&mut window, free), "100");
+        let area = spot(&mut window, free);
+        for _ in 0..3 {
+            window.press_at(Point::new(area.x + area.width - 4.0, area.center_y()));
+        }
+        let before = own(spots(&mut window));
+        window.key(Named::End);
+        for (words, can) in [("10", false), ("1", false), ("", false)] {
+            window.key(Named::Backspace);
+            assert_eq!(typed(&mut window, free), words);
+            assert_eq!(opened(&window.app).can_apply(), can, "{words}");
+            assert_eq!(own(spots(&mut window)), before, "{words} {size:?}");
+        }
+        window.picture(&format!("scale-empty-{}", size.width));
+        for (letter, words, value) in [
+            ("1", "1", None),
+            ("3", "13", None),
+            ("x", "13", None),
+            ("3", "133", Some("1.33")),
+            (",", "133.", Some("1.33")),
+            ("3", "133.3", Some("1.333")),
+        ] {
+            window.write(letter);
+            assert_eq!(typed(&mut window, free), words);
+            let open = opened(&window.app);
+            assert_eq!(open.can_apply(), value.is_some(), "{words}");
+            if let Some(value) = value {
+                assert_eq!(open.changes[id], value);
+            }
+            assert_eq!(own(spots(&mut window)), before, "{words} {size:?}");
+        }
+        window.picture(&format!("scale-typed-{}", size.width));
+        press(&mut window, "150%", 0);
+        assert_eq!(opened(&window.app).changes[id], "1.5");
+        assert_eq!(typed(&mut window, free), "150");
+        assert_eq!(own(spots(&mut window)), before);
+        send(&mut window, Message::Write(id.into(), "100".into()));
+        assert_eq!(opened(&window.app).changes.len(), 0);
+        send(&mut window, Message::Write(id.into(), "900".into()));
+        assert!(!opened(&window.app).can_apply());
+        send(&mut window, Message::Discard);
+        assert_eq!(typed(&mut window, free), "100");
+    }
+}
+
+#[test]
+fn a_custom_scale_that_is_used_adds_no_option() {
+    let folder = tempfile::tempdir().unwrap();
+    let of = |scale: &str| {
+        let mut page = displays(folder.path());
+        let field = &mut page["items"][1]["tabs"][0]["groups"][0]["fields"][1];
+        field["value"] = scale.into();
+        if scale == "1.3" {
+            let own = json!({"value": "1.3", "label": "130%", "hidden": true});
+            field["options"].as_array_mut().unwrap().push(own);
+        }
+        let mut window = open(&[("system", "System", vec![page])]);
+        let words = typed(&mut window, "field displays.B-1.scale/free");
+        (words, all_but(spots(&mut window), &["/reset"]))
+    };
+    let ((usual, before), (own, after)) = (of("1"), of("1.3"));
+    assert_eq!((usual.as_str(), own.as_str()), ("100", "130"));
+    assert_eq!(after, before);
 }
 
 #[test]

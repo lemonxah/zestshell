@@ -129,6 +129,8 @@ The monitors on the page show their wallpaper without its effects, from `~/.conf
 
 A change of the displays is undone after 20 seconds unless it is kept. zestshell asks for this on every monitor. If zestshell does not run, the page has the buttons Keep and Undo. The last monitor cannot be turned off. HDR and colour settings from the configuration of Hyprland are kept.
 
+The scale is one of the buttons or a number from 50% to 400% in the input Custom. Hyprland only takes a scale that is a multiple of 1/120 and gives whole pixels in both directions, so the nearest one is used. On 2560 × 1440, 130% becomes 133.33%. zestwm uses the number as it is.
+
 ## zestterm
 
 `zestshell-system zestterm` gives the settings app the settings of zestterm. They are kept in `~/.config/zestterm/config.toml`, where zestterm reads them again after each change. The rest of the file stays as it is.

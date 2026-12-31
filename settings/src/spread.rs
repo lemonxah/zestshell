@@ -1,6 +1,6 @@
 use crate::app::Message;
 use crate::fonts;
-use crate::outline::{are_parts_spread, of_field, stop, ticked};
+use crate::outline::{are_parts_spread, of_field, offered, stop, ticked};
 use crate::page::{Look, choice, picker, small};
 use crate::palette::Palette;
 use crate::signs::{turned, turned_sign};
@@ -131,7 +131,9 @@ impl<'a> Look<'a> {
         let Kind::Choice { options, .. } = &field.kind else {
             return space().into();
         };
-        let segments = self.spread(field, options.iter().collect(), options.len(), room);
+        let shown: Vec<&Choice> = offered(options).collect();
+        let count = shown.len();
+        let segments = self.spread(field, shown, count, room);
         if options.iter().all(|option| option.note.is_none()) {
             return segments;
         }

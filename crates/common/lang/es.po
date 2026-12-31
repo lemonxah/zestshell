@@ -885,6 +885,9 @@ msgstr "Ctrl F"
 msgid "Cursor"
 msgstr "Cursor"
 
+msgid "Custom"
+msgstr "Personalizado"
+
 msgid "DNS servers"
 msgstr "Servidores DNS"
 
@@ -3926,6 +3929,9 @@ msgstr "El nombre es demasiado largo. Tiene hasta 32 bytes"
 
 msgid "The name that the program gives its panel."
 msgstr "El nombre que el programa da a su panel."
+
+msgid "The nearest one that gives whole pixels is used."
+msgstr "Se usa el valor más cercano que da píxeles enteros."
 
 msgid "The network connection was lost"
 msgstr "Se perdió la conexión de red"

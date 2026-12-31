@@ -99,6 +99,9 @@ fn field(field: &mut Field) {
     maybe(&mut field.help);
     maybe(&mut field.hint);
     maybe(&mut field.second);
+    if let Some(free) = &mut field.free {
+        maybe(&mut free.unit);
+    }
     match &mut field.kind {
         Kind::Font { unset, .. } => maybe(unset),
         Kind::Number { unit, .. } => maybe(unit),
