@@ -1,5 +1,6 @@
 use crate::canvas::Canvas;
 use crate::colour::Colour;
+use crate::fling::Fling;
 use crate::motion::{Moves, Shift, Tone, wave};
 use crate::node::{Actions, Arrangement, Node, Placed, Rect, Size, What};
 use crate::text::Fonts;
@@ -64,6 +65,9 @@ pub struct Board<M> {
     moves: Moves,
     is_waving: bool,
     focus: focus::Focus<M>,
+    clock: Option<Instant>,
+    fling: Fling,
+    flung: Option<&'static str>,
 }
 
 impl<M> Default for Board<M> {
@@ -82,6 +86,9 @@ impl<M> Default for Board<M> {
             moves: Moves::default(),
             is_waving: false,
             focus: focus::Focus::default(),
+            clock: None,
+            fling: Fling::default(),
+            flung: None,
         }
     }
 }
@@ -102,6 +109,71 @@ impl<M: Clone + PartialEq> Board<M> {
 
     pub fn animate(&mut self, now: Option<Instant>) {
         self.moves.set(now);
+        self.clock = now;
+        if !self.fling.is_going() {
+            return;
+        }
+        let step = now.and_then(|now| self.fling.step(now));
+        let moved = step
+            .zip(self.flung)
+            .is_some_and(|((_, by), name)| self.scroll_in(name, by));
+        if !moved {
+            self.stop_fling();
+        }
+    }
+
+    fn stop_fling(&mut self) {
+        self.fling.stop();
+        self.flung = None;
+    }
+
+    fn scroll_in(&mut self, name: &'static str, by: f32) -> bool {
+        let Some(area) = self.areas.iter().find(|area| area.name == name) else {
+            return false;
+        };
+        let most = (area.height - area.rect.height).max(0.0);
+        let offset = self.offsets.entry(name).or_insert(0.0);
+        let new = (*offset + by).clamp(0.0, most);
+        let moved = new != *offset;
+        *offset = new;
+        self.dirty |= moved;
+        moved
+    }
+
+    pub fn scroll(&mut self, by: f32, now: Instant) -> bool {
+        if self
+            .at_pointer(|spot| spot.actions.wheel.is_some())
+            .is_some()
+        {
+            return false;
+        }
+        let area = self.pointer.and_then(|(x, y)| {
+            let mut areas = self.areas.iter();
+            areas.rfind(|area| area.rect.holds(x, y))
+        });
+        let Some(name) = area.map(|area| area.name) else {
+            return false;
+        };
+        if self.flung != Some(name) {
+            self.stop_fling();
+        }
+        self.flung = Some(name);
+        self.fling.moved(0.0, by, now);
+        self.scroll_in(name, by);
+        true
+    }
+
+    pub fn flings_steps(&self) -> bool {
+        let at = self.at_pointer(|spot| spot.actions.wheel.is_some());
+        self.clock.is_some() && at.is_some_and(|at| self.spots[at].actions.flings)
+    }
+
+    pub fn let_go(&mut self, now: Instant) {
+        if self.clock.is_some() && self.flung.is_some() && self.fling.let_go(now) {
+            self.dirty = true;
+        } else {
+            self.stop_fling();
+        }
     }
 
     pub fn is_waving(&self) -> bool {
@@ -208,6 +280,7 @@ impl<M: Clone + PartialEq> Board<M> {
 
     pub fn press(&mut self, button: Button) -> Vec<Told<M>> {
         self.unfocus();
+        self.stop_fling();
         if button == Button::Left
             && let Some(at) =
                 self.at_pointer(|spot| spot.actions.slide.is_some() || spot.actions.left.is_some())
@@ -238,6 +311,7 @@ impl<M: Clone + PartialEq> Board<M> {
         if steps == 0.0 {
             return Vec::new();
         }
+        self.stop_fling();
         if let Some(at) = self.at_pointer(|spot| spot.actions.wheel.is_some())
             && let Some((up, down)) = &self.spots[at].actions.wheel
         {
@@ -247,14 +321,12 @@ impl<M: Clone + PartialEq> Board<M> {
         let Some((x, y)) = self.pointer else {
             return Vec::new();
         };
-        if let Some(area) = self.areas.iter().rfind(|area| area.rect.holds(x, y)) {
-            let most = (area.height - area.rect.height).max(0.0);
-            let offset = self.offsets.entry(area.name).or_insert(0.0);
-            let new = (*offset + steps * WHEEL).clamp(0.0, most);
-            if new != *offset {
-                *offset = new;
-                self.dirty = true;
-            }
+        let mut areas = self.areas.iter();
+        if let Some(name) = areas
+            .rfind(|area| area.rect.holds(x, y))
+            .map(|area| area.name)
+        {
+            self.scroll_in(name, steps * WHEEL);
         }
         Vec::new()
     }
@@ -392,7 +464,7 @@ impl<M: Clone + PartialEq> Board<M> {
             break;
         }
         self.moves.end();
-        self.dirty = self.moves.is_busy();
+        self.dirty = self.moves.is_busy() || self.fling.is_going();
         self.reveals = false;
         self.tree = Some(tree);
         fonts.sweep();
@@ -479,7 +551,7 @@ fn paint<M>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Length, row, space, stack, thirds};
+    use crate::{Length, column, row, scroll, space, stack, thirds};
     use std::time::Duration;
 
     const SIZE: Size = Size::new(200.0, 20.0);
@@ -528,6 +600,69 @@ mod tests {
         }
         assert_eq!(before, 150);
         assert!(frames > 6);
+    }
+
+    fn list() -> Node<u8> {
+        let rows = (0..40).map(|_| space().height(Length::Px(20.0)));
+        scroll("list", column(rows.collect::<Vec<_>>()))
+    }
+
+    fn flung(board: &mut Board<u8>, mut now: Instant) -> Instant {
+        board.point(50.0, 10.0);
+        for _ in 0..8 {
+            now += Duration::from_millis(8);
+            assert!(board.scroll(10.0, now));
+            board.animate(Some(now));
+            drawn(board);
+        }
+        board.let_go(now);
+        now
+    }
+
+    #[test]
+    fn a_list_goes_on_after_a_fast_scroll_with_fingers() {
+        let mut board = Board::default();
+        let mut now = Instant::now();
+        board.animate(Some(now));
+        board.show(list());
+        drawn(&mut board);
+        now = flung(&mut board, now);
+        assert_eq!(board.offsets["list"], 80.0);
+        let mut frames = 0;
+        while board.is_dirty() {
+            now += Duration::from_millis(16);
+            board.animate(Some(now));
+            drawn(&mut board);
+            frames += 1;
+            assert!(frames < 400);
+        }
+        assert!(frames > 10 && board.offsets["list"] > 250.0);
+        let rested = board.offsets["list"];
+        now = flung(&mut board, now);
+        board.press(Button::Left);
+        board.animate(Some(now + Duration::from_millis(16)));
+        drawn(&mut board);
+        assert_eq!(board.offsets["list"], rested + 80.0);
+        assert!(!board.is_dirty());
+    }
+
+    #[test]
+    fn a_list_stops_at_its_end_and_without_animations() {
+        let mut board = Board::default();
+        board.show(list());
+        drawn(&mut board);
+        flung(&mut board, Instant::now());
+        board.animate(None);
+        drawn(&mut board);
+        assert!(!board.is_dirty());
+        let mut now = Instant::now();
+        board.animate(Some(now));
+        board.offsets.insert("list", 700.0);
+        now = flung(&mut board, now);
+        assert_eq!(board.offsets["list"], 780.0);
+        board.animate(Some(now + Duration::from_millis(16)));
+        drawn(&mut board);
+        assert!(!board.is_dirty());
     }
 
     #[test]

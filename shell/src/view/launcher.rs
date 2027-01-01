@@ -148,7 +148,7 @@ fn rows(state: &State, launcher: &Launcher) -> View {
         position(state, launcher.first, ROWS, launcher.len(), height),
     ])
     .gap(6.0)
-    .on_wheel(Message::Rows(-2), Message::Rows(2))
+    .on_scroll(Message::Rows(-2), Message::Rows(2))
 }
 
 fn grid(state: &State, launcher: &Launcher) -> View {
@@ -202,7 +202,7 @@ fn grid(state: &State, launcher: &Launcher) -> View {
     );
     row([inside, position(state, first, EMOJI_ROWS, count, height)])
         .gap(6.0)
-        .on_wheel(Message::Rows(-1), Message::Rows(1))
+        .on_scroll(Message::Rows(-1), Message::Rows(1))
 }
 
 pub fn launcher(state: &State) -> View {

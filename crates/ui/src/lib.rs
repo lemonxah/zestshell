@@ -2,6 +2,7 @@ mod board;
 mod canvas;
 mod colour;
 mod emoji;
+mod fling;
 mod icon;
 mod meaning;
 mod motion;
@@ -14,6 +15,7 @@ pub use accesskit::{Live, Role};
 pub use board::{Board, Button, Frame, Outline, Told, typed};
 pub use canvas::Canvas;
 pub use colour::{Colour, Fill};
+pub use fling::Fling;
 pub use icon::Icon;
 pub use motion::Motion;
 pub use node::{

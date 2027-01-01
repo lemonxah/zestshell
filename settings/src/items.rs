@@ -1,4 +1,5 @@
 use crate::app::{Message, details_id};
+use crate::fling::fling;
 use crate::fonts;
 use crate::outline::{of_entry, of_field, of_tab, stop};
 use crate::page::{AROUND, Frame, Look, Tab, WIDTH, dot, line, scrolled, small, tabs};
@@ -31,12 +32,14 @@ impl<'a> Look<'a> {
         if has_list && width >= APART && !self.has_tabs() {
             let head = container(self.head_with(None)).padding(Padding::from(AROUND).bottom(16));
             let list = container(self.list(item)).padding([0.0, SIDE]);
-            let list = scrollable(list)
-                .on_scroll(|_| Message::Rolled)
-                .direction(style::slim())
-                .style(style::scroll(palette))
-                .width(Fill)
-                .height(Fill);
+            let list = fling(
+                scrollable(list)
+                    .on_scroll(|_| Message::Rolled)
+                    .direction(style::slim())
+                    .style(style::scroll(palette))
+                    .width(Fill)
+                    .height(Fill),
+            );
             let edge = container(space()).width(1).height(Fill);
             let edge = edge.style(move |_| style::hairline(&palette));
             let details = width - LIST - 1.0 - 2.0 * AROUND;

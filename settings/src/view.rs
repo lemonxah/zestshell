@@ -1,4 +1,5 @@
 use crate::app::{App, HIT, Message, Notice, Section, State, failure_id, find_id, hits_id};
+use crate::fling::fling;
 use crate::fonts;
 use crate::keys::Keys;
 use crate::outline::{self, FIND, of_page, of_place, stop};
@@ -214,12 +215,14 @@ fn places(app: &App) -> Element<'_, Message> {
     if !others.is_empty() {
         lines = lines.push(part(tr!("Other programs"), others));
     }
-    let places = scrollable(lines)
-        .on_scroll(|_| Message::Rolled)
-        .direction(style::slim())
-        .style(style::scroll(palette))
-        .width(Fill)
-        .height(Fill);
+    let places = fling(
+        scrollable(lines)
+            .on_scroll(|_| Message::Rolled)
+            .direction(style::slim())
+            .style(style::scroll(palette))
+            .width(Fill)
+            .height(Fill),
+    );
     let mut parts = column![places].spacing(12);
     if app.section().is_some() {
         for mistake in &app.mistakes {
@@ -304,14 +307,15 @@ fn results(app: &App) -> Element<'_, Message> {
         let lines = std::iter::once(room(first))
             .chain(lines)
             .chain([room(hits.len() - last)]);
-        scrollable(container(Column::with_children(lines)).padding(Padding::ZERO.right(14)))
-            .id(hits_id())
-            .on_scroll(|seen| Message::Seen(seen.absolute_offset().y))
-            .direction(style::slim())
-            .style(style::scroll(palette))
-            .width(Fill)
-            .height(Fill)
-            .into()
+        fling(
+            scrollable(container(Column::with_children(lines)).padding(Padding::ZERO.right(14)))
+                .id(hits_id())
+                .on_scroll(|seen| Message::Seen(seen.absolute_offset().y))
+                .direction(style::slim())
+                .style(style::scroll(palette))
+                .width(Fill)
+                .height(Fill),
+        )
     });
     let parts = column![row![head, count].height(HEAD).align_y(Center), list];
     let parts = parts.spacing(16).max_width(WIDTH).width(Fill);
@@ -361,11 +365,13 @@ fn failure(section: &Section, palette: Palette) -> Option<Element<'_, Message>> 
     let Some(Notice::Failed(error)) = &section.notice else {
         return None;
     };
-    let words = scrollable(container(text(error.as_str()).size(14)).width(Fill))
-        .id(failure_id())
-        .on_scroll(|_| Message::Rolled)
-        .direction(style::slim())
-        .style(style::scroll(palette));
+    let words = fling(
+        scrollable(container(text(error.as_str()).size(14)).width(Fill))
+            .id(failure_id())
+            .on_scroll(|_| Message::Rolled)
+            .direction(style::slim())
+            .style(style::scroll(palette)),
+    );
     let line = row![
         sign(Icon::TriangleAlert, 20.0, palette.danger),
         container(words).width(Fill).max_height(ERROR),

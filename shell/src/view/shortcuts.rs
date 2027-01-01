@@ -76,7 +76,7 @@ pub fn shortcuts(state: &State) -> View {
         entry_line(state, &shortcuts.query, tr!("Search shortcuts"), WIDTH),
         row([list, position(state, shortcuts.first, ROWS, count, height)])
             .gap(8.0)
-            .on_wheel(Message::ShortcutRows(-3), Message::ShortcutRows(3)),
+            .on_scroll(Message::ShortcutRows(-3), Message::ShortcutRows(3)),
     ])
     .gap(8.0)
     .edges(18.0, 8.0, 18.0, 18.0);

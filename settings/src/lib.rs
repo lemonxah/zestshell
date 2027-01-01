@@ -6,6 +6,7 @@ mod columns;
 mod dashed;
 pub mod desk;
 pub mod drawn;
+mod fling;
 pub mod follow;
 pub mod fonts;
 mod form;

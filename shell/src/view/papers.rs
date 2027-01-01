@@ -169,7 +169,7 @@ pub fn papers(state: &State) -> View {
             position(state, papers.first, ROWS, papers.rows(), height),
         ])
         .gap(8.0)
-        .on_wheel(Message::PaperRows(-1), Message::PaperRows(1)),
+        .on_scroll(Message::PaperRows(-1), Message::PaperRows(1)),
     ])
     .gap(12.0)
     .edges(18.0, 8.0, 18.0, 18.0);

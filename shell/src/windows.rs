@@ -75,7 +75,7 @@ use std::time::{Duration, Instant};
 use zestshell_common::watch::Watch;
 use zestshell_common::{hyprland, lang, memory, process, time, tr, zestwm};
 use zestshell_hue::fonts::Face;
-use zestshell_ui::{Board, Button, Canvas, Fonts, Rect, Size, Told};
+use zestshell_ui::{Board, Button, Canvas, Fling, Fonts, Rect, Size, Told};
 
 mod access;
 mod focus;
@@ -84,6 +84,7 @@ const EDGE: i32 = 8;
 const TIP_AFTER: Duration = Duration::from_millis(550);
 const AGAIN: Duration = Duration::from_secs(2);
 const WHEEL: f64 = 15.0;
+const FLING: Duration = Duration::from_millis(10);
 const OSD_ABOVE: i32 = 90;
 const DOT: Size = Size::new(1.0, 1.0);
 const SHADE: &str = "zestshell-dim";
@@ -269,6 +270,7 @@ struct Window {
     is_configured: bool,
     waits: bool,
     turned: f64,
+    fling: Fling,
     aside: i32,
     is_resized: bool,
 }
@@ -332,6 +334,7 @@ pub struct Shell {
     is_stale: bool,
     dismissed: Option<String>,
     tip_timer: Option<RegistrationToken>,
+    has_fling: bool,
     tip_for: Option<(String, i32)>,
     timer: Option<(RegistrationToken, Instant)>,
     last_read: Option<Instant>,
@@ -409,6 +412,7 @@ pub fn run() -> Result<(), String> {
         is_stale: true,
         dismissed: None,
         tip_timer: None,
+        has_fling: false,
         tip_for: None,
         timer: None,
         last_read: None,
@@ -1355,6 +1359,7 @@ impl Shell {
             is_configured: false,
             waits: false,
             turned: 0.0,
+            fling: Fling::default(),
             aside: apart,
             is_resized: false,
         });
@@ -1812,6 +1817,7 @@ impl PointerHandler for Shell {
                 PointerEventKind::Leave { .. } => {
                     self.windows[at].board.leave();
                     self.windows[at].turned = 0.0;
+                    self.windows[at].fling.stop();
                     self.hide_tip();
                     if is_toast {
                         self.state.notes.hold(false, Instant::now());
@@ -1825,6 +1831,7 @@ impl PointerHandler for Shell {
                 }
                 PointerEventKind::Press { button: code, .. } => {
                     self.leave_bar();
+                    self.windows[at].fling.stop();
                     let window = &self.windows[at];
                     let (width, height) = window.size;
                     let is_outside = matches!(window.place, Place::Popup(..))
@@ -1844,6 +1851,25 @@ impl PointerHandler for Shell {
                     }
                 }
                 PointerEventKind::Axis { vertical, .. } => {
+                    let now = Instant::now();
+                    let is_finger = vertical.value120 == 0 && vertical.discrete == 0;
+                    let window = &mut self.windows[at];
+                    if is_finger && vertical.stop {
+                        window.board.let_go(now);
+                        window.turned = 0.0;
+                        if window.fling.let_go(now) {
+                            self.follow_flings();
+                        }
+                        continue;
+                    }
+                    if is_finger && window.board.scroll(vertical.absolute as f32, now) {
+                        continue;
+                    }
+                    if is_finger && window.board.flings_steps() {
+                        window.fling.moved(0.0, vertical.absolute as f32, now);
+                    } else {
+                        window.fling.stop();
+                    }
                     let steps = if vertical.value120 != 0 {
                         f64::from(vertical.value120) / 120.0
                     } else if vertical.discrete != 0 {
@@ -1851,18 +1877,52 @@ impl PointerHandler for Shell {
                     } else {
                         vertical.absolute / WHEEL
                     };
-                    self.windows[at].turned += steps;
-                    let whole = self.windows[at].turned.trunc();
-                    self.windows[at].turned -= whole;
-                    for _ in 0..(whole.abs() as usize).min(8) {
-                        if at < self.windows.len() {
-                            let told = self.windows[at].board.wheel(whole.signum() as f32);
-                            self.perform(at, told);
-                        }
-                    }
+                    self.turn(at, steps);
                 }
             }
         }
+    }
+}
+
+impl Shell {
+    fn turn(&mut self, at: usize, steps: f64) {
+        self.windows[at].turned += steps;
+        let whole = self.windows[at].turned.trunc();
+        self.windows[at].turned -= whole;
+        for _ in 0..(whole.abs() as usize).min(8) {
+            if at < self.windows.len() {
+                let told = self.windows[at].board.wheel(whole.signum() as f32);
+                self.perform(at, told);
+            }
+        }
+    }
+
+    fn follow_flings(&mut self) {
+        if self.has_fling {
+            return;
+        }
+        let timer = Timer::from_duration(FLING);
+        let added = self.handle.insert_source(timer, |_, (), shell| {
+            let now = Instant::now();
+            for at in 0..shell.windows.len() {
+                let Some(window) = shell.windows.get_mut(at) else {
+                    break;
+                };
+                let step = window.fling.step(now);
+                if !window.board.flings_steps() {
+                    window.fling.stop();
+                } else if let Some((_, by)) = step {
+                    shell.turn(at, f64::from(by) / WHEEL);
+                }
+            }
+            if shell.windows.iter().any(|window| window.fling.is_going()) {
+                TimeoutAction::ToDuration(FLING)
+            } else {
+                shell.has_fling = false;
+                TimeoutAction::Drop
+            }
+        });
+        self.has_fling = added.is_ok();
     }
 }
 

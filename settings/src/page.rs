@@ -2,6 +2,7 @@ use crate::app::{
     App, LINE, LIST, List, Message, Open, Section, field_id, list_id, page_id, press, search_id,
 };
 use crate::bus::guest_of;
+use crate::fling::fling;
 use crate::fonts;
 use crate::outline::{
     self, FREE, has_reset, is_apart, is_drawn, is_long, is_spread, of_button, of_field, of_item,
@@ -155,14 +156,15 @@ pub struct Look<'a> {
 }
 
 pub fn scrolled(parts: Element<'_, Message>, palette: Palette) -> Element<'_, Message> {
-    scrollable(parts)
-        .id(page_id())
-        .on_scroll(|_| Message::Rolled)
-        .direction(style::slim())
-        .style(style::scroll(palette))
-        .width(Fill)
-        .height(Fill)
-        .into()
+    fling(
+        scrollable(parts)
+            .id(page_id())
+            .on_scroll(|_| Message::Rolled)
+            .direction(style::slim())
+            .style(style::scroll(palette))
+            .width(Fill)
+            .height(Fill),
+    )
 }
 
 pub fn line<'a>(palette: Palette) -> Element<'a, Message> {
@@ -1156,9 +1158,9 @@ fn unfolded<'a>(
             .size(14)
             .padding([8, 10])
             .style(move |_, status| style::input(&palette, status, false));
-        parts = parts.push(search).push(lines.height(LIST));
+        parts = parts.push(search).push(fling(lines.height(LIST)));
     } else {
-        parts = parts.push(lines);
+        parts = parts.push(fling(lines));
     }
     container(parts)
         .padding(4)

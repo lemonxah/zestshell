@@ -107,6 +107,7 @@ pub(crate) struct Actions<M> {
     pub right: Option<M>,
     pub middle: Option<M>,
     pub wheel: Option<(M, M)>,
+    pub flings: bool,
     pub slide: Option<M>,
     pub tip: Option<String>,
 }
@@ -117,6 +118,7 @@ impl<M> Actions<M> {
         right: None,
         middle: None,
         wheel: None,
+        flings: false,
         slide: None,
         tip: None,
     };
@@ -354,6 +356,12 @@ impl<M> Node<M> {
 
     pub fn on_wheel(mut self, up: M, down: M) -> Self {
         self.actions.wheel = Some((up, down));
+        self
+    }
+
+    pub fn on_scroll(mut self, up: M, down: M) -> Self {
+        self.actions.wheel = Some((up, down));
+        self.actions.flings = true;
         self
     }
 
