@@ -174,13 +174,17 @@ impl Desktop {
         &self.rules
     }
 
-    pub fn load_rules(&mut self) {
+    fn read_rules(&mut self) {
         let rules: Vec<Rule> = hyprland::read("workspacerules").unwrap_or_default();
         self.rules = rules
             .into_iter()
             .filter(|rule| rule.persistent && !rule.monitor.is_empty())
             .filter_map(|rule| Some((rule.workspace_string.parse().ok()?, rule.monitor)))
             .collect();
+    }
+
+    pub fn load_rules(&mut self) {
+        self.read_rules();
         #[derive(Deserialize)]
         struct Choice {
             int: i64,
@@ -193,6 +197,9 @@ impl Desktop {
         self.is_there = false;
         self.monitors = monitors()?;
         self.workspaces = workspaces()?;
+        if zestwm::is_there() {
+            self.read_rules();
+        }
         self.window = hyprland::read("activewindow").unwrap_or_default();
         self.windows = hyprland::read("clients").unwrap_or_default();
         self.windows.sort_by_key(Window::number);
@@ -371,7 +378,7 @@ impl Desktop {
         let is_other = |now: &Workspace| {
             let mut before = before.iter();
             let known = before.find(|old| old.id == now.id && !old.mode.is_empty());
-            known.is_some_and(|old| tiling::name(old) != tiling::name(now))
+            known.is_some_and(|old| old.last == now.last && tiling::name(old) != tiling::name(now))
         };
         self.monitors
             .iter()
@@ -779,6 +786,9 @@ mod tests {
         desktop.workspaces[1].layout = "main".into();
         assert_eq!(told(&desktop, &before), Some(("DP-3".into(), 1)));
         assert_eq!(told(&desktop, &[]), None, "a new workspace");
+        let mut moved = desktop.workspaces.clone();
+        (moved[3].mode, moved[3].last) = ("stacked".into(), "0x9".into());
+        assert_eq!(told(&desktop, &moved), None, "another one took its number");
     }
 
     #[test]
