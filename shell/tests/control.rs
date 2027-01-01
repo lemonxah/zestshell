@@ -21,7 +21,8 @@ impl Desk {
         std::fs::set_permissions(place("zestwall"), runs).unwrap();
         let made = Command::new("mkfifo").arg(place("pipe")).status().unwrap();
         assert!(made.success());
-        let display = format!("stand-in-{}", std::process::id());
+        let own = folder.path().file_name().unwrap().to_string_lossy();
+        let display = format!("stand-in-{own}");
         Self { folder, display }
     }
 
