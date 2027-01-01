@@ -1011,6 +1011,9 @@ msgstr "Dynamisch"
 msgid "Each"
 msgstr "Einzeln"
 
+msgid "Each display has the workspaces up to the last one with windows and one empty one after them. The number of workspaces is not used."
+msgstr "Jeder Bildschirm hat die Arbeitsflächen bis zur letzten mit Fenstern und eine leere danach. Die Anzahl der Arbeitsflächen wird nicht verwendet."
+
 msgid "Each monitor is drawn at its refresh rate, up to this."
 msgstr "Jeder Bildschirm wird mit seiner Bildrate gezeichnet, höchstens mit dieser."
 
@@ -2498,6 +2501,9 @@ msgstr "Einmal"
 
 msgid "One"
 msgstr "Eines"
+
+msgid "One empty workspace after the used ones"
+msgstr "Eine leere Arbeitsfläche nach den benutzten"
 
 msgid "One main window"
 msgstr "Ein Hauptfenster"
@@ -4733,6 +4739,9 @@ msgstr "Arbeitsfläche {}"
 
 msgid "Workspaces"
 msgstr "Arbeitsflächen"
+
+msgid "Workspaces as needed"
+msgstr "Arbeitsflächen nach Bedarf"
 
 msgid "Workspaces of each monitor"
 msgstr "Arbeitsflächen je Bildschirm"
