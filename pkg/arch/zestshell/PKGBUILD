@@ -1,6 +1,6 @@
 pkgname=zestshell
-pkgver=0.1.11
-_tag=v0.1.11
+pkgver=0.1.12
+_tag=v0.1.12
 pkgrel=1
 pkgdesc="Bar, tray, launcher, notifications, polkit agent, wallpaper and settings for Hyprland and zestwm"
 arch=('x86_64')
